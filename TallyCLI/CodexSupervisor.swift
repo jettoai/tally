@@ -152,10 +152,7 @@ func runCodexSupervised(_ provider: Provider, account: Snapshot.Account, args: [
         }
         reaper.poll()
         if !reaper.isRunning { break }
-        if let killAt = reopenKillAt, Date() >= killAt {
-            if metadata.childStart == SessionMonitoring.generation(child) { kill(child, SIGKILL) }
-            reopenKillAt = nil
-        }
+        applyCodexReopenKillDeadline(&reopenKillAt, child: child, childStart: metadata.childStart)
         if codexSupervisorSignal != 0 {
             if metadata.childStart == SessionMonitoring.generation(child) { kill(child, codexSupervisorSignal) }
             break
@@ -336,6 +333,17 @@ func runCodexSupervised(_ provider: Provider, account: Snapshot.Account, args: [
     if let handoffTo { execCodexHandoff(handoffTo, spendReserve: spendReserve, autoMoves: autoFuse.carried()) }
     if let reopenAs { execProviderReopen(reopenAs, current: "codex", spendReserve: spendReserve) }
     exit(supervisorExitCode(childStatus: status))
+}
+
+/// KILLs the child once a reopen's TERM grace has passed. Kept out of line on purpose: unwrapping the
+/// `Date?` inside `runCodexSupervised` made the compiler reserve a dynamic stack slot per loop pass
+/// that was never given back (16 bytes per pass, an 8 MiB main stack gone in hours). A callee's
+/// frame is popped on return, so the slot cannot outlive the pass.
+@inline(never)
+private func applyCodexReopenKillDeadline(_ deadline: inout Date?, child: pid_t, childStart: Int64?) {
+    guard let killAt = deadline, Date() >= killAt else { return }
+    if childStart == SessionMonitoring.generation(child) { kill(child, SIGKILL) }
+    deadline = nil
 }
 
 /// A hand-off exit keeps its receipt: the asker polls for it after this window is gone and removes it

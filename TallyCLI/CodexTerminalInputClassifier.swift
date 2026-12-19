@@ -18,6 +18,10 @@ private let codexControlStringIntroducers = Array("]P_^X".utf8)
 /// It is a value of its own so the grammar can be exercised without owning a PTY.
 struct CodexTerminalInputClassifier {
     private var carry: [UInt8] = []
+    private var pasting = false
+    /// A Return is only a candidate submission. The supervisor still needs a native
+    /// turn receipt, and any subsequent edit invalidates this candidate.
+    private(set) var updateEditPending = false
 
     /// An incomplete escape sequence is not evidence that the composer is clear. The supervisor
     /// holds queued input until it can classify the remainder on a later pump.
@@ -30,12 +34,25 @@ struct CodexTerminalInputClassifier {
         var index = 0
         var human = false
         while index < carry.count {
-            guard carry[index] == 0x1B else { human = true; index += 1; continue }
+            guard carry[index] == 0x1B else {
+                human = true
+                updateEditPending = pasting || carry[index] != 0x0D
+                index += 1
+                continue
+            }
             guard index + 1 < carry.count else { break }
             let next = carry[index + 1]
             if next == UInt8(ascii: "[") {
                 guard let end = csiEnd(from: index) else { break }
-                if !isTerminalControlCSI(carry[index...end]) { human = true }
+                let sequence = carry[index...end]
+                if !isTerminalControlCSI(sequence) {
+                    human = true
+                    if sequence.elementsEqual("\u{1b}[200~".utf8) { pasting = true }
+                    if sequence.elementsEqual("\u{1b}[201~".utf8) { pasting = false }
+                    let enter = sequence.elementsEqual("\u{1b}[13u".utf8)
+                        || sequence.elementsEqual("\u{1b}[13;1u".utf8)
+                    updateEditPending = pasting || !enter
+                }
                 index = end + 1
             } else if codexControlStringIntroducers.contains(next) {
                 // OSC comes from terminal integration, and DCS, APC, PM and SOS carry version and
@@ -48,6 +65,7 @@ struct CodexTerminalInputClassifier {
             } else {
                 // Meta keys and unfamiliar escape sequences are user input. They must hold a send.
                 human = true
+                updateEditPending = true
                 index += 2
             }
         }
@@ -56,6 +74,7 @@ struct CodexTerminalInputClassifier {
             // A terminal reply cannot reasonably remain unbounded. Treat it as an edit rather than
             // risk declaring a very long, malformed sequence harmless.
             human = true
+            updateEditPending = true
             carry.removeAll()
         }
         return human

@@ -50,6 +50,7 @@ pub struct RoutineInput {
     pub pm_window: Gate,
     /// The transcript silent for `ROUTINE_IDLE_SECONDS`, no unresolved fork, no subagent writing.
     pub transcript_quiet: bool,
+    pub working: bool,
     /// An unanswered tool call anywhere in the last turn, whatever its age; `None` when the transcript
     /// could not be read.
     pub open_tool_call: Option<bool>,
@@ -75,6 +76,7 @@ pub enum Hold {
     Disabled,
     Pm,
     Transcript,
+    Working,
     OpenTool,
     Keyboard,
     Draft,
@@ -94,6 +96,7 @@ impl Hold {
             Hold::Disabled => "disabled",
             Hold::Pm => "pm",
             Hold::Transcript => "transcript",
+            Hold::Working => "working",
             Hold::OpenTool => "open-tool",
             Hold::Keyboard => "keyboard",
             Hold::Draft => "draft",
@@ -126,6 +129,9 @@ pub fn evaluate(i: &RoutineInput) -> Verdict {
     }
     if !i.transcript_quiet {
         return H(Hold::Transcript);
+    }
+    if i.working {
+        return H(Hold::Working);
     }
     // No ceiling on an open call's age: the 600 seconds the floor path honours exists so a killed
     // child's orphaned call cannot wedge a floor update forever, and this path may simply wait.
@@ -174,6 +180,7 @@ mod tests {
             exclude_pm: true,
             pm_window: Gate::Clear,
             transcript_quiet: true,
+            working: false,
             open_tool_call: Some(false),
             keyboard_idle_secs: Some(ROUTINE_IDLE_SECONDS),
             draft_since_send: false,
@@ -207,6 +214,7 @@ mod tests {
             (Disabled, hold(|i| i.enabled = false)),
             (Pm, hold(|i| i.pm_window = Gate::Blocked)),
             (Transcript, hold(|i| i.transcript_quiet = false)),
+            (Working, hold(|i| i.working = true)),
             (OpenTool, hold(|i| i.open_tool_call = Some(true))),
             (Keyboard, hold(|i| i.keyboard_idle_secs = Some(ROUTINE_IDLE_SECONDS - 0.1))),
             (Draft, hold(|i| i.draft_since_send = true)),

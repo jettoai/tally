@@ -5,14 +5,16 @@ import Foundation
 // which starts an update when it is asked for help.
 
 let sessionSelfUpdateUsage = """
-tally session self-update on|off|status [--shadow|--no-shadow] [--include-pm|--exclude-pm]
+ty session self-update on|off|status [--shadow|--no-shadow] [--include-pm|--exclude-pm]
+The alias tally session self-update accepts the same options.
 
-Whether a window whose supervisor is behind the installed Tally restarts itself onto the new build
-once nobody is in it: no key for 15 minutes, no unsent text, no open dialog, no tool call, subagent,
-background task or scheduled job running. Text pasted into the prompt cannot be seen. `on` and `off`
-write ~/.tally/self-update.json (a missing file means on, in shadow); --shadow only logs what each
-window would do and is the default in this release; --no-shadow lets windows restart. `status`
-prints the settings and each window's last `self-update-routine=` line from handoff.log.
+Updating Tally leaves running agents and their background jobs in place by default.
+New windows use the installed build. Existing windows can adopt it on a later restart.
+Use on --shadow to preview idle restarts, or off to disable them. Only on --no-shadow
+opts into restarting agents after idle checks. Restarting can interrupt background jobs.
+If a package manager replaces Codex itself, Tally may separately reopen an idle
+Codex window to restore command execution.
+Settings are stored in ~/.tally/self-update.json. Status shows the latest decisions.
 
 Exit codes: 0 done; 1 the settings file could not be written; 2 usage.
 """
@@ -45,7 +47,7 @@ func runSessionSelfUpdate(args: [String], file: URL = selfUpdateSettingsFile, lo
         }
     }
     if verb == "status", !args.dropFirst().isEmpty { warn(sessionSelfUpdateUsage); return 2 }
-    for (key, value) in writes where !writeSelfUpdateRoutineSetting(key, value, file: file) {
+    if !writes.isEmpty && !writeSelfUpdateRoutineSettings(writes, file: file) {
         warn("could not write \(file.path)")
         return 1
     }
@@ -53,6 +55,7 @@ func runSessionSelfUpdate(args: [String], file: URL = selfUpdateSettingsFile, lo
     print("routine=\(settings.routine ? "on" : "off") shadow=\(settings.shadow ? "on" : "off") "
           + "excludePM=\(settings.excludePM ? "on" : "off")")
     if verb == "status" {
+        print(settings.allowsRestart ? "Updates: idle restarts enabled" : "Updates: keep running sessions")
         let lines = selfUpdateRoutineLastLines(log: log)
         print(lines.isEmpty ? "no window has written a self-update-routine line yet" : lines.joined(separator: "\n"))
     }

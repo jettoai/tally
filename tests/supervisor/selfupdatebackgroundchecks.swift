@@ -1,7 +1,7 @@
 import Foundation
 
 // AN IDLE SELF-UPDATE WAITS FOR BACKGROUND WORK (TallyCLI/AgentRoster.swift `background`,
-// SelfUpdate.swift `selfUpdateHeldByBackground`).
+// SelfUpdate.swift `nextSelfUpdateHeldSince`).
 //
 // THE INCIDENT (2026-09-26 10:19:26Z). A session idle between turns was waiting on three Monitors;
 // the self-update restart killed them, and nothing woke the session for half an hour. The turn
@@ -46,11 +46,22 @@ func runSelfUpdateBackgroundChecks() {
     check("background: a subagent edge keeps the last roll call's time while updatedAt moves",
           edge.background == 2 && edge.rollCallAt == t0 && edge.updatedAt == t0.addingTimeInterval(1))
     let noList = foldAt(edge, stop(nil), 2)
-    check("background: a Stop with no list keeps the previous roll call's time",
-          noList.background == 2 && noList.rollCallAt == t0)
+    check("background: a Stop with no list invalidates the previous roll call's time",
+          noList.background == 2 && noList.rollCallAt == nil)
     let cleared = foldAt(noList, stop([]), 3)
     check("background: the next complete Stop replaces both the count and its time",
           cleared.background == 0 && cleared.rollCallAt == t0.addingTimeInterval(3))
+    let partial = foldAt(cleared, stop([["type": "subagent"]]), 4)
+    check("background: an incomplete roll call invalidates the last complete timestamp",
+          partial.rollCallAt == nil && partial.background == 0)
+    check("routine roster: complete current roll call supplies a count",
+          routineRosterRunning(cleared, launchedAt: t0, lastAssistantAt: t0.addingTimeInterval(3.9)) == 0)
+    check("routine roster: missing count or roll call is unknown",
+          routineRosterRunning(nil, launchedAt: t0, lastAssistantAt: t0) == nil
+          && routineRosterRunning(SessionAgentsRecord(live: [], trusted: true, updatedAt: t0), launchedAt: t0, lastAssistantAt: t0) == nil)
+    check("routine roster: old generation and uncovered turn are unknown",
+          routineRosterRunning(cleared, launchedAt: t0.addingTimeInterval(4), lastAssistantAt: nil) == nil
+          && routineRosterRunning(partial, launchedAt: t0, lastAssistantAt: t0.addingTimeInterval(4)) == nil)
     let old = #"{"live":["a1"],"trusted":true,"updatedAt":"2026-08-12T00:00:00Z"}"#
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
@@ -73,31 +84,17 @@ func runSelfUpdateBackgroundChecks() {
                                                            updatedAt: t0, background: 3)))
     check("background: no roster reads as none", !rosterReportsBackgroundWork(nil))
 
-    // B4-B6. The gate and its limit.
-    check("background: work running holds the update",
-          selfUpdateHeldByBackground(working: true, heldSince: t0,
-                                     now: t0.addingTimeInterval(10 * 60)))
-    check("background: the first held tick holds too",
-          selfUpdateHeldByBackground(working: true, heldSince: nil, now: t0))
-    check("background: nothing running never holds it",
-          !selfUpdateHeldByBackground(working: false, heldSince: t0, now: t0)
-              && !selfUpdateHeldByBackground(working: false, heldSince: nil, now: t0))
-    check("background: the hold ends at the limit",
-          !selfUpdateHeldByBackground(working: true, heldSince: t0,
-                                      now: t0.addingTimeInterval(selfUpdateBackgroundHoldLimit)))
-    check("background: …and not a second before it",
-          selfUpdateHeldByBackground(working: true, heldSince: t0,
-                                     now: t0.addingTimeInterval(selfUpdateBackgroundHoldLimit - 1)))
-    check("background: the limit is the hour this gate was written for",
-          selfUpdateBackgroundHoldLimit == 3600)
+    check("background: a day of work still holds the same update",
+          nextSelfUpdateHeldSince(current: t0, working: true, now: t0.addingTimeInterval(86400)) == t0)
+    check("background: an idle report releases the hold immediately",
+          nextSelfUpdateHeldSince(current: t0, working: false, now: t0) == nil)
 
     // B8. The 10:17:23 turn end of the incident, as the roster would have read it.
     let incident = try? decoder.decode(SessionAgentsRecord.self, from: Data(
         #"{"live":[],"trusted":true,"updatedAt":"2026-09-26T10:17:23Z","background":1}"#.utf8))
     check("background: the incident's roster holds the update",
           rosterReportsBackgroundWork(incident)
-              && selfUpdateHeldByBackground(working: rosterReportsBackgroundWork(incident),
-                                            heldSince: nil, now: t0))
+              && nextSelfUpdateHeldSince(current: nil, working: rosterReportsBackgroundWork(incident), now: t0) == t0)
 
     // B9. A cleared window with a Monitor running (2026-09-27, supervisor 36708). The turn end
     // before the clear carried an empty list; the new conversation's first turn end names the
@@ -145,17 +142,15 @@ func runSelfUpdateBackgroundChecks() {
     let secondHold = nextSelfUpdateHeldSince(current: ended, working: true, now: secondAt)
     check("background: a hold keeps its first tick while work runs",
           firstHold == t0 && stillHeld == t0)
-    check("background: a second hold after the work ended gets the whole limit",
-          ended == nil && secondHold == secondAt
-              && selfUpdateHeldByBackground(working: true, heldSince: secondHold,
-                                            now: secondAt.addingTimeInterval(30 * 60)))
+    check("background: a new hold has its own start",
+          ended == nil && secondHold == secondAt)
 
     // B7. Wired into the idle self-update, and nowhere else.
     let loop = supervisorAllFiles()
     let gateEnd = loop.range(of: "reason: \"self-update\"")?.lowerBound ?? loop.startIndex
     let gate = String(loop[..<gateEnd].suffix(400))
     check("background: the idle self-update asks the gate before planning",
-          gate.contains("selfUpdateHeldByBackground("))
+          gate.contains("selfUpdateHeldSince == nil, board.state == .idle") && gate.contains("watcher.hasOpenToolCall() == false"))
     check("background: …off this child's own roster",
           loop.contains("let backgroundWorking = rosterReportsBackgroundWork(roster)"))
     check("background: the loop takes the hold's start from the per-wait rule",

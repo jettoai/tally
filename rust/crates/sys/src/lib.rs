@@ -10,3 +10,6 @@ pub mod paths;
 pub mod route;
 #[cfg(unix)]
 pub mod hook_entry;
+
+#[cfg(target_os = "macos")]
+pub mod codex_update;

@@ -129,11 +129,8 @@ enum IdleInstall {
 
     /// How long busy or unreadable sessions may hold an install off. Past it the install goes ahead,
     /// so a session that never reports (an old supervisor, a stuck dialog) cannot freeze updates.
-    /// The app swapping its bundle does not restart a working session: each supervisor self-updates
-    /// on its own tick only when its conversation is quiet (`selfUpdateTarget`,
-    /// TallyCLI/SelfUpdate.swift) and holds another hour for background work
-    /// (`selfUpdateBackgroundHoldLimit`). So this hold is a second guard, and on a fleet that always
-    /// has something working 72 hours was a 72-hour delay on every fix (B-1395).
+    /// The app update keeps existing agents running by default. This extra delay also
+    /// covers older supervisors and people who opted into idle restarts.
     static let busySessionsCap: TimeInterval = 6 * 3600
 
     /// One supervised session as the busy count reads it (B-1395). A session sitting at its composer

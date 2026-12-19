@@ -4,14 +4,11 @@ import Foundation
 // Supervisor self-update: after Sparkle swaps the app bundle, a supervisor that is already running
 // still executes the OLD binary's logic and keeps stamping the old version into its child. Restarting
 // the child cannot fix that (the stamp is decided by the supervisor), so the supervisor replaces
-// ITSELF, and that ends the running Claude Code. So a routine update is DEFERRED: it rides on a
-// restart another reason is already making (`selfUpdateFold` below). Only a release whose
-// `TallySupervisorFloor` is above this process's build replaces it at the next idle moment.
-//
-// A deferred supervisor stays old for days. So anything the new build writes for it to read must be
-// readable by the old reader, or be refused by the CLI behind a `*Since` version
-// (SessionSendWait.swift), or the release must raise the floor. The same goes for a fix to a
-// supervisor crash or leak (`scripts/release.sh --require-supervisor-restart`).
+// ITSELF, and that ends the running Claude Code. By default a new build rides on a
+// restart that has an independent reason (`selfUpdateFold`). Only users who explicitly
+// enabled idle restarts can get a restart solely because a build changed.
+// Existing supervisors can stay old for days. Keep on-disk state backward compatible
+// and refuse unsupported commands via the CLI's version checks.
 //
 // Detection needs no new machinery: `supervisorBuildVersion()` resolves the running executable's
 // path and reads the enclosing bundle's Info.plist on every call, so once the bundle is replaced a
@@ -203,25 +200,8 @@ extension SelfUpdatePacer {
     }
 }
 
-/// How long an idle self-update waits for background work (a subagent, a Monitor, a background
-/// shell) to finish before restarting anyway. An hour is two Monitor lifetimes (30 minutes each,
-/// after which the session itself decides whether to re-arm) and a routine delegated work package;
-/// any other relaunch in that hour still folds the update in (`selfUpdateFold`).
-let selfUpdateBackgroundHoldLimit: TimeInterval = 60 * 60
-
-/// Whether an otherwise-due idle self-update waits this tick because the session has background
-/// work that the restart would kill (2026-09-26: three Monitors killed, the session never woke).
-/// `heldSince` is the first tick it was held; the limit is what keeps an update from never landing
-/// on a session that always has something running.
-func selfUpdateHeldByBackground(working: Bool, heldSince: Date?, now: Date,
-                                limit: TimeInterval = selfUpdateBackgroundHoldLimit) -> Bool {
-    guard working else { return false }
-    guard let heldSince else { return true }
-    return now.timeIntervalSince(heldSince) < limit
-}
-
-/// The hold's start after this due tick: kept while work runs, cleared the tick it does not, so a
-/// later hold in the same supervisor gets the whole limit rather than what the first one left.
+/// A deadline cannot establish that work finished. Keep the original timestamp for
+/// diagnostics until the session reports that the background work has ended.
 func nextSelfUpdateHeldSince(current: Date?, working: Bool, now: Date) -> Date? {
     working ? (current ?? now) : nil
 }

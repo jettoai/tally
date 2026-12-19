@@ -35,7 +35,8 @@ import Foundation
 /// v6, 2026-10-08 (B-1213): the claude shim asks `tally launch-reserve` before obeying a home
 /// exported by hand, so an account under its owner's reserve is refused there too. Re-pinned
 /// without a bump when the check began carrying the typed arguments: v6 had not shipped yet.
-let pinnedShimDigest = "5bd366fa051ed7b6"
+/// v7: register the Codex exec before an automatic update can start.
+let pinnedShimDigest = "93399a466a18f902"
 
 /// What a bare `claude` inherited, once the shim was done with it.
 private struct ShimRun {
@@ -108,6 +109,9 @@ func runShimScriptChecks(tmp: URL) throws {
     try writeExecutable(tallyDir.appendingPathComponent("tally"), """
     #!/bin/bash
     printf '%s\\n' "$*" >> "$TALLY_TEST_CONSULTED"
+    if [ "$1" = __codex-shim-start ]; then
+      exit "${TALLY_TEST_REGISTRATION:-0}"
+    fi
     if [ "$1" = launch-reserve ]; then
       [ -n "${TALLY_TEST_OLD:-}" ] && { echo usage >&2; exit 2; }
       [ -n "${TALLY_TEST_REFUSE:-}" ] && printf 'echo refused >&2\\nexit 1\\n'
@@ -290,6 +294,15 @@ func runShimScriptChecks(tmp: URL) throws {
                             environment: ["CODEX_HOME": leakedHome, marker: "1"])
         check("[\(name)] codex reads nothing into a marker that was never about it",
               !codexLeak.steered && codexLeak.home == leakedHome)
+        check("[\(name)] exported Codex homes still register for update protection",
+              codexLeak.asked.contains("__codex-shim-start"))
+        let blocked = run(.codex, shell: shell, tty: false,
+                          environment: ["TALLY_TEST_REGISTRATION": "75"], argv: ["must-not-start"])
+        check("[\(name)] registration failure stops the exec",
+              blocked.asked.contains("__codex-shim-start") && blocked.args.isEmpty)
+        let older = run(.codex, shell: shell, tty: false,
+                        environment: ["TALLY_TEST_REGISTRATION": "2"], argv: ["legacy"])
+        check("[\(name)] an older CLI still passes arguments through", older.args.contains("legacy"))
         let codexFresh = run(.codex, shell: shell, tty: true, environment: [:])
         check("[\(name)] …while a bare codex launch is still steered normally",
               codexFresh.steered && codexFresh.home == steeredHome)

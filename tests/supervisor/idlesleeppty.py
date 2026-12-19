@@ -13,6 +13,7 @@ printed, and Enter starts a child whose argv is `--resume <the same session id>`
 import json
 import os
 import pty
+import plistlib
 import select
 import shutil
 import signal
@@ -53,12 +54,12 @@ exit 0
 
 
 class Window:
-    def __init__(self, enabled=True):
+    def __init__(self, enabled=True, executable=binary, agent=FAKE):
         self.home = tempfile.mkdtemp(prefix="idlesleep-")
         os.makedirs(self.home + "/.tally")
         self.fake = self.home + "/fake-claude"
         with open(self.fake, "w") as f:
-            f.write(FAKE)
+            f.write(agent)
         os.chmod(self.fake, 0o755)
         self.log = self.home + "/fake.log"
         open(self.log, "w").close()
@@ -68,7 +69,7 @@ class Window:
         self.out = bytearray()
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
-            os.execve(binary, [binary, "--idle-sleep-pty-fixture", self.fake], env)
+            os.execve(executable, [executable, "--idle-sleep-pty-fixture", self.fake], env)
         fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
         live.append(self)
 
@@ -310,7 +311,52 @@ def scenario_disabled():
     w.cleanup()
 
 
+
+def scenario_app_update():
+    """Swap an isolated bundle under the supervisor and prove that the same job keeps ticking."""
+    with tempfile.TemporaryDirectory(prefix="update-pty-") as root:
+        def bundle(name, version):
+            contents = os.path.join(root, name, "Contents")
+            os.makedirs(os.path.join(contents, "Helpers"))
+            exe = os.path.join(contents, "Helpers", "tally")
+            shutil.copy2(binary, exe)
+            with open(os.path.join(contents, "Info.plist"), "wb") as f:
+                plistlib.dump({"CFBundleShortVersionString": version, "TallySupervisorFloor": "0.0.0"}, f)
+            return exe
+
+        old = bundle("Test.app", "0.85.152")
+        bundle("Next.app", "0.85.153")
+        agent = FAKE.replace("stty raw -echo", """stty raw -echo
+(while [ ! -e "$FAKE_HOME/fake-exit" ] && kill -0 "$$" 2>/dev/null; do
+    echo tick >> "$FAKE_HOME/heartbeat"
+    sleep 0.2
+done) &
+echo "JOB $!" >> "$log" """)
+        w = Window(enabled=False, executable=old, agent=agent)
+        beats = os.path.join(w.home, "heartbeat")
+        try:
+            if not w.start_up() or not w.wait_for("job start", lambda: w.log_lines("JOB") and os.path.exists(beats)):
+                check("update fixture started", False)
+                return
+            child, job = w.child_pid(), int(w.log_lines("JOB")[0].split()[1])
+            os.rename(os.path.join(root, "Test.app"), os.path.join(root, "Previous.app"))
+            os.rename(os.path.join(root, "Next.app"), os.path.join(root, "Test.app"))
+            check("running supervisor observed the installed bundle change", w.wait_for(
+                "version change", lambda: "self-update deferred running=0.85.152 installed=0.85.153" in w.handoff()))
+            before = os.stat(beats).st_size
+            check("background job advanced after the update", w.wait_for(
+                "heartbeat", lambda: os.stat(beats).st_size > before, 5))
+            check("same supervisor, agent and background job, no restart or TERM",
+                  w.alive() and w.alive(child) and w.alive(job) and len(w.starts()) == 1
+                  and len(w.log_lines("JOB")) == 1 and not w.log_lines("TERM"))
+        finally:
+            w.flag("fake-exit")
+            w.settle(0.5)
+            w.cleanup()
+
+
 try:
+    scenario_app_update()
     scenario_sleep()
     scenario_natural_exit()
     scenario_signals(signal.SIGTERM, "TERM")

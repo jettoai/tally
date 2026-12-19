@@ -142,8 +142,13 @@ func codexUpdateShortfallResult(attemptRewritten: Bool, attempt: CodexUpdateAtte
     return attempt?.reached != nil ? "unpublished" : "failed"
 }
 
+/// A launch record may not exist yet while a new supervisor is starting.
+func codexUpdateMustWait(providers: [String?]) -> Bool {
+    providers.contains { $0 == nil || $0 == "codex" }
+}
+
 func codexUpdateExitCode(_ result: String) -> Int32 {
-    ["updated", "current", "no-candidate", "unpublished"].contains(result) ? 0 : 1
+    ["updated", "current", "no-candidate", "unpublished", "deferred-live-window"].contains(result) ? 0 : 1
 }
 
 /// One line of `~/.tally/logs/codex-update.log`: what ran, why, and what came of it.

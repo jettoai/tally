@@ -42,6 +42,8 @@ final class CodexInputRelay {
     /// A real keyboard edit observed while relaying. Terminal replies, focus changes and mouse
     /// reports deliberately do not become a draft stamp.
     private(set) var lastHumanInputAt: Date?
+    /// A late receipt for the previous prompt cannot clear an edit to the next one.
+    var updateEditPending: Bool { inputClassifier.updateEditPending }
     /// An incomplete input escape sequence is not evidence that the composer is clear. The
     /// supervisor holds queued input until it can classify the remainder on a later pump.
     var inputPending: Bool { inputClassifier.pending }

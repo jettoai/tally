@@ -253,7 +253,7 @@ struct CodexSessionObserver {
         }
         guard date >= launchedAt else { return }
         if type == "turn_context" {
-            model = payload["model"] as? String ?? model
+            model = payload["model"] as? String
             // Each turn supplies its own effort. A missing value must not inherit another
             // turn's effort, especially after a model change.
             effort = (payload["effort"] as? String).flatMap { $0.isEmpty ? nil : $0 }

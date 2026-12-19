@@ -12,6 +12,9 @@ struct SelfUpdateRoutineSettings: Equatable {
     var routine = true
     var shadow = true
     var excludePM = true
+
+    /// A version change, including a legacy floor, never grants permission to end a child.
+    var allowsRestart: Bool { routine && !shadow }
 }
 
 func readSelfUpdateRoutineSettings(file: URL = selfUpdateSettingsFile) -> SelfUpdateRoutineSettings {
@@ -30,12 +33,12 @@ func readSelfUpdateRoutineSettings(file: URL = selfUpdateSettingsFile) -> SelfUp
                                      excludePM: flag("excludePM", absent: true, wrongType: true))
 }
 
-/// Writes one key, keeping the others. A file that cannot be parsed is replaced (this is the repair).
+/// Writes the entire change in a single file replacement, keeping the others. A file that cannot be parsed is replaced (this is the repair).
 @discardableResult
-func writeSelfUpdateRoutineSetting(_ key: String, _ value: Bool, file: URL = selfUpdateSettingsFile) -> Bool {
+func writeSelfUpdateRoutineSettings(_ changes: [(String, Bool)], file: URL = selfUpdateSettingsFile) -> Bool {
     var object = (try? Data(contentsOf: file))
         .flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]
-    object[key] = value
+    for (key, value) in changes { object[key] = value }
     guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .prettyPrinted]) else { return false }
     try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
     return (try? data.write(to: file, options: .atomic)) != nil

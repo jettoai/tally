@@ -270,7 +270,7 @@ func runSelfUpdateFloorChecks() {
     } ?? ""
     check("floor: the idle self-update requires the floor AND the idle gates",
           station.contains("if selfUpdateRequired(captured: supervisorVersion, floor: installedFloor),\n"
-                           + "           selfUpdateDue("))
+                           + "           allowsFloorRestart(),\n           selfUpdateDue("))
     check("floor: there is one idle plan, and no other way into it",
           loop.components(separatedBy: "reason: \"self-update\"").count == 2
               && !station.contains("else"))
@@ -352,7 +352,7 @@ func runSelfUpdateFloorChecks() {
               && gated.pinOverride == "q" && gated.lastConversation == "c" && gated.spendReserve
               && gated.childArgs == ["--resume", "abc"])
 
-    // 25h. The build refuses a bundle whose floor is missing, unreadable or above its version.
+    // 25h. The floor must stay neutral for supervisors that predate the restart policy.
     let dir = FileManager.default.temporaryDirectory
         .appendingPathComponent("tally-floor-\(UUID().uuidString)")
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -370,7 +370,9 @@ func runSelfUpdateFloorChecks() {
         process.waitUntilExit()
         return process.terminationStatus == 0
     }
-    check("build gate: a floor at or below the version passes", passes("0.85.150") && passes("0.85.9"))
+    check("build gate: only the neutral floor is safe for legacy supervisors",
+          passes("0.0.0") && !passes("0.85.150") && !passes("0.85.9")
+              && !selfUpdateRequired(captured: "0.85.149", floor: "0.0.0"))
     check("build gate: missing, unreadable or higher floors fail",
           !passes(nil) && !passes("v1") && !passes("0.85.151"))
     check("build gate: build-release.sh runs it",

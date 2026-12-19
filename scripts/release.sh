@@ -18,13 +18,10 @@
 # --local builds everything on this Mac instead (scripts/build-release.sh); a failed MBP build is
 # never retried locally on its own.
 #
-# Running supervisors sit a routine update out until their window restarts. A release that fixes a
-# supervisor crash or leak, or breaks what a running supervisor reads, passes
-# --require-supervisor-restart to scripts/release-prepare.sh, which raises TallySupervisorFloor to
-# this version. A release run from the overlay alone has no such flag: edit TallySupervisorFloor in
-# project.yml and commit it first.
+# Releases must leave the legacy supervisor floor neutral. Windows adopt the new
+# build on a separate restart unless their owner opted into idle restarts.
 #
-# Usage: scripts/release-prepare.sh <version> [--require-supervisor-restart]
+# Usage: scripts/release-prepare.sh <version>
 #        scripts/release.sh <version> [--local]
 #   e.g. scripts/release-prepare.sh 0.2.0 && scripts/release.sh 0.2.0
 set -euo pipefail
@@ -37,7 +34,7 @@ LOCAL=0
 for arg in "$@"; do
   case "$arg" in
     --local) LOCAL=1 ;;
-    *) echo "unknown option: $arg (--require-supervisor-restart now belongs to scripts/release-prepare.sh)" >&2; exit 1 ;;
+    *) echo "unknown option: $arg (running sessions are preserved during updates)" >&2; exit 1 ;;
   esac
 done
 REPO="jettoai/tally"

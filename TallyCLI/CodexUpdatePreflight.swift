@@ -48,7 +48,8 @@ private func runCodexUpdatePreflight(home: String) -> Bool {
 }
 
 func updateCodex(_ codex: String, to latest: String, home: String,
-                 timeout: TimeInterval = codexUpdateTimeout, announce: String? = nil) -> Bool {
+                 timeout: TimeInterval = codexUpdateTimeout, announce: String? = nil,
+                 automatic: Bool = true, deferred: () -> Void = {}) -> Bool {
     let begun = Date()
     func backedOff() -> Bool {
         guard let attempt = loadCodexUpdateAttempt(),
@@ -59,7 +60,7 @@ func updateCodex(_ codex: String, to latest: String, home: String,
         return true
     }
     if backedOff() { return false }
-    warn(announce ?? "Codex \(latest) is available; running `codex update` before opening (up to 3 min)...")
+    let announcement = announce ?? "Codex \(latest) is available; running `codex update` before opening (up to 3 min)..."
     let deadline = Date().addingTimeInterval(timeout)
     func save(_ record: CodexUpdateAttempt) {
         if let data = encodeCodexUpdateAttempt(record) {
@@ -74,7 +75,7 @@ func updateCodex(_ codex: String, to latest: String, home: String,
 
     // Several windows opening at once update once: the rest wait here, then find it done.
     try? FileManager.default.createDirectory(at: codexUpdateStateDir, withIntermediateDirectories: true)
-    let lock = open(codexUpdateStateDir.appendingPathComponent("codex-update.lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+    let lock = open(codexUpdateStateDir.appendingPathComponent("codex-update.lock").path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0o600)
     defer { if lock >= 0 { close(lock) } }
     while lock >= 0, flock(lock, LOCK_EX | LOCK_NB) != 0 {
         guard Date() < deadline else { return fail("timed out after \(Int(timeout))s", timedOut: true) }
@@ -84,6 +85,18 @@ func updateCodex(_ codex: String, to latest: String, home: String,
     if backedOff() { return false }
     if let installed = codexInstalledVersion(codex), !codexIsNewer(latest, than: installed) { return true }
 
+    // Evaluate inside the update lock, including a window that opened while we waited.
+    // The scheduler, preflight and a skipped startup menu all share this check.
+    if automatic {
+        let providers = liveSupervisorPids().map { SessionLaunchRecord.read(pid: String($0))?.provider }
+        if lock < 0 || codexUpdateMustWait(providers: providers)
+            || codexInstallInUse(executable: codex, directory: codexUpdateStateDir.path) {
+            deferred()
+            warn("Codex update deferred to protect running windows.")
+            return false
+        }
+    }
+    warn(announcement)
     let run = codexRunInherited([codex, "update"], home: home, deadline: deadline)
     if run.timedOut { return fail("timed out after \(Int(timeout))s", timedOut: true) }
     guard let status = run.status else { return fail("codex update could not start") }

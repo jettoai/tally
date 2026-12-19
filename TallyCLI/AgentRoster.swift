@@ -44,8 +44,8 @@ struct SessionAgentsRecord: Codable, Equatable, Sendable {
     /// as the last turn end's roll call counted it. nil until a `Stop` carrying the list is seen.
     /// Only a COUNT: nothing reads which ones, and counting spares us naming a type we cannot see.
     var background: Int? = nil
-    /// When the Stop roll call that supplied `background` was taken. `updatedAt` moves on every event, so it
-    /// cannot say whether the roll call covers a given turn boundary (jettoai/tally#28). nil until one is seen.
+    /// When the latest Stop supplied a complete roll call, or nil if it was incomplete. `updatedAt`
+    /// moves on every event and cannot say whether the roll call covers a turn boundary (#28).
     var rollCallAt: Date? = nil
 
     /// What a card may draw: the number working, or nothing at all when the count cannot be
@@ -174,7 +174,9 @@ func advanceAgentRoster(_ record: SessionAgentsRecord?, event: AgentRosterEvent,
                                trusted: (record?.trusted ?? false) || event.carriedCensus || declared,
                                updatedAt: now,
                                background: rollCall ? event.otherTasks : record?.background,
-                               rollCallAt: rollCall ? now : record?.rollCallAt)
+                               rollCallAt: event.kind == .boundary
+                                   ? (rollCall && event.census != nil ? now : nil)
+                                   : record?.rollCallAt)
 }
 
 // MARK: - Whose roster this is, and what it claims
@@ -210,6 +212,21 @@ func currentGenerationRoster(pid: String, childStartedAt: Date,
     guard let record = readSessionAgents(pid: pid, dir: dir), record.reportable != nil,
           record.updatedAt >= childStartedAt else { return nil }
     return record
+}
+
+/// A routine restart may use a count only when a complete roll call belongs to this child and
+/// covers its last assistant event. Unknown or invalid facts must remain unknown to the caller.
+func routineRosterRunning(_ record: SessionAgentsRecord?, launchedAt: Date,
+                          lastAssistantAt: Date?) -> UInt32? {
+    guard let record, record.trusted, record.updatedAt >= launchedAt,
+          let background = record.background, background >= 0,
+          let rollCallAt = record.rollCallAt, rollCallAt >= launchedAt else { return nil }
+    if let lastAssistantAt,
+       rollCallAt.timeIntervalSince1970 < floor(lastAssistantAt.timeIntervalSince1970) { return nil }
+    guard let live = UInt32(exactly: record.live.count),
+          let other = UInt32(exactly: background) else { return nil }
+    let (total, overflow) = live.addingReportingOverflow(other)
+    return overflow ? nil : total
 }
 
 /// Whether that roster names anybody still working. A record this build will not vouch for reads as

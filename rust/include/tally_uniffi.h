@@ -1278,6 +1278,16 @@ int8_t uniffi_tally_ffi_fn_func_claude_tasks_publish(RustBuffer state_dir, uint3
 RustBuffer uniffi_tally_ffi_fn_func_lineage_claim_parent(RustBuffer state_dir, uint32_t supervisor_pid, RustBuffer owner, RustBuffer env_pid, RustBuffer env_start, RustBuffer env_pid_live_start, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_INSTALL_IN_USE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_INSTALL_IN_USE
+int8_t uniffi_tally_ffi_fn_func_codex_install_in_use(RustBuffer executable, RustBuffer directory, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_REGISTER_LAUNCH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_REGISTER_LAUNCH
+int8_t uniffi_tally_ffi_fn_func_codex_register_launch(RustBuffer directory, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_IMAGE_WATCH
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_IMAGE_WATCH
 RustBuffer uniffi_tally_ffi_fn_func_codex_image_watch(RustBuffer entry, RustCallStatus *_Nonnull out_status
@@ -1855,6 +1865,11 @@ int8_t uniffi_tally_ffi_fn_func_hook_entry_runnable(RustBuffer command, RustCall
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEEN_MARK
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEEN_MARK
 int8_t uniffi_tally_ffi_fn_func_seen_mark(RustBuffer state_dir, uint32_t supervisor_pid, RustBuffer supervisor_start, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_LAST_TURN_OPEN_CALL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_LAST_TURN_OPEN_CALL
+RustBuffer uniffi_tally_ffi_fn_func_last_turn_open_call(RustBuffer tail, int8_t from_start, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SELF_UPDATE_ROUTINE
@@ -3215,6 +3230,18 @@ uint16_t uniffi_tally_ffi_checksum_func_lineage_claim_parent(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_INSTALL_IN_USE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_INSTALL_IN_USE
+uint16_t uniffi_tally_ffi_checksum_func_codex_install_in_use(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_REGISTER_LAUNCH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_REGISTER_LAUNCH
+uint16_t uniffi_tally_ffi_checksum_func_codex_register_launch(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_IMAGE_WATCH
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_IMAGE_WATCH
 uint16_t uniffi_tally_ffi_checksum_func_codex_image_watch(void
@@ -3902,6 +3929,12 @@ uint16_t uniffi_tally_ffi_checksum_func_hook_entry_runnable(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEEN_MARK
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEEN_MARK
 uint16_t uniffi_tally_ffi_checksum_func_seen_mark(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_LAST_TURN_OPEN_CALL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_LAST_TURN_OPEN_CALL
+uint16_t uniffi_tally_ffi_checksum_func_last_turn_open_call(void
     
 );
 #endif

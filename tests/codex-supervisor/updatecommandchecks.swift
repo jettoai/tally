@@ -3,6 +3,11 @@ import Foundation
 // B-1736 round 2: the pure halves of `tally codex-update` (CodexUpdateDecision.swift). `check` and
 // `start` come from main.swift.
 func runCodexUpdateCommandChecks() {
+    check("automatic updates wait for a live Codex or a starting supervisor",
+          codexUpdateMustWait(providers: ["claude", "codex"]) && codexUpdateMustWait(providers: [nil]))
+    check("other providers alone do not prevent an update",
+          !codexUpdateMustWait(providers: []) && !codexUpdateMustWait(providers: ["claude"]))
+    check("deferral is not a failed install", codexUpdateExitCode("deferred-live-window") == 0)
     func cache(_ latest: String, dismissed: String? = nil) -> Data {
         Data("{\"latest_version\":\"\(latest)\",\"dismissed_version\":\(dismissed.map { "\"\($0)\"" } ?? "null")}".utf8)
     }

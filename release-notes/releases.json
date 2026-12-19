@@ -2,6 +2,39 @@
   "held": [],
   "releases": [
     {
+      "at": "2026-12-19T18:11:27+08:00",
+      "atPrecision": "time",
+      "highlights": {
+        "使用者": [],
+        "平台營運": []
+      },
+      "items": [
+        {
+          "audience": "使用者",
+          "decision": "收進內部",
+          "id": "rn-release-0-85-153",
+          "impact": "純內部",
+          "kind": "改善",
+          "reason": "Version and build number bump for this release.",
+          "rev": "1459b8ff2cf126",
+          "source": "rn-release-0-85-153"
+        },
+        {
+          "audience": "使用者",
+          "basis": "A required Tally update could restart the agent in an open terminal and interrupt a running shell script.",
+          "decision": "列出",
+          "id": "rn-session-continuity",
+          "impact": "操作改善",
+          "kind": "改善",
+          "rejudge": [],
+          "rev": "15ddfd22429fdc",
+          "source": "rn-session-continuity",
+          "title": "Updating Tally now leaves your agents and their background jobs running by default. New windows use the latest build. Windows opened with older builds that lack support for deferred updates may still restart."
+        }
+      ],
+      "version": "0.85.153"
+    },
+    {
       "at": "2026-12-19T15:46:29+08:00",
       "atPrecision": "time",
       "highlights": {

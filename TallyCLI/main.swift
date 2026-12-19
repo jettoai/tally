@@ -235,6 +235,11 @@ func runLaunch(_ provider: Provider, args: [String], worktreeOpenOnly: Bool = fa
         exit(1)
     }
     unsetenv("TALLY_STRICT_RESUME")
+    // Register after preflight, before either a direct exec or a supervised spawn.
+    if provider.id == "codex", !codexRegisterLaunch(directory: codexUpdateStateDir.path) {
+        warn("Cannot start Codex safely. Retry after the update finishes and check access to ~/.tally.")
+        exit(1)
+    }
     if !intent.realChild, let refusal = revocationRefusalBeforeExec(provider, account: account,
                                                                  pathRoute: decision.route == .bare || decision.route == .exportedHome) {
         warn(refusal); exit(1)   // both files re-read: the app withdrew it since the decision

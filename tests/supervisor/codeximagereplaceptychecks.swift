@@ -54,7 +54,8 @@ func runCodexImageReplacementFixture(prefix: String) -> Never {
             evidence: { codexSelfUpdateEvidence(pid: key, home: dir.path, now: now, launchedAt: epoch.addingTimeInterval(-300),
                 idleSince: now.addingTimeInterval(-130), observer: nil, terminal: terminal, judge: judge, card: card,
                 draftSuspected: false, inputQueued: false, fallbackDirectory: nil, dir: dir) },
-            launchable: { _ in true }, finalCheck: { true }, slot: { _, _, _, _ in true })
+            launchable: { _ in true }, finalCheck: { true }, slot: { _, _, _, _ in true }, routine: ticks.isMultiple(of: 2) ? .off : .shadow,
+            allowTallyRestart: { false })
     }
     var step = 0
     while true {

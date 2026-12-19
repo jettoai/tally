@@ -18,6 +18,7 @@ pub struct FfiRoutineInput {
     pub exclude_pm: bool,
     pub pm_window: FfiGate,
     pub transcript_quiet: bool,
+    pub working: bool,
     pub open_tool_call: Option<bool>,
     pub keyboard_idle_secs: Option<f64>,
     pub draft_since_send: bool,
@@ -55,6 +56,7 @@ pub fn self_update_routine(input: FfiRoutineInput) -> FfiRoutineVerdict {
             FfiGate::Unknown => Gate::Unknown,
         },
         transcript_quiet: input.transcript_quiet,
+        working: input.working,
         open_tool_call: input.open_tool_call,
         keyboard_idle_secs: input.keyboard_idle_secs,
         draft_since_send: input.draft_since_send,
@@ -75,4 +77,10 @@ pub fn self_update_routine(input: FfiRoutineInput) -> FfiRoutineVerdict {
         su::Verdict::Allow => FfiRoutineVerdict { allowed: true, reason: "idle".into() },
         su::Verdict::Hold(hold) => FfiRoutineVerdict { allowed: false, reason: hold.word().into() },
     }
+}
+
+/// Read a bounded transcript tail, returning unknown if its boundary is unclear.
+#[uniffi::export]
+pub fn last_turn_open_call(tail: String, from_start: bool) -> Option<bool> {
+    tally_core::last_turn_call::last_turn_open_call(&tail, from_start)
 }

@@ -15142,6 +15142,7 @@ public struct FfiRoutineInput: Equatable, Hashable {
     public var excludePm: Bool
     public var pmWindow: FfiGate
     public var transcriptQuiet: Bool
+    public var working: Bool
     public var openToolCall: Bool?
     public var keyboardIdleSecs: Double?
     public var draftSinceSend: Bool
@@ -15158,7 +15159,7 @@ public struct FfiRoutineInput: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(enabled: Bool, excludePm: Bool, pmWindow: FfiGate, transcriptQuiet: Bool, openToolCall: Bool?, keyboardIdleSecs: Double?, draftSinceSend: Bool, composer: FfiRoutineComposer, dialogHeld: Bool, 
+    public init(enabled: Bool, excludePm: Bool, pmWindow: FfiGate, transcriptQuiet: Bool, working: Bool, openToolCall: Bool?, keyboardIdleSecs: Double?, draftSinceSend: Bool, composer: FfiRoutineComposer, dialogHeld: Bool, 
         /**
          * What the current roster says is running; nil when there is no current, believable one.
          */rosterRunning: UInt32?, ranTurn: Bool, caughtUp: Bool, liveTasks: Bool, liveCron: Bool) {
@@ -15166,6 +15167,7 @@ public struct FfiRoutineInput: Equatable, Hashable {
         self.excludePm = excludePm
         self.pmWindow = pmWindow
         self.transcriptQuiet = transcriptQuiet
+        self.working = working
         self.openToolCall = openToolCall
         self.keyboardIdleSecs = keyboardIdleSecs
         self.draftSinceSend = draftSinceSend
@@ -15198,6 +15200,7 @@ public struct FfiConverterTypeFfiRoutineInput: FfiConverterRustBuffer {
                 excludePm: FfiConverterBool.read(from: &buf), 
                 pmWindow: FfiConverterTypeFfiGate.read(from: &buf), 
                 transcriptQuiet: FfiConverterBool.read(from: &buf), 
+                working: FfiConverterBool.read(from: &buf), 
                 openToolCall: FfiConverterOptionBool.read(from: &buf), 
                 keyboardIdleSecs: FfiConverterOptionDouble.read(from: &buf), 
                 draftSinceSend: FfiConverterBool.read(from: &buf), 
@@ -15216,6 +15219,7 @@ public struct FfiConverterTypeFfiRoutineInput: FfiConverterRustBuffer {
         FfiConverterBool.write(value.excludePm, into: &buf)
         FfiConverterTypeFfiGate.write(value.pmWindow, into: &buf)
         FfiConverterBool.write(value.transcriptQuiet, into: &buf)
+        FfiConverterBool.write(value.working, into: &buf)
         FfiConverterOptionBool.write(value.openToolCall, into: &buf)
         FfiConverterOptionDouble.write(value.keyboardIdleSecs, into: &buf)
         FfiConverterBool.write(value.draftSinceSend, into: &buf)
@@ -29428,6 +29432,23 @@ public func lineageClaimParent(stateDir: String, supervisorPid: UInt32, owner: S
     )
 })
 }
+public func codexInstallInUse(executable: String, directory: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_func_codex_install_in_use(
+        FfiConverterString.lower(executable),
+        FfiConverterString.lower(directory),uniffiCallStatus
+    )
+})
+}
+public func codexRegisterLaunch(directory: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_func_codex_register_launch(
+        FfiConverterString.lower(directory),uniffiCallStatus
+    )
+})
+}
 /**
  * The watch for the window about to be spawned from `entry`; nil when the executable is not in the
  * cask layout, which is never covered.
@@ -30927,6 +30948,18 @@ public func seenMark(stateDir: String, supervisorPid: UInt32, supervisorStart: S
         FfiConverterString.lower(stateDir),
         FfiConverterUInt32.lower(supervisorPid),
         FfiConverterString.lower(supervisorStart),uniffiCallStatus
+    )
+})
+}
+/**
+ * Read a bounded transcript tail, returning unknown if its boundary is unclear.
+ */
+public func lastTurnOpenCall(tail: String, fromStart: Bool) -> Bool?  {
+    return try!  FfiConverterOptionBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_func_last_turn_open_call(
+        FfiConverterString.lower(tail),
+        FfiConverterBool.lower(fromStart),uniffiCallStatus
     )
 })
 }
@@ -33138,6 +33171,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_tally_ffi_checksum_func_lineage_claim_parent() != 50976) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_tally_ffi_checksum_func_codex_install_in_use() != 37068) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_tally_ffi_checksum_func_codex_register_launch() != 56944) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_tally_ffi_checksum_func_codex_image_watch() != 19812) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -33481,6 +33520,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_func_seen_mark() != 27506) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_tally_ffi_checksum_func_last_turn_open_call() != 6078) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_func_self_update_routine() != 60401) {

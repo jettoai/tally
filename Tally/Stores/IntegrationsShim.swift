@@ -23,7 +23,7 @@ extension IntegrationsStore {
     /// Bump when the shim script changes; the store flags older installs for reinstall, and the
     /// launch-time upkeep rewrites them. Pinned to the script's own text by the suite, so an edit
     /// that skips the bump goes red (tests/integrations/shimscriptchecks.swift).
-    nonisolated static let shimVersion = 6
+    nonisolated static let shimVersion = 7
 
     /// The header line every script this app writes carries, and the only thing that says a file in
     /// our own bin directory came from us rather than from somebody else.
@@ -118,6 +118,18 @@ extension IntegrationsStore {
         // the window between an app update and the upkeep rewriting this file - prints no `set --`
         // line to a script that would have taken it literally and dropped what the user typed.
         let steerArgs = shim == .codex ? " -- \"$@\"" : ""
+        // The shell keeps its PID across exec. An older tally does not recognize the
+        // registration request (exit 2), and has no updater that checks this marker.
+        let register = shim == .codex ? """
+            if command -v tally > /dev/null 2>&1; then
+              tally __codex-shim-start </dev/null >/dev/null 2>&1
+              case $? in
+                0|2) ;;
+                *) echo "tally-shim: cannot start Codex safely during an update. Retry shortly." >&2; exit 75 ;;
+              esac
+            fi
+
+        """ : ""
         // Claude only (v6, B-1213): a home exported by hand is obeyed UNLESS its account is under
         // its owner's reserve, which `tally launch-reserve` answers with refusal lines or nothing.
         // A marker still set here is a real child following its parent's home, which nobody chose.
@@ -148,7 +160,7 @@ extension IntegrationsStore {
         while IFS= read -r candidate <&3; do
           if [[ "$candidate" != "$HOME/.tally/bin/\(shim.rawValue)" ]]; then
             exec 3<&-
-            exec "$candidate" "$@"
+        \(register)    exec "$candidate" "$@"
           fi
         done
         exec 3<&-

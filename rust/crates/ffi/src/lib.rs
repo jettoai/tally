@@ -31,6 +31,7 @@ mod uniffi_conversationpin;
 mod uniffi_lastran;
 mod uniffi_idlesleep;
 mod uniffi_selfupdate;
+mod uniffi_codex_update;
 mod uniffi_launchhomes;
 mod uniffi_interrupt;
 mod uniffi_ownerdialog;

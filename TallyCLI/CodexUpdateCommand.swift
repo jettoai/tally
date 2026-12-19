@@ -66,8 +66,11 @@ func runCodexUpdate(args: [String]) -> Int32 {
     case .available(let latest):
         func stamp() -> Date? { (try? FileManager.default.attributesOfItem(atPath: codexUpdateAttemptURL.path))?[.modificationDate] as? Date }
         let before = stamp()
+        var deferred = false
         let ok = updateCodex(codex, to: latest, home: best.home, timeout: timeout,
-            announce: "Codex \(latest) is available; updating in the background (up to \(Int(timeout / 60)) min)...")
+            announce: "Codex \(latest) is available; updating in the background (up to \(Int(timeout / 60)) min)...",
+            automatic: ifDue || trigger == "skip", deferred: { deferred = true })
+        if deferred { return record("deferred-live-window", from: installed, to: latest) }
         if ok { return record("updated", from: installed, to: codexInstalledVersionRemembered(codex) ?? latest) }
         let attempt = loadCodexUpdateAttempt()
         let result = codexUpdateShortfallResult(attemptRewritten: before == nil || stamp() != before, attempt: attempt)

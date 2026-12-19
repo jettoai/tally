@@ -195,3 +195,25 @@ func transcriptTail(of url: URL, bytes: Int = openTurnTailBytes) -> String? {
     guard let last = slice.lastIndex(of: 0x0A) else { return nil }
     return String(data: Data(slice[..<last]), encoding: .utf8)
 }
+
+/// A bounded, fail-closed reading for routine self-update. A partial first or last line is not
+/// evidence that a call has finished.
+func routineOpenToolCall(of url: URL) -> Bool? {
+    guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+    defer { try? handle.close() }
+    guard let size = try? handle.seekToEnd() else { return nil }
+    let start = size > UInt64(openTurnTailBytes) ? size - UInt64(openTurnTailBytes) : 0
+    do {
+        try handle.seek(toOffset: start)
+        guard let raw = try handle.read(upToCount: openTurnTailBytes), !raw.isEmpty else { return nil }
+        var slice = raw[...]
+        if start > 0 {
+            guard let first = slice.firstIndex(of: 0x0A) else { return nil }
+            slice = slice[slice.index(after: first)...]
+        }
+        guard slice.last == 0x0A, let text = String(data: Data(slice), encoding: .utf8) else { return nil }
+        return lastTurnOpenCall(tail: text, fromStart: start == 0)
+    } catch {
+        return nil
+    }
+}

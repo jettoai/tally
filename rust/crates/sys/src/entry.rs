@@ -68,6 +68,16 @@ fn lifecycle(argv: *const *const c_char) -> Option<c_int> {
         return None;
     }
     let word = unsafe { std::ffi::CStr::from_ptr(first) }.to_bytes();
+    // The PATH shim execs Codex in its own process. Register that shell, without
+    // forwarding its arguments or changing its stdin, before letting it proceed.
+    #[cfg(target_os = "macos")]
+    if word == b"__codex-shim-start" && unsafe { (*argv.add(2)).is_null() } {
+        let parent = unsafe { libc::getppid() };
+        let registered = parent > 1 && crate::codex_update::shim_home().is_some_and(|home| {
+            crate::codex_update::register_launch(&home.join(".tally"), parent as u32).is_ok()
+        });
+        return Some(if registered { 0 } else { 75 });
+    }
     let is_verb = |v: &[u8]| matches!(v, b"install" | b"doctor" | b"repair" | b"uninstall");
     let selected = if is_verb(word) {
         true

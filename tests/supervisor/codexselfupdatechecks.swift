@@ -10,6 +10,28 @@ func runCodexSelfUpdateChecks() {
     let home = "/tmp/cu-homes/.codex1"
     let cwd = "/tmp/cu-work"
 
+    check("a resumed conversation without turn context has no proven model",
+          !codexUpdateModelProven(hasTurnContext: false, model: nil))
+    check("turn context without a model cannot establish the model",
+          !codexUpdateModelProven(hasTurnContext: true, model: nil)
+          && !codexUpdateModelProven(hasTurnContext: true, model: ""))
+    check("turn context with a model establishes the model",
+          codexUpdateModelProven(hasTurnContext: true, model: "gpt-5.4"))
+
+    var input = CodexTerminalInputClassifier()
+    func editPending(_ bytes: String) -> Bool {
+        _ = input.consume(Array(bytes.utf8))
+        return input.updateEditPending || input.pending
+    }
+    check("a delayed turn receipt cannot clear a later edit or paste",
+          editPending("next") && editPending("\ra") && editPending("\n")
+              && editPending("\u{1b}[200~paste\r") && editPending("\u{1b}[201~"))
+    check("plain and split Kitty Return allow the native turn receipt check",
+          !editPending("\r") && !editPending("prompt\r") && editPending("next\u{1b}[13;")
+              && !editPending("1u") && !editPending("\u{1b}[13u"))
+    check("modified Return and focus reports cannot release a draft",
+          editPending("\u{1b}[13;2u") && editPending("\u{1b}[I"))
+
     // MARK: - the vector the exec runs
 
     func argv(_ args: [String], thread: String?, spend: Bool = false, dir: String? = nil) -> [String]? {
@@ -130,33 +152,35 @@ func runCodexSelfUpdateChecks() {
     func step(_ state: inout CodexSelfUpdateState, args: [String] = ["-m", "x"], captured: String? = "0.85.140", installed: String = "0.85.145",
               floor: String? = "0.85.143", uptime: TimeInterval = 600, quiet: Bool = true, thread: String? = thread,
               launches: Bool = true, slot: Bool = true, last: Bool = true, quietAfter: Bool = true,
-              asked: inout [String]) -> CodexSelfUpdateLaunch? {
+              mode: CodexRoutineMode = .live, asked: inout [String]) -> CodexSelfUpdateLaunch? {
         var log: [String] = []
         defer { asked += log }
         return codexSelfUpdateLaunch(&state, now: now, captured: captured, pid: "1", launchedAt: now.addingTimeInterval(-uptime),
             account: mine, args: args, spendReserve: false, cwd: cwd, installed: (installed, floor), binary: "/bin/ls",
             evidence: { log.append("evidence"); return CodexSelfUpdateEvidence(quiet: log.filter { $0 == "evidence" }.count > 1 ? quietAfter : quiet, thread: thread, directory: nil) },
             launchable: { _ in log.append("launchable"); return launches }, finalCheck: { log.append("final"); return last },
-            slot: { _, _, _, _ in log.append("slot"); return slot })
+            slot: { _, _, _, _ in log.append("slot"); return slot }, routine: mode)
     }
     func run(_ name: String, expect: Bool, evidenceRead: Bool? = nil, attempted: String? = nil, args: [String] = ["-m", "x"],
              captured: String? = "0.85.140", installed: String = "0.85.145", floor: String? = "0.85.143",
              uptime: TimeInterval = 600, quiet: Bool = true, thread: String? = thread, launches: Bool = true,
-             slot: Bool = true, last: Bool = true, quietAfter: Bool = true) {
+             slot: Bool = true, last: Bool = true, quietAfter: Bool = true, mode: CodexRoutineMode = .live) {
         var state = CodexSelfUpdateState(); state.attempted = attempted
         var asked: [String] = []
         let launch = step(&state, args: args, captured: captured, installed: installed, floor: floor, uptime: uptime, quiet: quiet,
-                          thread: thread, launches: launches, slot: slot, last: last, quietAfter: quietAfter, asked: &asked)
+                          thread: thread, launches: launches, slot: slot, last: last, quietAfter: quietAfter, mode: mode, asked: &asked)
         check("\(name): \(expect ? "one exec" : "no exec")", (launch != nil) == expect)
         if let evidenceRead { check("\(name): evidence read \(evidenceRead)", asked.contains("evidence") == evidenceRead) }
         if expect { check("\(name): aims at the installed build, resuming the thread or reopening empty",
                           launch?.target == "0.85.145"
                             && launch?.argv.contains(thread == nil ? "--new" : "0199aaaa-bbbb-cccc-dddd-eeeeffff0001") == true) }
     }
-    run("floor above the running build, quiet, up 10 minutes", expect: true)
-    run("no floor", expect: false, evidenceRead: false, floor: nil)
-    run("floor equal to the running build", expect: false, evidenceRead: false, floor: "0.85.140")
-    run("floor below the running build", expect: false, evidenceRead: false, floor: "0.85.139")
+    run("floor above the running build, default preview", expect: false, mode: .shadow)
+    run("floor above the running build, disabled", expect: false, evidenceRead: false, mode: .off)
+    run("floor above the running build, quiet, opted in", expect: true)
+    run("no floor", expect: false, evidenceRead: false, floor: nil, mode: .off)
+    run("floor equal to the running build", expect: false, evidenceRead: false, floor: "0.85.140", mode: .off)
+    run("floor below the running build", expect: false, evidenceRead: false, floor: "0.85.139", mode: .off)
     run("floor above what is installed", expect: false, installed: "0.85.141", floor: "0.85.143")
     run("a downgrade", expect: false, captured: "0.85.150")
     run("a dev build", expect: false, captured: nil)
@@ -173,7 +197,7 @@ func runCodexSelfUpdateChecks() {
     do {
         var state = CodexSelfUpdateState(); state.attempted = nil
         var asked: [String] = []
-        _ = step(&state, floor: nil, asked: &asked)
+        _ = step(&state, floor: nil, mode: .off, asked: &asked)
         _ = step(&state, asked: &asked)   // same instant: the two-second look has not come round again
         check("the look comes round once every two seconds", asked.isEmpty)
         now = now.addingTimeInterval(2)
@@ -188,7 +212,7 @@ func runCodexSelfUpdateChecks() {
         let launch = codexSelfUpdateLaunch(&state, now: now.addingTimeInterval(10), captured: "0.85.140", pid: "1", launchedAt: now.addingTimeInterval(-600),
             account: spaced, args: ["-m", "x"], spendReserve: false, cwd: cwd, installed: ("0.85.145", "0.85.143"), binary: "/bin/ls",
             evidence: { CodexSelfUpdateEvidence(quiet: true, thread: thread, directory: nil) }, launchable: { _ in true },
-            finalCheck: { true }, slot: { _, _, _, _ in true })
+            finalCheck: { true }, slot: { _, _, _, _ in true }, routine: .live)
         check("the way back by hand quotes a config home that has a space in it",
               launch?.recovery == "CODEX_HOME='/tmp/cu homes/.codex1' codex resume \(thread)")
     }

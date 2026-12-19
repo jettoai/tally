@@ -75,6 +75,21 @@ func runCodexSelfUpdateEvidenceChecks() {
               && bare.verifiedRollout != nil && bare.rolloutCaughtUp)
         check("turns ran but no model was read: not released", !evidence(bare, bareJudge, card: .idleReady).quiet)
     }
+    do {
+        try row("session_meta", ["id": thread, "session_id": thread, "source": "cli"], 1)
+            .write(to: transcript, atomically: true, encoding: .utf8)
+        let (resumed, resumedJudge) = read()
+        check("a resumed conversation without a new turn has no proven model",
+              resumed.lastUserTurnAt == nil && !resumed.hasTurnContext
+              && !evidence(resumed, resumedJudge, card: .idleReady).quiet)
+    } catch { check("empty resumed rollout fixture rewrites", false) }
+    do {
+        let withoutModel = row("turn_context", ["effort": "medium"], 2.8)
+        try (rolloutHead + context + withoutModel + rolloutTail).write(to: transcript, atomically: true, encoding: .utf8)
+        let (missing, missingJudge) = read()
+        check("a newer context cannot inherit the previous model for replay",
+              missing.hasTurnContext && missing.model == nil && !evidence(missing, missingJudge, card: .idleReady).quiet)
+    } catch { check("missing model fixture rewrites", false) }
     do { try (rolloutHead + context + rolloutTail).write(to: transcript, atomically: true, encoding: .utf8) }
     catch { check("rollout fixture rewrites", false); return }
 

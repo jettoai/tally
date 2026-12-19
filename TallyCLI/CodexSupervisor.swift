@@ -309,6 +309,10 @@ func runCodexSupervised(_ provider: Provider, account: Snapshot.Account, args: [
                     launchable: { codexUpdateLaunchable(provider, argv: $0, account: account, cwd: cwd, snapshot: loadSnapshot().0) },
                     finalCheck: { codexSelfUpdateFinalCheck(terminal: terminal, signal: codexSupervisorSignal) },
                     routine: routineMode,
+                    allowTallyRestart: {
+                        let policy = readSelfUpdateRoutineSettings()
+                        return policy.allowsRestart && (!policy.excludePM || idleSleepIsPMWindow(cwd: cwd) == .clear)
+                    },
                     routineLog: { appendHandoffLine($0, to: handoffLog) }) {
                     kill(child, SIGTERM); updateLaunch = launch; window.handOver()
                     reopenKillAt = Date().addingTimeInterval(handoffKillGrace)
@@ -447,6 +451,10 @@ func runCodexSupervised(_ provider: Provider, account: Snapshot.Account, args: [
         setenv(codexWindowEnv, window.record.windowId, 1)
     } else if reaper.reaped {
         window.close()
+        // A cross-provider reopen keeps this PID but no longer uses Codex.
+        let stamp = supervisorStateDir.deletingLastPathComponent()
+            .appendingPathComponent("codex-launches/\(pid)-\(generation)")
+        _ = unlink(stamp.path)
     }
     let endReason = SessionEndReason(supervisorSignal: codexSupervisorSignal, childStatus: status)
     for event in codexWaits.finish(now: Date(), reason: endReason, approvals: stateJudge.takeApprovals()) { appendSessionWaitEvent(event) }

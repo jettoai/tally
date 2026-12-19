@@ -69,6 +69,10 @@ struct CodexSelfUpdateEvidence: Equatable {
 /// would, or restart.
 enum CodexRoutineMode: Equatable { case off, shadow, live }
 
+func codexUpdateModelProven(hasTurnContext: Bool, model: String?) -> Bool {
+    hasTurnContext && model?.isEmpty == false
+}
+
 /// Reads the evidence the Rust rule weighs. A bound window must have its conversation proven by its own
 /// hook (`codexHandoffSource`), its rollout read to the end, and no other live window on that thread;
 /// an empty one must have no binding file at all, no input ever seen, Codex's first idle report and the
@@ -80,9 +84,9 @@ func codexSelfUpdateEvidence(pid: String, home: String, now: Date, launchedAt: D
                              dir: URL = supervisorStateDir) -> CodexSelfUpdateEvidence {
     var thread: String?, directory: String?
     var proven = true
-    // Turns have run since launch but no `turn_context` was read: the model in use is unknown, and a
-    // replay of the launch vector could reopen the conversation on another one. Not quiet.
-    if let observer, observer.lastUserTurnAt != nil, !observer.hasTurnContext { proven = false }
+    // A resumed conversation may not have a turn in this launch. Its previous model is still
+    // unknown unless this observer read a turn context with a model, so do not guess on replay.
+    if let observer, !codexUpdateModelProven(hasTurnContext: observer.hasTurnContext, model: observer.model) { proven = false }
     if let observer {
         if case .ready(let id, let place) = codexHandoffSource(pid: pid, targetHome: home,
                                                                 fallbackDirectory: fallbackDirectory, dir: dir),
@@ -96,7 +100,8 @@ func codexSelfUpdateEvidence(pid: String, home: String, now: Date, launchedAt: D
     }
     let gate = codexHandoffGate(
         turnEnded: observer.map(\.canAcceptInput) ?? true, permissionPending: observer?.pendingPermission != nil,
-        questionPending: observer?.pendingQuestion != nil, draftSuspected: draftSuspected, keyboardIdle: true,
+        questionPending: observer?.pendingQuestion != nil,
+        draftSuspected: draftSuspected || terminal?.updateEditPending == true, keyboardIdle: true,
         inputPending: terminal?.inputPending == true, inputQueued: inputQueued)
     let screen = terminal?.startupScreen
     // The same readings under two bars: the floor's (two minutes) and a routine update's (fifteen).
@@ -208,6 +213,7 @@ func codexSelfUpdateLaunch(_ state: inout CodexSelfUpdateState, now: Date, captu
                            launchable: ([String]) -> Bool, finalCheck: () -> Bool,
                            slot: (inout SelfUpdatePacer, String, String, Date) -> Bool = { $0.admits(target: $1, pid: $2, now: $3) },
                            routine: CodexRoutineMode = .off,
+                           allowTallyRestart: () -> Bool = { true },
                            routineSlot: (inout SelfUpdatePacer, String, String, Date) -> Bool = {
                                $0.admits(target: $1, pid: $2, now: $3, allowForce: false) },
                            routineLog: (String) -> Void = { _ in })
@@ -216,7 +222,7 @@ func codexSelfUpdateLaunch(_ state: inout CodexSelfUpdateState, now: Date, captu
     state.image?.observe()   // the two-second look is also the sample of the executable this window started from
     let installed = installed()
     // A floor above what is installed is a release that does not exist yet: nothing to exec into.
-    let floorRequired = selfUpdateRequired(captured: captured, floor: installed.floor)
+    let floorRequired = routine != .off && selfUpdateRequired(captured: captured, floor: installed.floor)
         && installed.floor.flatMap { floor in installed.version.map { !isNewerBuild(floor, than: $0) } } == true
     let replaced = state.image?.replaced()
     // A routine update only ever looks once the installed build is newer than this process.
@@ -225,7 +231,7 @@ func codexSelfUpdateLaunch(_ state: inout CodexSelfUpdateState, now: Date, captu
     guard floorRequired || replaced != nil || routineWanted else { return nil }
     let seen = evidence()
     let uptime = now.timeIntervalSince(launchedAt)
-    let floorDue = floorRequired
+    let floorDue = floorRequired && replaced == nil
         ? selfUpdateDue(captured: captured, attempted: state.attempted, isQuiet: seen.quiet, relaunchPlanned: false,
                         uptime: uptime, home: account.launchHome, installed: installed.version, binary: binary)
         : nil
@@ -247,9 +253,11 @@ func codexSelfUpdateLaunch(_ state: inout CodexSelfUpdateState, now: Date, captu
         state.routineLogged = "\(event)|\(due.target)"
         routineLog(selfUpdateRoutineLine(pid: pid, event: event, target: due.target, reason: "idle", now: now))
     }
-    if routineOnly, routine == .shadow { logOnce("would-restart"); return nil }
+    // A package manager replacing Codex itself can break every command in the old
+    // window (#34). Its idle repair is independent of adopting a newer Tally build.
+    guard imageDue != nil || routine == .live else { logOnce("would-restart"); return nil }
     let admitted = routineOnly ? routineSlot(&state.pacer, due.target, pid, now) : slot(&state.pacer, due.target, pid, now)
-    guard admitted, finalCheck(), evidence() == seen else { return nil }
+    guard admitted, imageDue != nil || allowTallyRestart(), finalCheck(), evidence() == seen else { return nil }
     if routineOnly { logOnce("restart") }
     _ = state.image?.attempt()   // spent here, never on a tick that stood down
     return CodexSelfUpdateLaunch(target: due.target, binary: due.binary, argv: argv,

@@ -20,10 +20,15 @@ func runSelfUpdateRoutineChecks() {
 
     // MARK: - the settings file
 
-    check("routine: no file is the default, on and in shadow",
-          read(nil) == SelfUpdateRoutineSettings(routine: true, shadow: true, excludePM: true))
+    check("routine: no file preserves running sessions",
+          read(nil) == SelfUpdateRoutineSettings(routine: true, shadow: true, excludePM: true) && !read(nil).allowsRestart)
     check("routine: an empty object is the default too", read("{}") == read(nil))
-    check("routine: on with no shadow key reads shadow on", read(#"{"routine": true}"#).shadow)
+    check("routine: on with no shadow key preserves running sessions", read(#"{"routine": true}"#).shadow)
+    check("only enabled live settings permit a restart",
+          read(#"{"routine":true,"shadow":false}"#).allowsRestart
+              && !read(#"{"routine":false,"shadow":false}"#).allowsRestart
+              && !read(#"{"routine":true,"shadow":true}"#).allowsRestart
+              && !read("{broken").allowsRestart)
     check("routine: off is off", read(#"{"routine": false}"#).routine == false)
     check("routine: shadow only logs", read(#"{"routine": true, "shadow": true}"#).shadow)
     check("routine: excludePM can be turned off", read(#"{"excludePM": false}"#).excludePM == false)
@@ -97,7 +102,7 @@ func runSelfUpdateRoutineChecks() {
         let fmt = ISO8601DateFormatter(); fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let file = transcriptDir.appendingPathComponent(UUID().uuidString + ".jsonl")
         var body = "{\"isSidechain\":false,\"type\":\"assistant\",\"uuid\":\"a1\",\"timestamp\":\"\(fmt.string(from: Date().addingTimeInterval(-callAge)))\","
-            + "\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_r1\",\"name\":\"Bash\",\"input\":{}}]}}\n"
+            + "\"message\":{\"id\":\"msg1\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_r1\",\"name\":\"Bash\",\"input\":{}}]}}\n"
         if answered {
             body += "{\"isSidechain\":false,\"type\":\"user\",\"uuid\":\"u1\",\"timestamp\":\"\(fmt.string(from: Date().addingTimeInterval(-callAge + 1)))\","
                 + "\"message\":{\"role\":\"user\",\"content\":[{\"tool_use_id\":\"toolu_r1\",\"type\":\"tool_result\",\"content\":\"ok\"}]}}\n"
@@ -106,6 +111,18 @@ func runSelfUpdateRoutineChecks() {
         try? files.setAttributes([.modificationDate: Date().addingTimeInterval(-callAge)], ofItemAtPath: file.path)
         return TranscriptWatcher(projectDir: transcriptDir, file: file, since: .distantPast)
     }
+    let pasted = t0.addingTimeInterval(1)
+    check("one unaccounted paste remains a draft without a readable screen",
+          !updateComposerClear(.noScreen, stamp: pasted, launchedAt: t0, userTurnAt: nil)
+              && !updateComposerClear(.noScreen, stamp: pasted, launchedAt: t0, userTurnAt: t0))
+    check("a subsequent turn or visible empty prompt accounts for the paste",
+          updateComposerClear(.noScreen, stamp: pasted, launchedAt: t0, userTurnAt: t0.addingTimeInterval(2))
+              && updateComposerClear(.empty, stamp: pasted, launchedAt: t0, userTurnAt: nil))
+    check("missing terminal evidence, unreadable panes and visible drafts hold",
+          !updateComposerClear(.empty, stamp: nil, launchedAt: t0, userTurnAt: nil)
+              && !updateComposerClear(.unreadable, stamp: pasted, launchedAt: t0, userTurnAt: nil)
+              && !updateComposerClear(.notEmpty, stamp: pasted, launchedAt: t0, userTurnAt: nil))
+
     var longOpen = transcript(callAge: 1800, answered: false)
     check("open call: an unanswered call half an hour old is open here",
           longOpen.hasOpenToolCall() == true)
@@ -116,10 +133,23 @@ func runSelfUpdateRoutineChecks() {
     var gone = TranscriptWatcher(projectDir: transcriptDir, file: transcriptDir.appendingPathComponent("gone.jsonl"), since: .distantPast)
     check("open call: a transcript that cannot be read is unknown, not closed", gone.hasOpenToolCall() == nil)
 
+    let parallelFile = transcriptDir.appendingPathComponent("parallel.jsonl")
+    let parallel = """
+    {"type":"assistant","message":{"id":"m","content":[{"type":"tool_use","id":"a"}]}}
+    {"type":"assistant","message":{"id":"m","content":[{"type":"tool_use","id":"b"}]}}
+    {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b"}]}}
+
+    """
+    try? parallel.write(to: parallelFile, atomically: true, encoding: .utf8)
+    check("open call: parallel calls retain an unanswered sibling", routineOpenToolCall(of: parallelFile) == true)
+    let bigResult = "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"a\",\"content\":\"" + String(repeating: "x", count: 300 * 1024) + "\"}]}}\n"
+    try? (parallel + bigResult).write(to: parallelFile, atomically: true, encoding: .utf8)
+    check("open call: a result larger than the tail is unknown", routineOpenToolCall(of: parallelFile) == nil)
+
     // MARK: - the rule through the FFI (the table itself is Rust's)
 
     func input(_ edit: (inout FfiRoutineInput) -> Void = { _ in }) -> FfiRoutineVerdict {
-        var i = FfiRoutineInput(enabled: true, excludePm: true, pmWindow: .clear, transcriptQuiet: true,
+        var i = FfiRoutineInput(enabled: true, excludePm: true, pmWindow: .clear, transcriptQuiet: true, working: false,
                                 openToolCall: false, keyboardIdleSecs: selfUpdateRoutineIdleSeconds(),
                                 draftSinceSend: false, composer: .noScreen, dialogHeld: false,
                                 rosterRunning: 0, ranTurn: true, caughtUp: true, liveTasks: false, liveCron: false)
@@ -127,6 +157,7 @@ func runSelfUpdateRoutineChecks() {
         return selfUpdateRoutine(input: i)
     }
     check("rule: an idle window is allowed", input().allowed && input().reason == "idle")
+    check("rule: working holds even after transcript silence", input { $0.working = true }.reason == "working")
     check("rule: the bar is fifteen minutes", selfUpdateRoutineIdleSeconds() == 900)
     check("rule: a dialog, a draft, a cron and a roster that cannot be read each hold, by name",
           input { $0.dialogHeld = true }.reason == "dialog" && input { $0.draftSinceSend = true }.reason == "draft"
@@ -211,7 +242,14 @@ func runSelfUpdateRoutineChecks() {
           routine.contains("RelaunchPlan(target: account, reason: selfUpdateRoutineReason, countsFuse: false)")
               && selfUpdateRoutineReason == "self-update-routine")
     check("wiring: the idle reading is fifteen minutes of both the transcript and the keyboard",
-          routine.contains("watcher.quietness(bar)") && routine.contains("keyboard.idle(bar, now: now)"))
+          routine.contains("watcher.quietness(bar)") && routine.contains("let stamp = lastKeyboardInput()")
+              && routine.contains("keyboardIdleSecs: stamp.map { now.timeIntervalSince($0) }")
+              && routine.contains("guard stamp == lastKeyboardInput()"))
+    check("a single key cannot count as fifteen minutes, even when the burst gate has opened",
+          input { $0.keyboardIdleSecs = 16 }.reason == "keyboard" && input { $0.keyboardIdleSecs = nil }.reason == "keyboard")
+    check("background counts cover the last answer and the active child",
+          routine.contains("routineRosterRunning(roster, launchedAt: launchedAt, lastAssistantAt: lastAnswer)")
+              && planning.contains("working: board.state != .idle"))
     check("wiring: the draft has no expiry and the screen is read only when everything else said go",
           routine.contains("life: .infinity") && routine.contains("if answer.allowed { answer = verdict(routineComposer(tmuxPaneCapture())) }"))
 }
@@ -265,12 +303,19 @@ func runCodexRoutineChecks(root: URL, t0: Date) {
     var tried = CodexSelfUpdateState(); var tSlots: [String] = [], tLog: [String] = []
     check("codex routine: the target an earlier image already aimed at is not tried again",
           launch(.live, attempted: "0.85.151", slots: &tSlots, log: &tLog, state: &tried) == nil)
+    for mode in [CodexRoutineMode.off, .shadow] {
+        var protected = CodexSelfUpdateState()
+        var claimed: [String] = [], notes: [String] = []
+        check("a floor cannot restart a protected Codex window or claim a slot (\(mode))",
+              launch(mode, floor: "0.85.151", floorQuiet: true, routineQuiet: true,
+                     slots: &claimed, log: &notes, state: &protected) == nil && claimed.isEmpty)
+    }
     var floored = CodexSelfUpdateState(); var fSlots: [String] = [], fLog: [String] = []
     let floorLaunch = launch(.live, floor: "0.85.151", floorQuiet: true, routineQuiet: false, slots: &fSlots, log: &fLog, state: &floored)
     check("codex routine: a floor-required window takes the floor path and its slot, with the routine bar not asked",
           floorLaunch?.target == "0.85.151" && fSlots == ["floor"] && fLog.isEmpty)
     var settings = CodexSelfUpdateState(); settings.routineStation = SelfUpdateRoutineStation(settingsFile: root.appendingPathComponent("none-codex.json"))
-    check("codex routine: with no settings file the window's mode is shadow", settings.routineMode(cwd: "/tmp/cu-work", now: t0) == .shadow)
+    check("codex routine: with no settings file the window's mode is preview", settings.routineMode(cwd: "/tmp/cu-work", now: t0) == .shadow)
     let pm = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude").path
     check("codex routine: the PM window (cwd ~/.claude) is kept out", settings.routineMode(cwd: pm, now: t0) == .off)
 }

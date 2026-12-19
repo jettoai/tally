@@ -123,9 +123,10 @@ extension SupervisorSession {
         // stay dry, so deferring to it never ended, and the capped session was the one session
         // on the machine that could not take a fix (2026-08-06, SelfUpdate.swift). The state
         // rides across the exec instead - `carriedCap` below is what the argv carries. It does
-        // wait for background work the restart would kill, up to `selfUpdateBackgroundHoldLimit`.
+        // wait for background work the restart would kill, even on long runs.
         let childAge = Date().timeIntervalSince(launchedAt)
         if selfUpdateRequired(captured: supervisorVersion, floor: installedFloor),
+           allowsFloorRestart(),
            selfUpdateDue(
                captured: supervisorVersion, attempted: selfUpdateAttempted,
                isQuiet: selfUpdateFloorIdle(
@@ -151,11 +152,12 @@ extension SupervisorSession {
                     rosterAt: rawRoster?.updatedAt), to: handoffLog)
             }
             if heldBefore == nil, let held = selfUpdateHeldSince { logHold("held", heldSince: held) }
-            if !selfUpdateHeldByBackground(working: backgroundWorking,
-                                           heldSince: selfUpdateHeldSince, now: now),
+            if selfUpdateHeldSince == nil, board.state == .idle,
+               watcher.caughtUp, watcher.liveWork.tasks.isEmpty, !watcher.liveWork.liveCron(now: now),
+               watcher.hasOpenToolCall() == false, floorInputClear(now: now),
                selfUpdatePacer.admits(target: installedVersion, pid: supervisorPID, now: now) {
                 plan = RelaunchPlan(target: account, reason: "self-update", countsFuse: false)
-                logHold(backgroundWorking ? "expired" : "released",
+                logHold("released",
                         heldSince: selfUpdateHeldSince ?? heldBefore)
             }
         }
@@ -169,7 +171,8 @@ extension SupervisorSession {
         // (SelfUpdateRoutine.swift). It plans its restart like any other reason, so the exec is still
         // the one block in SupervisorExecution.swift.
         if plan == nil, !selfUpdateRequired(captured: supervisorVersion, floor: installedFloor) {
-            plan = routineSelfUpdatePlan(dialogHeld: board.holdsIdleRestart, roster: roster,
+            plan = routineSelfUpdatePlan(working: board.state != .idle,
+                                         dialogHeld: board.holdsIdleRestart, roster: roster,
                                          relaunchPlanned: appRelaunch.isArmed, childAge: childAge,
                                          installed: installedVersion)
         }

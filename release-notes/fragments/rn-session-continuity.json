@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-session-continuity",
+  "items": [
+    { "id": "rn-session-continuity", "decision": "列出", "impact": "操作改善", "kind": "改善",
+      "basis": "A required Tally update could restart the agent in an open terminal and interrupt a running shell script.",
+      "title": "Updating Tally now leaves your agents and their background jobs running by default. New windows use the latest build. Windows opened with older builds that lack support for deferred updates may still restart.",
+      "rejudge": [] }
+  ]
+}

@@ -1,0 +1,1 @@
+{"process_info": {"foreground_process_group_id": 18593, "foreground_processes": [{"argv": ["-zsh"], "argv0": "zsh", "cmdline": "-zsh", "cwd": "/home/user", "name": "zsh", "pid": 18593}], "pane_id": "@PANE@", "shell_pid": @SHELL@}, "type": "pane_process_info"}

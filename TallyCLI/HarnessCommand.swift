@@ -101,7 +101,7 @@ func runHarness(args: [String]) -> Int32 {
             case "status": try harnessPrint(HarnessInstallation.status(location))
             case "remove": try harnessPrint(HarnessInstallation.remove(location))
             default:
-                let executable = HarnessIO.canonical(CommandLine.arguments[0])
+                let executable = try HarnessExecutable.current()
                 let manifest = try HarnessInstallation.install(HarnessInventory.plan(location, hookIDs: parsed.repeated["--hook"], skillNames: parsed.repeated["--skill"]), executable: executable,
                     confirmGitVisible: parsed.flags.contains("--confirm-git-visible"))
                 try harnessPrint(["state": manifest.phase, "manifest": manifest.location.manifestPath,

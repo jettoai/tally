@@ -5,6 +5,11 @@ import Foundation
 // through a real CodexInputRelay into a real PTY child that drew the 0.162.1 update menu. Driven by
 // tests/supervisor/codexstartuppty.py; the mode is "match", "stale" or "none" (no request at all).
 
+// How long the PTY child keeps reporting stdin. B-4804: on a heavily loaded host (full suite, load 30 to 49)
+// the supervisor can take longer than the old 1.5s to detect the menu and type Esc, so the child saw an empty
+// stdin and the test misread "no Esc sent". Every child waits the full window, so the suite pays it once.
+let codexStartupPTYReaderWindow: TimeInterval = 8
+
 func runCodexStartupPTYFixture() -> Never {
     let mode = CommandLine.arguments.last!
     guard let terminal = CodexInputRelay() else { exit(10) }
@@ -18,6 +23,9 @@ func runCodexStartupPTYFixture() -> Never {
         exit(code)
     }
     guard let generation = SessionMonitoring.generation(child) else { stop(12) }
+    // The state judge hears the same bytes the relay copies to the terminal (CodexWindowState.swift).
+    let stateJudge = CodexWindowJudge(childPid: child, childStart: generation, launchedAt: Date(), args: [])
+    terminal.onOutput = { stateJudge.feedOutput($0) }
     let deadline = Date().addingTimeInterval(5)
     while !(terminal.terminalReady(child: child, startedAt: generation)
             && terminal.startupScreen.menuLines?.contains("3. Skip until next version") == true) && Date() < deadline {
@@ -46,7 +54,7 @@ func runCodexStartupPTYFixture() -> Never {
     fflush(stdout)
     var status: Int32 = 0
     var ended: pid_t = 0
-    let end = Date().addingTimeInterval(5)
+    let end = Date().addingTimeInterval(codexStartupPTYReaderWindow + 5)   // the child outlives the reader window
     while Date() < end {
         _ = terminal.pump(timeout: 0.01)
         ended = waitpid(child, &status, WNOHANG)
@@ -55,13 +63,15 @@ func runCodexStartupPTYFixture() -> Never {
     guard ended == child else { stop(17) }
     terminal.drainOutput()
     terminal.close()
+    print("OSC \(stateJudge.observe(rolloutCaughtUp: false, permissionHookPending: false).cardKey)\r")
+    fflush(stdout)
     // Exit only once the driver has read every byte: bytes still queued on a pty when its last
     // writer exits can be dropped, which lost the BYTES or RESULT line under load.
     tcdrain(STDOUT_FILENO)
     exit(supervisorExitCode(childStatus: status))
 }
 
-/// The child: draws the real 0.162.1 menu bytes, then reports every byte it is sent for 1.5s.
+/// The child: draws the real 0.162.1 menu bytes, then reports every byte it is sent for `codexStartupPTYReaderWindow`.
 func runCodexStartupPTYReader() -> Never {
     var mode = termios()
     guard tcgetattr(STDIN_FILENO, &mode) == 0 else { exit(20) }
@@ -69,10 +79,11 @@ func runCodexStartupPTYReader() -> Never {
     guard tcsetattr(STDIN_FILENO, TCSANOW, &mode) == 0 else { exit(21) }
     guard let menu = try? Data(contentsOf: URL(fileURLWithPath: "tests/codex-supervisor/fixtures/update-menu-0.162.1.bin")) else { exit(22) }
     FileHandle.standardOutput.write(menu)
+    FileHandle.standardOutput.write(Data("\u{1B}]7501;state=blocked:app=codex:kind=permission:id=startup/trust\u{1B}\\".utf8))
     _ = fcntl(STDIN_FILENO, F_SETFL, O_NONBLOCK)
     var bytes: [UInt8] = []
     var buffer = [UInt8](repeating: 0, count: 512)
-    let deadline = Date().addingTimeInterval(1.5)
+    let deadline = Date().addingTimeInterval(codexStartupPTYReaderWindow)
     while Date() < deadline {
         let count = read(STDIN_FILENO, &buffer, buffer.count)
         if count > 0 { bytes += buffer.prefix(count) }

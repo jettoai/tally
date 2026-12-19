@@ -212,8 +212,8 @@ func taskListHeldElsewhere(_ dir: String, selfPID: String,
 /// cleared, never-used one the start mode declined to resume. A fork writes a new conversation, so
 /// it never takes a record.
 func resumedConversation(launchArgs: [String], cleared: String?) -> String? {
-    if optionsOnly(launchArgs).contains("--fork-session") { return nil }
-    return flagValue(launchArgs, "--resume") ?? flagValue(launchArgs, "-r") ?? cleared
+    if resumeSelectors(launchArgs).fork { return nil }
+    return typedResumeValue(launchArgs) ?? cleared
 }
 
 /// The recorded list for the conversation a new supervisor resumes, unless another live session

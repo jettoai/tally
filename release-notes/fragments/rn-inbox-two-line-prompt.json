@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-inbox-two-line-prompt",
+  "items": [
+    { "id": "rn-inbox-two-line-prompt", "decision": "不列", "impact": "操作結果錯誤",
+      "reason": "Few people use offline messages, so this fix gives way to the pipe build-up fix under the 12 item limit." }
+  ]
+}

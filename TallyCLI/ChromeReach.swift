@@ -186,8 +186,11 @@ func chromeGapRoute(account: String, setting: String?, known: Set<String>) -> Ch
 let chromeRunCommand = "tally chrome run"
 
 /// Where a session writes the Chrome step down, one file per supervisor so two sessions never share
-/// one.
-func chromeRunTaskFile(supervisor: String) -> String { "/tmp/tally-chrome-task-\(supervisor).md" }
+/// one. The per-user temporary directory ($TMPDIR), not shared /tmp: only this user can write there,
+/// and a Write guard that blocks /tmp does not block it.
+func chromeRunTaskFile(supervisor: String) -> String {
+    FileManager.default.temporaryDirectory.appendingPathComponent("tally-chrome-task-\(supervisor).md").path
+}
 
 /// The hand-off sentence, before the call (after `chromePreflightOpening`) and after a failed one
 /// (after `chromeGapOpening`): write the step down and run it on the account set for Chrome. It
@@ -204,6 +207,8 @@ func chromeRunnerSentence(settingLabel: String, supervisor: String, opening: Str
         + " the user's settings, not by the task text. Likewise do not describe an earlier refusal or"
         + " say the step should work around a denied action, only what to do: wording like that is"
         + " read as an attempt to get around the permission check and gets the whole step refused."
+        + " `--file` reads any readable path, so if \(task) cannot be written, write the task"
+        + " somewhere else and pass that path instead."
         + " Then run `\(chromeRunCommand) --file \(task)` with"
         + " Bash in the background (run_in_background: true). When it ends it prints the path of a"
         + " result file holding the run's answer and any screenshot paths; read that file and carry"
@@ -244,7 +249,8 @@ struct ChromeGapDeps {
                       ledgerFile: chromeReachLedgerFile,
                       chromeAccount: { chromeAccountSetting() },
                       signalSettingGap: { account, now in
-                          writeChromeSettingGapSignal(ChromeSettingGapSignal(account: account, at: now))
+                          recordChromeSettingReach(.noBrowser, account: account, now: now,
+                                                   knock: postChromeSettingGapChanged)
                       })
     }
 }

@@ -14,6 +14,12 @@ import os
 // only after it is proven to be the very file the launcher points at (same device and inode),
 // re-linked first when it is not, and the launcher is used whenever that proof cannot be made.
 //
+// One exception, the other way round: while any process still runs (or holds open) the bundle's
+// current file, it is not re-linked. A window that started before the update keeps the identity it
+// was started with only while that name keeps pointing at its file; re-link it and macOS asks
+// again, under the old version's name, for every folder that window touches next. New windows then
+// share the older version until the last old window ends, and the next launch re-links.
+//
 // The bundle's Info.plist must also be byte for byte the one embedded in that executable (its
 // __TEXT,__info_plist section): the signature binds the embedded bytes, and a bundle executed with
 // any other Info.plist is judged unsigned and killed by AMFI at exec (issue #24). So the plist is
@@ -29,6 +35,8 @@ struct ClaudeNativeInstall: Sendable {
     var root: URL
     /// Verifies the bundle directory (0 = valid). A seam for tests that use unsigned stand-ins.
     var signatureCheck: @Sendable (String) -> OSStatus = { stableBundleSignatureIsValid($0) }
+    /// How many processes have this file open or mapped; nil when that could not be read. A seam for tests.
+    var holderCount: @Sendable (String) -> Int? = { stableHolderCount($0) }
 
     var versions: URL { root.appendingPathComponent("versions", isDirectory: true) }
     var bundleContents: URL { root.appendingPathComponent("ClaudeCode.app/Contents", isDirectory: true) }
@@ -57,7 +65,8 @@ func claudeStableExecutable(_ executable: String,
     let bundleDirectory = stableRealPath(install.bundleExecutable.deletingLastPathComponent().path)
     let choseBundle = bundleDirectory.map { chosen == $0 + "/claude" } ?? false
     guard chosen == latest || choseBundle else { return executable }
-    // Whatever happens below, the answer is never the bundle unless it IS the latest version.
+    // Whatever happens below, the answer is the bundle only when it IS the latest version, or when
+    // it is deliberately left alone because a running process still owns it (`inUse`).
     let fallback = chosen == latest ? executable : install.launcher.path
     func fallingBack(_ reason: String) -> String {
         stableLog.notice("stable-exec=fallback reason=\(reason, privacy: .public)")
@@ -70,14 +79,24 @@ func claudeStableExecutable(_ executable: String,
     guard FileManager.default.fileExists(atPath: install.bundleContents.path, isDirectory: &isDirectory),
           isDirectory.boolValue else { return fallingBack("no-contents") }
     let infoPlist = install.bundleContents.appendingPathComponent("Info.plist")
-    if !stableSameFile(bundle, latest) { stableRelink(latest, to: install.bundleExecutable) }
-    guard stableSameFile(bundle, latest) else { return fallingBack("relink-failed") }
+    var inUse = false
+    if !stableSameFile(bundle, latest) {
+        // An unreadable process table counts as in use: not swapping is the safe answer.
+        var own = stat()  // lstat: a symlink here is not a file anyone runs as the bundle
+        inUse = lstat(bundle, &own) == 0 && (own.st_mode & S_IFMT) == S_IFREG && (install.holderCount(bundle) ?? 1) > 0
+        if inUse { stableLog.notice("stable-exec=relink-deferred reason=bundle-in-use") }
+        else { stableRelink(latest, to: install.bundleExecutable) }
+    }
+    guard inUse || stableSameFile(bundle, latest) else { return fallingBack("relink-failed") }
     // Only now: the plist has to belong to the executable that was just linked in. An executable
     // without a readable embedded plist leaves an existing Info.plist to the signature check below.
-    if let expected = claudeEmbeddedInfoPlist(latest) {
-        guard stableSyncInfoPlist(infoPlist, expected: expected) else { return fallingBack("plist-sync-failed") }
-    } else if !FileManager.default.fileExists(atPath: infoPlist.path) {
-        return fallingBack("no-embedded-plist")
+    // Left alone when the bundle is in use: it belongs to that older executable.
+    if !inUse {
+        if let expected = claudeEmbeddedInfoPlist(latest) {
+            guard stableSyncInfoPlist(infoPlist, expected: expected) else { return fallingBack("plist-sync-failed") }
+        } else if !FileManager.default.fileExists(atPath: infoPlist.path) {
+            return fallingBack("no-embedded-plist")
+        }
     }
     let status = install.signatureCheck(install.bundleContents.deletingLastPathComponent().path)
     guard status == 0 else { return fallingBack("signature-invalid status=\(status)") }
@@ -216,6 +235,16 @@ private func stableRelink(_ latest: String, to bundle: URL) {
     // two names for one file, succeeds, and leaves the temporary name in place.
     Darwin.rename(temporary, bundle.path)
     Darwin.unlink(temporary)
+}
+
+/// How many processes have `path`'s file open or mapped (a running program's own file counts), matched
+/// by file identity so a hard link under another name counts too; O_EVTONLY watchers do not. nil when
+/// libproc fails. One pid of room is enough: only zero versus not zero is asked.
+private func stableHolderCount(_ path: String) -> Int? {
+    var pid: Int32 = 0
+    let bytes = proc_listpidspath(UInt32(PROC_ALL_PIDS), 0, path, UInt32(PROC_LISTPIDSPATH_EXCLUDE_EVTONLY),
+                                  &pid, Int32(MemoryLayout<Int32>.size))
+    return bytes < 0 ? nil : Int(bytes) / MemoryLayout<Int32>.size
 }
 
 /// Same device and inode, with the bundle side read WITHOUT following links: a symlink there would

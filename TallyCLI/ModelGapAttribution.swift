@@ -146,6 +146,7 @@ struct ModelGapLedger: Equatable {
     private(set) var ownCommandSince: Date?
     /// The model that line named: only a record naming it can be ours.
     private(set) var ownCommandModel: String?
+    private(set) var ownCommandViaMenu = false  // a /model MENU pick: no argument (ModelGapMenuClaim.swift)
     /// The record of our own `/model` that was claimed, until its answer settles.
     private(set) var ownClaimedAt: Date?
     /// The last typed-at read off the revert state, so a stale copy is never taken twice.
@@ -158,16 +159,12 @@ struct ModelGapLedger: Equatable {
     /// attribution reads it as `declarationMoved` only while the follow is live, and a session that
     /// is not following keeps it unread until it does.
     private(set) var restatedAt: Date?
-    /// The cause the last tick attributed, for consumers that run later in the tick or deeper in the
-    /// call stack than `tickModelGap` (the follow). Never decided here: set from the attribution.
+    /// The cause the last tick attributed, for consumers later in the tick (the follow). Set from the attribution.
     private(set) var attributed: GapCause = .none
-    /// The capacity-event keys the switch back has acted on (newest 16). The ONE record of it, written
-    /// by `handleCapacity` and `releaseCapacity` and nowhere else.
+    /// The capacity-event keys the switch back has acted on (newest 16); written only by `handleCapacity` and `releaseCapacity`.
     private(set) var handledCapacityKeys: [String] = []
-    /// What was declared when the current child started.
-    private(set) var baseline: Baseline?
-    /// The cause key last written to the log.
-    private(set) var lastLogged: String?
+    private(set) var baseline: Baseline?  // what was declared when the current child started
+    private(set) var lastLogged: String?  // the cause key last written to the log
 
     struct Rewrite: Equatable {
         let reason: String
@@ -187,14 +184,16 @@ struct ModelGapLedger: Equatable {
 
     // MARK: Commands
 
-    /// Our revert state, mirrored: the time our `/model` was typed, and the record its typing
-    /// produced. A confirmed record of ours is spent here so the adoption never reads it as a person's
-    /// (the second half of the claim; the first is `claimOwnCommand`).
-    mutating func observeOverloadRevert(typedAt: Date?, typedModel: String?, confirmedAt: Date?) {
+    /// Our revert state, mirrored: when our `/model` began, and the record it produced. A confirmed
+    /// record of ours is spent here so the adoption never reads it as a person's (the first half of
+    /// the claim is `claimOwnCommand`).
+    mutating func observeOverloadRevert(typedAt: Date?, typedModel: String?, confirmedAt: Date?,
+                                        viaMenu: Bool = false) {
         if let typedAt, typedAt != typedSeen {
             typedSeen = typedAt
             ownCommandSince = typedAt
             ownCommandModel = typedModel
+            ownCommandViaMenu = viaMenu
         }
         if let confirmedAt, confirmedAt > (servedCommandAt ?? .distantPast) {
             servedCommandAt = confirmedAt
@@ -202,23 +201,23 @@ struct ModelGapLedger: Equatable {
         }
     }
 
-    /// Our own `/model`, settled for this tick: what the revert state says we typed or confirmed, then
-    /// the claim of its record. Runs BEFORE anything reads the commands (see `claimOwnCommand`).
+    /// Our own `/model`, settled for this tick: the revert state's, then the claim of its record.
+    /// Runs BEFORE anything reads the commands (see `claimOwnCommand`).
     mutating func settleOwnCommand(typedAt: Date?, typedModel: String?, confirmedAt: Date?,
-                                   commandAt: Date?, args: String?, now: Date) {
-        observeOverloadRevert(typedAt: typedAt, typedModel: typedModel, confirmedAt: confirmedAt)
+                                   commandAt: Date?, args: String?, now: Date, viaMenu: Bool = false) {
+        observeOverloadRevert(typedAt: typedAt, typedModel: typedModel, confirmedAt: confirmedAt,
+                              viaMenu: viaMenu)
         claimOwnCommand(commandAt: commandAt, args: args, now: now)
     }
 
-    /// The `/model` record of OUR typed line, claimed once it is on disk and BEFORE the adoption of
-    /// a person's choice runs. The order is the whole point: the adoption reads the first answer after
-    /// the command, and when a capacity fallback served that answer it pins the fallback model, which
-    /// turns the temporary state we exist to undo into a standing pin.
+    /// The `/model` record of OUR line, claimed once it is on disk and BEFORE the adoption of a
+    /// person's choice runs: the adoption reads the first answer after the command, and when a capacity
+    /// fallback served it, it pins the fallback model, turning a temporary state into a standing pin.
     ///
     /// A record is ours only when its argument is the model we typed. Time alone was the defect
     /// (B-4551, third round): a stuck-confirm keeps the claim open for the window, and a person's own
-    /// `/model` inside it was spent as ours and never adopted. A record with no argument (the
-    /// picker) is never ours, because everything we type carries one.
+    /// `/model` inside it was spent as ours and never adopted. A record with no argument is ours
+    /// only inside the run of our own menu pick (`modelCommandClaimable`).
     @discardableResult
     mutating func claimOwnCommand(commandAt: Date?, args: String?, now: Date) -> Date? {
         guard let since = ownCommandSince else { return nil }
@@ -227,7 +226,8 @@ struct ModelGapLedger: Equatable {
             return nil
         }
         guard let commandAt, commandAt > since,
-              modelCommandArgsMatch(args, typed: ownCommandModel) else { return nil }
+              modelCommandClaimable(args: args, typed: ownCommandModel, viaMenu: ownCommandViaMenu,
+                                    since: since, commandAt: commandAt) else { return nil }
         ownCommandSince = nil
         if commandAt > (servedCommandAt ?? .distantPast) {
             servedCommandAt = commandAt
@@ -236,8 +236,7 @@ struct ModelGapLedger: Equatable {
         return commandAt
     }
 
-    /// A person's `/model` has been judged: spent whether or not it changed anything, so the next
-    /// one has to be newer.
+    /// A person's `/model` has been judged: spent either way, so the next one has to be newer.
     mutating func consumeCommand(at commandAt: Date) {
         servedCommandAt = commandAt
     }
@@ -270,7 +269,7 @@ struct ModelGapLedger: Equatable {
         handledCapacityKeys = Array((handledCapacityKeys + [key]).suffix(16))
     }
 
-    /// The terminal held the line back and nothing reached it: offer the event again next tick.
+    /// Nothing reached the terminal: offer the event again next tick.
     mutating func releaseCapacity(_ key: String) { handledCapacityKeys.removeAll { $0 == key } }
 
     // MARK: The restatement and what the follow reads of it
@@ -280,15 +279,15 @@ struct ModelGapLedger: Equatable {
 
     /// An adoption of a pair spends the restatement, and the cause read from it, together. `ifRead`
     /// is the follow's own adoption: it spends only what it read, so a restatement it was kept from
-    /// reading (a command of ours in flight) is still there afterwards. The adoption of a person's
-    /// `/model` and of a `tally model` spend it whatever the cause, as the follow's flag always was.
+    /// reading (a command of ours in flight) survives. A person's `/model` and a `tally model` spend
+    /// it whatever the cause.
     mutating func spendDeclaration(ifRead: Bool = false) {
         if ifRead && !declarationMoved { return }
         restatedAt = nil
         if declarationMoved { attributed = .none }
     }
 
-    /// A tick that planned a relaunch and stood it down hands the restatement back (StandDown.swift).
+    /// A tick that stood a planned relaunch down hands the restatement back (StandDown.swift).
     mutating func restoreRestated(_ at: Date?) { restatedAt = at }
 
     mutating func noteAttributed(_ cause: GapCause) { attributed = cause }
@@ -299,7 +298,7 @@ struct ModelGapLedger: Equatable {
         return false
     }
 
-    /// A new child (or a pin) re-bases what "declared since spawn" is measured against.
+    /// A new child (or a pin) re-bases "declared since spawn".
     mutating func noteTick(spawnedAt: Date, declared: String?, source: DeclarationSource) {
         if baseline?.spawnedAt != spawnedAt || source == .pin {
             baseline = Baseline(spawnedAt: spawnedAt, model: declared)

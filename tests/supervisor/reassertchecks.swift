@@ -231,6 +231,17 @@ func runReassertChecks() {
                           url: policies)
     check("this session's own entry written again among them still is", noted.restatedAt != nil)
     noted.spendDeclaration()
+    // B-5936: a running session whose profile is rewritten to a non-name effort (an older build, a
+    // hand edit) must not carry it into the next relaunch.
+    var badDoc = ProjectPolicyFile()
+    badDoc.projects[key] = ["claude": ProjectPolicy(model: "opus", effort: "hig", writtenAt: written + 1)]
+    try! saveProjectPolicies(badDoc, to: policies)
+    touch(14.5)
+    noteProjectReasserted(stamp: &stamp, project: &project, gap: &noted, providerID: "claude", key: key,
+                          url: policies)
+    check("a profile rewritten to a non-name effort reads as no effort, not \"hig\"",
+          project.effort == nil && project.model == "opus")
+    noted.spendDeclaration()
     try! "{not json".write(to: policies, atomically: true, encoding: .utf8)
     touch(15)
     noteProjectReasserted(stamp: &stamp, project: &project, gap: &noted, providerID: "claude", key: key,
@@ -244,7 +255,7 @@ func runReassertChecks() {
           noted.restatedAt != nil && project.model == nil && project.effort == nil)
 
     // 9. The wiring: the supervisor reads the stamp before the policy it lays over, and records typed args.
-    let source = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let source = supervisorAllFiles()
     check("the tick notices a restated profile before it reads the effective policy",
           (source.range(of: "noteProjectReasserted(stamp: &projectStamp")?.lowerBound ?? source.startIndex)
               < (source.range(of: "let fleetPolicy = effectivePolicy(appPolicy")?.lowerBound ?? source.startIndex)
@@ -280,7 +291,7 @@ func runReassertChecks() {
               && occurrences(".restoreRestated(", in: ["StandDown.swift"]).count == 1)
     check("it is read by the attribution, and snapshotted once for the stand-down; nobody else",
           occurrences(".restatedAt", in: outside).count == 1
-              && occurrences(".restatedAt", in: ["Supervisor.swift"]).count == 1
+              && occurrences(".restatedAt", in: supervisorSourceNames.map { $0 + ".swift" }).count == 1
               && occurrences("ledger.restatedAt", in: ["ModelGapAttribution.swift"]).count == 1)
     check("the launch record is written from the typed args only",
           source.contains("args: typedLaunchArgs(args, following: follow)"))

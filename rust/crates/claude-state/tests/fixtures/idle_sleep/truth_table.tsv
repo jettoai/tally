@@ -1,0 +1,41 @@
+# Truth table of the idle-sleep plan (section 3): the 34 supervised windows of the 2026-12-07 21:00 (Taipei) survey.
+# label: p<NN>-line<N>, an anonymous project code and line number; no project name, session id, pid or conversation text is recorded.
+# last_conversation_utc: the last real user or assistant message of the window, from the survey table (Taipei time, converted here).
+# expected: sleep (20) and stay (11) are the frozen classes; observe-* are the 3 observation rows (age decides; observe-sleep also needs a full gate set).
+# SYNTHETIC GATE INPUTS: the survey recorded only age and class. Every other gate (identity, quiet, verdict, descendants, keyboard, draft)
+# is filled as all-clear by tests/idle_sleep.rs; those columns are not historical evidence.
+label	last_conversation_utc	expected
+p01-line6	2026-12-04T09:08:00Z	sleep
+p01-line7	2026-12-04T08:06:00Z	sleep
+p02-line8	2026-12-06T06:46:00Z	sleep
+p02-line10	2026-12-03T06:34:00Z	sleep
+p02-line11	2026-12-05T21:01:00Z	sleep
+p03-line2	2026-12-04T15:01:00Z	sleep
+p03-line3	2026-12-05T04:31:00Z	sleep
+p04-line2	2026-12-04T06:43:00Z	sleep
+p05-line2	2026-11-30T14:41:00Z	sleep
+p05-line4	2026-12-06T22:10:00Z	sleep
+p06-line6	2026-12-05T10:41:00Z	sleep
+p06-line7	2026-12-05T11:41:00Z	sleep
+p06-line8	2026-12-06T07:40:00Z	sleep
+p06-line9	2026-12-04T06:16:00Z	sleep
+p06-line10	2026-12-06T07:41:00Z	sleep
+p06-line13	2026-11-30T03:13:00Z	sleep
+p07-line4	2026-12-05T11:05:00Z	sleep
+p07-line5	2026-11-30T13:47:00Z	sleep
+p07-line6	2026-12-05T11:06:00Z	sleep
+p07-line10	2026-12-06T07:40:00Z	sleep
+p08-line3	2026-12-07T11:58:00Z	stay
+p08-line4	2026-12-07T12:33:00Z	stay
+p08-line10	2026-12-07T10:45:00Z	stay
+p08-line15	2026-12-07T11:44:00Z	stay
+p08-line17	2026-12-07T12:37:00Z	stay
+p08-line18	2026-12-07T12:39:00Z	stay
+p08-line19	2026-12-07T11:43:00Z	stay
+p09-line4	2026-12-07T11:43:00Z	stay
+p02-line7	2026-12-07T07:04:00Z	stay
+p06-line2	2026-12-07T11:42:00Z	stay
+p06-line15	2026-12-07T07:03:00Z	stay
+p08-line14	2026-12-06T20:22:00Z	observe-sleep
+p08-line16	2026-12-07T01:05:00Z	observe-stay
+p06-line12	2026-12-07T02:29:00Z	observe-stay

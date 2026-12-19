@@ -49,8 +49,27 @@ func spawnChild(_ argv: [String], environment: [String: String],
     var cEnv: [UnsafeMutablePointer<CChar>?] = environment.map { strdup("\($0.key)=\($0.value)") }
     cEnv.append(nil)
     defer { for pointer in cArgs + cEnv { free(pointer) } }
+
+    // Only the terminal (0, 1, 2) crosses into the child. Without this every descriptor this process
+    // holds at spawn time (pipes a Foundation helper left open, say) is inherited by the session and
+    // by everything it starts, and a self-update exec carries them on (2026-11-22, 69 to 147 per session).
+    var actions: posix_spawn_file_actions_t?
+    guard posix_spawn_file_actions_init(&actions) == 0 else { return nil }
+    defer { posix_spawn_file_actions_destroy(&actions) }
+    var attributes: posix_spawnattr_t?
+    guard posix_spawnattr_init(&attributes) == 0 else { return nil }
+    defer { posix_spawnattr_destroy(&attributes) }
+    // A closed standard descriptor stays closed in the child, as with the nil actions before:
+    // inheriting a descriptor that is not open would fail the whole spawn with EBADF.
+    for fd in [STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO] where fcntl(fd, F_GETFD) != -1 {
+        guard posix_spawn_file_actions_addinherit_np(&actions, fd) == 0 else { return nil }
+    }
+    // CLOEXEC_DEFAULT only. No SETPGROUP: the child must share our foreground process group (see
+    // above). No SETSIGDEF / SETSIGMASK: dispositions and mask are inherited exactly as before.
+    guard posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT)) == 0 else { return nil }
+
     var pid: pid_t = 0
-    return posix_spawnp(&pid, program, nil, nil, cArgs, cEnv) == 0 ? pid : nil
+    return posix_spawnp(&pid, program, &actions, &attributes, cArgs, cEnv) == 0 ? pid : nil
 }
 
 // MARK: - The child's environment
@@ -88,6 +107,10 @@ func supervisedChildEnvironment(provider: Provider, home: String, supervisorVers
     environment["TALLY_SUPERVISOR_VERSION"] = supervisorVersion
     environment["TALLY_SUPERVISED"] = "1"
     environment.removeValue(forKey: "TALLY_CODEX_LAUNCH_NONCE")
+    // The spawn word and socket of an OUTER supervised Claude must not reach a nested one: this spawn
+    // gets its own pair or none (SupervisorIdentity.swift).
+    environment.removeValue(forKey: "TALLY_CLAUDE_LAUNCH_NONCE")
+    environment.removeValue(forKey: "TALLY_CLAUDE_HOOK_SOCKET")
     environment["TALLY_SUPERVISOR_PID"] = supervisorPID
     // Assigned from the optional, like the version above, so absent identity fields clear any
     // inherited value. The pid is overwritten
@@ -149,13 +172,59 @@ func cliBundleContents(_ resolvedExecutable: URL) -> URL {
 /// stamped no version and every supervised session then read as "status unknown" forever, which no
 /// restart could clear (2026-07-25).
 func supervisorBuildVersion(executable: URL? = Bundle.main.executableURL) -> String? {
-    guard let exe = executable?.resolvingSymlinksInPath() else { return nil }
-    let plistURL = cliBundleContents(exe).appendingPathComponent("Info.plist")
-    guard let data = try? Data(contentsOf: plistURL),
-          let plist = try? PropertyListSerialization.propertyList(from: data, format: nil)
-              as? [String: Any],
-          let version = plist["CFBundleShortVersionString"] as? String else { return nil }
-    return version
+    installedBuild(executable: executable).version
+}
+
+/// The Info.plist of the bundle this `tally` binary ships inside; nil outside a bundle or unreadable.
+func installedInfoPlist(executable: URL? = Bundle.main.executableURL) -> [String: Any]? {
+    guard let exe = executable?.resolvingSymlinksInPath(),
+          let data = try? Data(contentsOf: cliBundleContents(exe).appendingPathComponent("Info.plist"))
+    else { return nil }
+    return try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+}
+
+/// The installed bundle's version and supervisor floor, from ONE read of its Info.plist.
+func installedBuild(executable: URL? = Bundle.main.executableURL) -> (version: String?, floor: String?) {
+    let plist = installedInfoPlist(executable: executable)
+    return (plist?["CFBundleShortVersionString"] as? String, plist?["TallySupervisorFloor"] as? String)
+}
+
+/// Whether `installed` is a LATER release than `captured`, compared component by component so 0.10.0
+/// beats 0.9.0 (a string compare has that backwards). A version that is not plain dotted integers
+/// answers false: staying on a build that works beats exec'ing into one we cannot reason about.
+func isNewerBuild(_ installed: String, than captured: String) -> Bool {
+    func components(_ version: String) -> [Int]? {
+        let fields = version.split(separator: ".").map { Int($0) }
+        guard !fields.isEmpty, !fields.contains(nil) else { return nil }
+        return fields.compactMap { $0 }
+    }
+    guard let new = components(installed), let old = components(captured) else { return false }
+    for index in 0 ..< max(new.count, old.count) {
+        let left = index < new.count ? new[index] : 0
+        let right = index < old.count ? old[index] : 0
+        if left != right { return left > right }
+    }
+    return false
+}
+
+/// The first release whose supervisor defers routine updates; anything older replaces itself at the
+/// next idle moment whatever the floor says.
+let supervisorDeferGateSince = "0.85.143"
+
+/// What an installed update means for one window's supervisor.
+enum SupervisorUpdateState: String {
+    case current, updating, deferred, unknown
+}
+
+func supervisorUpdateState(provider: String, running: String?, installed: String?,
+                           floor: String?) -> SupervisorUpdateState {
+    guard let running else { return .unknown }
+    guard let installed, installed != running else { return .current }
+    // Codex has no idle self-update, so neither the gate nor the floor reaches it.
+    if provider == "codex" { return .deferred }
+    if isNewerBuild(supervisorDeferGateSince, than: running) { return .updating }
+    if let floor, isNewerBuild(floor, than: running) { return .updating }
+    return .deferred
 }
 
 /// The health of the supervisor watching THIS session, judged by the status line from the version
@@ -165,19 +234,20 @@ enum SupervisionStatus: Equatable {
     case notSupervised   // launched through Tally but deliberately without a supervisor - no note
     case ok              // supervisor version matches the installed app
     case unknown         // no version and no opt-out marker: an old pre-update supervisor
-    case outdated        // supervisor version differs from the installed app: it runs stale logic
+    case outdated        // differs from the installed app and replaces itself at the next idle moment
+    case deferred        // differs from the installed app and waits for a restart of its window
 
     /// The status-line note, or nil when there is nothing to say. `outdated` describes what is
-    /// already under way rather than asking for anything: since 0.26.0 the supervisor replaces
-    /// itself with the new build at the next idle moment (or on the next relaunch it is making
-    /// anyway), so the old "restart after update" read as an instruction to do by hand what happens
-    /// on its own. `unknown` still asks, and must: a supervisor too old to stamp its version is also
-    /// too old to self-update, so only the user can end that session.
+    /// already under way rather than asking for anything: that supervisor replaces itself at the
+    /// next idle moment. `deferred` says when the update lands. `unknown` still asks, and must: a
+    /// supervisor too old to stamp its version is also too old to self-update, so only the user can
+    /// end that session.
     var note: String? {
         switch self {
         case .notSteered, .notSupervised, .ok: return nil
         case .unknown: return "supervisor status unknown, restart after update"
         case .outdated: return "supervisor updating at next idle"
+        case .deferred: return "update applies when this window restarts"
         }
     }
 }
@@ -188,12 +258,16 @@ enum SupervisionStatus: Equatable {
 /// SHOULD have a supervisor but carries no version is "unknown" (an old pre-marker supervisor); a
 /// missing INSTALLED version means we can't compare, so assume ok.
 func supervisionStatus(steered: Bool, supervised: Bool, supervisorVersion: String?,
-                       installedVersion: String?) -> SupervisionStatus {
+                       installedVersion: String?, floor: String? = nil) -> SupervisionStatus {
     guard steered else { return .notSteered }
     guard supervised else { return .notSupervised }
-    guard let supervisorVersion else { return .unknown }
-    guard let installedVersion else { return .ok }
-    return supervisorVersion == installedVersion ? .ok : .outdated
+    switch supervisorUpdateState(provider: "claude", running: supervisorVersion,
+                                 installed: installedVersion, floor: floor) {
+    case .current: return .ok
+    case .updating: return .outdated
+    case .deferred: return .deferred
+    case .unknown: return .unknown
+    }
 }
 
 // MARK: - Recovery fuse (per supervised session, in memory)

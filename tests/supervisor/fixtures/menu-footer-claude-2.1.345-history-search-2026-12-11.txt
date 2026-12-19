@@ -1,0 +1,7 @@
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Search prompts · everywhere
+  No prompts match "/doctor /add-dir
+  /tally /release-notes"
+  ⌕ /doctor /add-dir
+  /tally /release-notes
+  ctrl+s to change scope · esc to cancel

@@ -1,0 +1,25 @@
+{
+  "model": "opus",
+  "env": {
+    "A": "1",
+    "B": "a/b"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(ls:*)"
+    ],
+    "deny": []
+  },
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/tally hook-knock UserPromptSubmit"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -17,6 +17,8 @@ struct AccountCardView: View {
     @State private var isHovering = false
     @State private var redeemBusy = false
     @State private var redeemOutcome: CodexAppServerClient.RedeemOutcome?
+    /// The window this card is drawn in, which is where its confirmation sheet attaches.
+    @State private var hostWindow = HostWindowBox()
 
     /// Every derived answer about this account - the homes, the login state, which windows to show,
     /// which launch affordances apply - shared with the compact list row so the two surfaces can
@@ -40,7 +42,7 @@ struct AccountCardView: View {
                     MetricRowView(metric: headline, mode: settings.displayMode, prominent: true,
                                   settlingReset: facts.isSettlingReset,
                                   resetPassed: usage.resetPassed(headline),
-                                  reserve: facts.reservePercent, isHeadline: true, hintAnchorID: usage.id)
+                                  reserve: facts.reservePercent, isHeadline: true)
                 }
                 if !facts.secondaryMetrics.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
@@ -68,6 +70,11 @@ struct AccountCardView: View {
             // the browser has the sign-in, and this line is the only thing on screen tying it to
             // THIS account. Outside the error branch on purpose - an account that stopped loading
             // is exactly the one whose login gets renewed.
+            // One account's read in progress on a card that has numbers; an error card shows it in
+            // its own line (`errorRow`).
+            if !facts.isHardError {
+                AccountOperationStatusView(accountID: usage.id, font: .caption2)
+            }
             if facts.isRenewingLogin {
                 HStack(spacing: 3) {
                     ProgressView().controlSize(.mini)
@@ -86,8 +93,7 @@ struct AccountCardView: View {
                     .tallyTooltip(notice, detail: UsageStore.sharedLoginDetail,
                                   forced: DemoUsage.isActive && TallyTooltip.previewForced(.sharedlogin))
             }
-            AccountLoginHealthView(accountID: usage.id, owner: facts.markOwner, canRenew: facts.canRenewLogin,
-                                   showsExpiry: !facts.isLoginExpired && !facts.isRenewingLogin)
+            AccountLoginHealthView(accountID: usage.id, owner: facts.markOwner)
         }
         .padding(TallyMetrics.cardPaddingH)
         // maxHeight applies BEFORE the card background so the rounded surface itself stretches; the
@@ -128,7 +134,7 @@ struct AccountCardView: View {
         // the menu entry, asked of the same place, so a chip can never look more able than it is.
         .disabled(!facts.canRenewLogin)
         .tallyTooltipAroundControl(facts.markOwner,
-                                   detail: L(AccountSignIn.detailKey(isDormant: facts.isDormant)))
+                                   detail: facts.renewDetail)
     }
 
     private var header: some View {
@@ -274,6 +280,7 @@ struct AccountCardView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .background(HostWindowReader(box: hostWindow))
             // Dormant accounts keep this row (the count comes from the last good reading)
             // but cannot act on it: redeeming talks to the provider's app server through
             // the account's own CLI home, and a signed-out one has no session to spend a
@@ -287,6 +294,7 @@ struct AccountCardView: View {
                 .compactMap { $0 }.joined(separator: " · "))
         }
         codexResetStatusRow
+        claudeResetStatusRow
         if let redeemOutcome {
             Text(RedeemAction.outcomeMessage(redeemOutcome))
                 .font(.caption2)
@@ -300,16 +308,18 @@ struct AccountCardView: View {
     /// otherwise), then the outcome line for a few seconds. The dialog and the write live in
     /// `RedeemAction` because the banked-reset notification opens the very same question.
     private func startRedeem() {
-        guard RedeemAction.confirm(usage: usage, label: label) else { return }
-        redeemBusy = true
-        Task {
-            let outcome = await RedeemAction.redeem(usage: usage)
-            redeemBusy = false
-            guard let outcome else { return }
-            redeemOutcome = outcome
-            await RedeemAction.followThrough(outcome: outcome, usage: usage)
-            try? await Task.sleep(for: .seconds(8))
-            redeemOutcome = nil
+        guard !redeemBusy else { return }
+        RedeemAction.confirm(usage: usage, label: label, on: hostWindow.window) {
+            redeemBusy = true
+            Task {
+                let outcome = await RedeemAction.redeem(usage: usage)
+                redeemBusy = false
+                guard let outcome else { return }
+                redeemOutcome = outcome
+                await RedeemAction.followThrough(outcome: outcome, usage: usage)
+                try? await Task.sleep(for: .seconds(8))
+                redeemOutcome = nil
+            }
         }
     }
 
@@ -340,32 +350,42 @@ struct AccountCardView: View {
         }
     }
 
+    /// Claude's reset line: plain text, never a control (B-5647). Nothing is drawn for an account
+    /// Claude Code has printed nothing about.
+    @ViewBuilder
+    private var claudeResetStatusRow: some View {
+        if let line = facts.claudeResetLine() {
+            Text(verbatim: line)
+                .font(.caption2)
+                .foregroundStyle(facts.claudeResetColor() ?? .secondary)
+                .tallyTooltip(facts.claudeResetHelp() ?? "")
+        }
+    }
+
     private var errorRow: some View {
         HStack(alignment: .top, spacing: 8) {
             // The line stays the app's own short sentence and the REASON hovers: a vendor's error
             // is written for a log, and one of them in this row would set the card's width from
             // outside the app (`AccountUsage.errorDetail`, `CodexProvider.detail`).
-            Label(usage.error ?? "", systemImage: "exclamationmark.triangle.fill")
-                .font(.caption)
-                .foregroundStyle(TallyColor.warning)
-                .fixedSize(horizontal: false, vertical: true)
-                // Only when there IS a reason. This line wraps to its full length, so with no
-                // detail the callout would repeat the sentence already on screen and repeat it
-                // worse: a chip is one line, middle-truncated, and VoiceOver would read the row
-                // twice (the callout text is the accessibility hint). The compact row is the
-                // opposite case and keeps its own, its line being clipped to one
-                // (`AccountListRowView.errorTail`).
-                .tallyTooltip(usage.errorDetail == nil ? "" : (usage.error ?? ""),
-                              detail: usage.errorDetail)
-            Spacer(minLength: 4)
-            // No retry on a second folder on one login (`AccountListRowView.errorTail`).
-            if usage.sameAccountAs == nil {
-                Button(L("Retry")) {
-                    Task { await UsageStore.shared.refresh(userInitiated: true) }
-                }
-                .buttonStyle(.borderless)
-                .font(.caption)
+            // While a read for this one account is out the old reason is gone, not just dimmed.
+            if !facts.isRereading {
+                Label(facts.errorLine, systemImage: usage.noSubscription ? "minus.circle"
+                                                                         : "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(usage.noSubscription ? PanelStyle.text2 : TallyColor.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+                    // Only when there IS a reason. This line wraps to its full length, so with no
+                    // detail the callout would repeat the sentence already on screen and repeat it
+                    // worse: a chip is one line, middle-truncated, and VoiceOver would read the row
+                    // twice (the callout text is the accessibility hint). The compact row is the
+                    // opposite case and keeps its own, its line being clipped to one
+                    // (`AccountListRowView.errorTail`).
+                    .tallyTooltip(usage.errorDetail == nil ? "" : (usage.error ?? ""),
+                                  detail: usage.errorDetail)
             }
+            Spacer(minLength: 4)
+            // Spinner, sign-in or Retry, one answer with the compact row (`AccountErrorAction`).
+            AccountErrorAction(facts: facts, font: .caption)
         }
     }
 }

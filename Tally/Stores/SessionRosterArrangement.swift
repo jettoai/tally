@@ -32,4 +32,26 @@ extension SessionRosterStore {
               !directory.isEmpty else { return nil }
         return directory
     }
+
+    /// A session that has published nothing sits below all four states rather than among the
+    /// unknowns: "running, with nothing to say about it yet" is a reading, and this is the absence
+    /// of one.
+    nonisolated static func rank(_ row: SessionRow) -> Int {
+        guard row.isReporting else { return 5 }
+        switch row.state {
+        case .blocked: return 0
+        case .working: return 1
+        case .idle: return 2
+        case .sleeping: return 3
+        case .unknown: return 4
+        }
+    }
+
+    /// What a row is aged by inside its group: when it entered its state, or - for one that has
+    /// published no state - when it last had a turn. Neither is known for a session that has
+    /// published nothing at all, and those sort as the oldest, which is what they are: a supervisor
+    /// with no files beside it has been there since before this feature existed.
+    nonisolated static func ordinal(_ row: SessionRow) -> Date {
+        row.since ?? row.lastActivity ?? .distantPast
+    }
 }

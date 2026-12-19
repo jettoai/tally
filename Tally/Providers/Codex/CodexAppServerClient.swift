@@ -69,10 +69,11 @@ enum CodexAppServerClient {
 
     static func read(codexHome: String, timeout: TimeInterval = 20) async -> Answer {
         guard let binary = CLIRunner.resolve("codex") else { return Answer(outcome: .failed(nil)) }
+        let trace = AccountOperationTrace.current  // task-local, read before the dispatch hop
         let attempt: Exchange = await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
                 continuation.resume(returning: readExchange(binary: binary, codexHome: codexHome,
-                                                            timeout: timeout))
+                                                            timeout: timeout, trace: trace))
             }
         }
         let email = attempt.account.flatMap(CodexIdentity.email(inAccountRead:))
@@ -207,8 +208,8 @@ enum CodexAppServerClient {
     /// and 3. Both are written before either is awaited, so the second question costs a round trip
     /// the server is already answering rather than a second wait.
     private static func readExchange(binary: String, codexHome: String,
-                                     timeout: TimeInterval) -> Exchange {
-        guard let session = RPCSession(binary: binary, codexHome: codexHome) else {
+                                     timeout: TimeInterval, trace: AccountOperationTrace?) -> Exchange {
+        guard let session = RPCSession(binary: binary, codexHome: codexHome, trace: trace) else {
             return Exchange(limits: nil, account: nil, processDied: true)
         }
         defer { session.close() }
@@ -237,8 +238,16 @@ final class RPCSession {
     private let stdinPipe = Pipe()
     private let stdoutPipe = Pipe()
     private let buffer = RPCLineBuffer()
+    private let trace: AccountOperationTrace?
+    private let span: Int?
 
-    init?(binary: String, codexHome: String) {
+    /// `trace` (nil for every caller but a timed single-account read) gets the process start, the
+    /// moment `close` asks it to stop, and the moment the system reports it really gone: those are
+    /// three different times, and the last one can come well after the read has landed.
+    init?(binary: String, codexHome: String, trace: AccountOperationTrace? = nil) {
+        let span = trace?.nextProcess()
+        self.trace = trace
+        self.span = span
         process.executableURL = URL(fileURLWithPath: binary)
         process.arguments = ["app-server"]
         var env = CLISearchPath.shared.environment(for: binary)
@@ -247,7 +256,12 @@ final class RPCSession {
         process.standardInput = stdinPipe
         process.standardOutput = stdoutPipe
         process.standardError = Pipe()
-        do { try process.run() } catch { return nil }
+        process.terminationHandler = { _ in trace?.mark(.processExit, process: span) }
+        do { try process.run() } catch {
+            trace?.missing(.processStart, .spawnFailed, process: span)
+            return nil
+        }
+        trace?.mark(.processStart, process: span)
         stdoutPipe.fileHandleForReading.readabilityHandler = { [buffer] handle in
             buffer.append(handle.availableData)
         }
@@ -270,7 +284,10 @@ final class RPCSession {
 
     func close() {
         stdoutPipe.fileHandleForReading.readabilityHandler = nil
-        if process.isRunning { process.terminate() }
+        if process.isRunning {
+            trace?.mark(.processClose, process: span)
+            process.terminate()
+        }
     }
 }
 

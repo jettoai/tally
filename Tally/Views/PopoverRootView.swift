@@ -52,27 +52,17 @@ struct PopoverRootView: View {
     /// cancellation - the only hook SwiftUI guarantees for a cancelled gesture (onEnded is skipped) -
     /// so cardLift cleanup keys off its reset instead of trusting onEnded alone.
     @GestureState var isReorderDragActive = false
-    /// The session card being carried, if any (SessionBoardReorder.swift). Its own state rather
-    /// than the account cards', because the two carry different things - an account and a board of
-    /// sessions frozen mid-scan - and because a lift left over from one board must never be read as
+    /// The session row being carried, if any (SessionTableReorder.swift). Its own state rather
+    /// than the account cards', because the two carry different things - an account and a row of
+    /// the sessions table - and because a lift left over from one board must never be read as
     /// the other's while the tabs crossfade.
     @State var sessionLift: SessionLift?
     /// The session drag's tracking flag, for the reason the account one above gives: cancellation
     /// is the only thing @GestureState is guaranteed to report, and the lift is cleaned up off it.
     @GestureState var isSessionDragActive = false
-    /// WHAT AUTO RESOLVED TO WHEN THIS SURFACE'S BOARD WAS OPENED: as many columns as there were
-    /// cards to seat, bounded afterwards by what the width can hold (`sessionColumnCount`). Nil
-    /// until the page has appeared, where the live count answers instead so the first frame is
-    /// already the right shape.
-    ///
-    /// HELD, BECAUSE THE ROSTER MOVES AND THE READER DOES NOT. The scan runs twice a second; a count
-    /// read from it live would re-flow the board a session at a time while somebody is reading it,
-    /// which is the same thing the seats are frozen against (`SessionRosterStore.seatingOnOpen`).
-    /// One per surface, as the tab selection is: two windows can be on different pages.
-    @State var sessionsAutoColumns: Int?
     /// A need, not a preference - the same rule the glass follows for Reduce Transparency. Every
     /// animated change on this surface reads it and goes instant, the extensions' included (the
-    /// session board's filter switch), which is why it is not private.
+    /// session table's rows moving), which is why it is not private.
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     /// The System Settings pane vocabulary: a short crossfade with just enough vertical drift to say
@@ -142,6 +132,7 @@ struct PopoverRootView: View {
                             // to itself the region sits centred and the cards step sideways the moment
                             // a fleet outgrows the display. A no-op under overlay scrollers (see
                             // `scrollContentWidth`).
+                            ScrollViewReader { proxy in
                             ScrollView(.vertical) {
                                 VStack(alignment: .leading, spacing: 0) {
                                     // This region's own title, the cards, then the private build's machine
@@ -152,16 +143,30 @@ struct PopoverRootView: View {
                                     // Nothing at all to show skips the card container entirely: its 12pt
                                     // padding read as a hollow band (see `showsAccountRegion`).
                                     if store.contentState != .hasAccounts || showsAccountRegion { content }
-                                    overlayStrip
+                                    overlayStrip.id("detail-provider-pool")
                                 }
+                                // THE CONTENT'S WIDTH DOES NOT DEPEND ON WHETHER A LEGACY SCROLLER IS UP
+                                // (B-6049). Left to take whatever the scroll view offers, a member that
+                                // fills its width and sizes its height from it (the private build's machine
+                                // tiles are squares) makes the page narrower and shorter the moment a
+                                // scroller appears, which removes the scroller, which widens and
+                                // heightens it again: two answers, no fixpoint, the main thread laying
+                                // the panel out twice per display cycle. Pinned to `scrollContentWidth`
+                                // like the Cost and Sessions pages and the cards; the outer frame keeps
+                                // the narrower content on the leading edge instead of the scroll view
+                                // centring it. Both are no-ops under overlay scrollers.
+                                .frame(width: scrollContentWidth, alignment: .leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .frame(width: popoverWidth, alignment: .leading)
-                            // The scroll area's visible frame, for the first-run bubble the panel
-                            // draws over everything (see the overlay below the footer). On the scroll
-                            // view itself, not its content: a capped panel scrolls the content, and
-                            // the bubble's rules are about what is in view.
-                            .transformAnchorPreference(key: PanelHintTargetKey.self, value: .bounds) {
-                                $0[PanelHintTargetKey.area] = $1
+                            .task(id: tabState.detailRequest) {
+                                guard let provider = tabState.detailProvider else { return }
+                                let target = tabState.detailAccount.map { "detail-account-\($0)" }
+                                    ?? "detail-provider-\(provider)"
+                                await Task.yield()
+                                guard !Task.isCancelled, tabState.detailProvider == provider else { return }
+                                proxy.scrollTo(target, anchor: .top)
+                            }
                             }
                             // The invite stays outside the scroll view: a panel capped to a short
                             // display scrolled it out of sight when it was the last thing inside.
@@ -195,17 +200,13 @@ struct PopoverRootView: View {
                 // Whichever tab is up, the region between the two dividers is the one that gives up
                 // height when the surface would outgrow the screen.
                 .screenFitFlexible()
+                // The way back for an account just removed, over the footer so it never scrolls away.
+                RemovalUndoBars()
                 // The Detailed panel's footer is a rounded bar of its own and needs no rule above it.
                 if settings.panelDensity != .list { Divider() }
                 footer
             }
             .frame(width: popoverWidth)
-            // The first-run bubble (PanelHints), over the header, the cards and the footer alike, so
-            // it never makes the panel taller (B-3823). It hit-tests only where the bubble is drawn;
-            // the rest of this layer is empty and passes every press through (see the note below).
-            .overlayPreferenceValue(PanelHintTargetKey.self, alignment: .topLeading) {
-                PanelHintBubbleOverlay(store: store, targets: $0)
-            }
             // NO WHOLE-SURFACE GRAB AREA, and the reason is worth keeping: a drag layer mounted
             // behind this content was measured on 2026-08-07 to receive no press at all (four such
             // regions tested, zero movement - the hosting view answers the hit test for its own
@@ -215,6 +216,12 @@ struct PopoverRootView: View {
             // regions that have nothing to click (see `windowDragSurface`), and the gaps between
             // cards are honestly not among them.
             .background(sizeReporter)
+            .background {
+                if tab == .usage && settings.panelDensity == .list {
+                    RoundedRectangle(cornerRadius: host == .panel ? PanelStyle.panelRadius : 0, style: .continuous)
+                        .fill(EdgePalette.ink.opacity(cardStyle == .solid ? 1 : 0.86))
+                }
+            }
             // The floating copy of the dragged card, above everything, tracking the pointer.
             if let cardLift {
                 CardLiftPreview(lift: cardLift, settings: settings,
@@ -325,8 +332,8 @@ struct PopoverRootView: View {
     /// this face was questioned), while the strips, the footer's credit and the leaving page's own
     /// cards were all re-decided mid-crossfade. The invariant is older than that regression and was
     /// paid for three times over - the Tokens column, the Settings window's height, the resize
-    /// anchors - so a page with a layout of its own spends its count on its CARDS instead, held to
-    /// the card ladder's width against the leading edge (`sessionsBoardWidth`).
+    /// anchors - so the Sessions page divides the width it is given between its columns instead
+    /// (`sessionColumnWidths`).
     var popoverWidth: CGFloat {
         // Never narrower than the header needs: a badge beside the wordmark is width the layout
         // below was not sized for (see `headerMinWidth`).
@@ -431,16 +438,22 @@ struct PopoverRootView: View {
     /// it according to one of them and not the other.
     var isGaugesOnly: Bool {
         let pooled = pooledProviderIDs
-        return !pooled.isEmpty && pooled.isSubset(of: settings.collapsedProviders)
+        return !pooled.isEmpty && pooled.isSubset(of: effectiveCollapsedProviders)
     }
 
     var visibleAccounts: [AccountUsage] {
         let pooled = pooledProviderIDs
-        let collapsed = settings.collapsedProviders
+        let collapsed = effectiveCollapsedProviders
         guard !pooled.isEmpty, !collapsed.isEmpty else { return store.orderedAccounts }
         return store.orderedAccounts.filter {
             !PanelSections.isFolded($0.providerID, pooled: pooled, collapsed: collapsed)
         }
+    }
+
+    var effectiveCollapsedProviders: Set<String> {
+        var collapsed = settings.collapsedProviders
+        if let provider = tabState.detailProvider { collapsed.remove(provider) }
+        return collapsed
     }
 
     // Header and footer state lives here (stored properties can't live in extensions); those two

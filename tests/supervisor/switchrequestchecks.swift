@@ -111,7 +111,7 @@ func runSwitchRequestChecks() {
     // it silently - the one outcome this feature must never produce.
     check("a self-update taking the session over does not swallow a pending request",
           ManualMoveState(sessionKey: "4242", servedEpoch: 0, dir: seedDir).servedEpoch == 0)
-    let loopSource = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loopSource = supervisorAllFiles()
     check("the supervisor source is readable from the switch checks", !loopSource.isEmpty)
     check("and the loop really makes that distinction",
           loopSource.contains("ManualMoveState(sessionKey: supervisorPID, servedEpoch: "

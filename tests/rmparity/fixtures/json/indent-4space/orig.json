@@ -1,0 +1,14 @@
+{
+    "model": "opus",
+    "hooks": {
+        "Stop": [
+            {
+                "hooks": [
+                    {"type": "command", "command": "a"}
+                ]
+            }
+        ],
+        "Other": 1
+    },
+    "theme": "dark"
+}

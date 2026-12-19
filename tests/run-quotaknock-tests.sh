@@ -12,10 +12,15 @@
 # input channel and the snapshot read already compile.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export PATH="$HOME/.cargo/bin:$PATH"
+export MACOSX_DEPLOYMENT_TARGET=14.0
+# CodexLaunchArgs.swift reads a launch through the Rust core (claude-state codex::launch_args), so the
+# harness links it the way the CLI does.
+cargo build --quiet --locked --manifest-path rust/Cargo.toml -p tally_ffi
 out=$(mktemp -d)/run
-swiftc -o "$out" tests/quotaknock/main.swift \
-  TallyCLI/QuotaKnockLogic.swift Tally/Core/KeystrokeText.swift \
-  TallyCLI/Snapshot.swift Tally/Core/ClaudeStableExecutable.swift TallyCLI/CodexLaunchArgs.swift TallyCLI/AccountPick.swift TallyCLI/AccountPick+Handoff.swift \
+swiftc -I rust/include -L rust/target/debug -o "$out" rust/generated/swift/tally_ffi.swift tests/quotaknock/main.swift tests/quotaknock/labelreserve.swift \
+  TallyCLI/QuotaKnockLogic.swift Tally/Core/QuotaWarningSettings.swift Tally/Core/KeystrokeText.swift \
+  TallyCLI/Snapshot.swift TallyCLI/AccountRevocation.swift Tally/Core/ClaudeStatePath.swift Tally/Core/ClaudeStableExecutable.swift TallyCLI/CodexLaunchArgs.swift Tally/Core/CodexModelFamily.swift TallyCLI/AccountPick.swift TallyCLI/AccountPick+Handoff.swift \
   TallyCLI/AccountBinding.swift TallyCLI/AccountReserveReader.swift Tally/Core/AccountReserve.swift \
   TallyCLI/AccountComfort.swift TallyCLI/Rebalance.swift TallyCLI/MoveField.swift TallyCLI/Quarantine.swift \
   TallyCLI/ResumePrompt.swift TallyCLI/ProviderExecutable.swift

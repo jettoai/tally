@@ -611,7 +611,7 @@ func runSwitchChecks() {
     // The wiring only the loop can show, asserted against the source the way the rebalance and the
     // cap reset do it: the adoption happens, and only where the pid was inherited (on a normal
     // launch any notice under this pid belongs to a dead session, and the sweep removes it).
-    let loopSource = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loopSource = supervisorAllFiles()
     check("the supervisor source is readable from the switch checks", !loopSource.isEmpty)
     check("a supervisor that took over a running session adopts the notice it left behind", {
         guard let start = loopSource.range(of: "if resumed {"),
@@ -757,6 +757,38 @@ func runSwitchChecks() {
     check("a pinned session with no switch history follows the pin",
           plainPlan?.target.id == "B" && plainPlan?.reason == "pin")
     check("a pin switch never counts against the fuse either", plainPlan?.countsFuse == false)
+    // A pin on a session whose only fresh write is Claude Code's per-model-call record (issue #28)
+    // moves it: that file says nothing about dispatched work. The same pin waits while a real
+    // subagent transcript is fresh, because that session is still waiting on it.
+    func pinPlan(_ watcher: inout TranscriptWatcher, _ label: String) -> RelaunchPlan? {
+        var pinState = ManualMoveState(sessionKey: label, servedEpoch: 0)
+        var plan: RelaunchPlan?
+        var record: PendingSwitchConsumption?
+        var policy = pinnedToB
+        applyManualMoves(plan: &plan, state: &pinState, record: &record, policy: &policy,
+                         account: onA, providerID: "claude", watcher: &watcher,
+                         childAge: 9999, keyboardIdle: { _ in true }, dir: tickDir,
+                         request: { _ in nil }, accounts: { fleet },
+                         loaded: { switchFleetReading(fleet) },
+                         quarantineIn: switchQuarantineDir)
+        return plan
+    }
+    func writeSubagentFile(_ watcher: TranscriptWatcher, _ rel: String) {
+        let url = watcher.file!.deletingPathExtension().appendingPathComponent(rel)
+        try! FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                 withIntermediateDirectories: true)
+        try! "{}".write(to: url, atomically: true, encoding: .utf8)
+    }
+    var recordOnly = idleWatcher("pin-model-calls")
+    writeSubagentFile(recordOnly, "subagents/model-calls/calls.jsonl.record")
+    let recordPlan = pinPlan(&recordOnly, "pin-model-calls")
+    check("a pin moves a session whose only fresh write is a model-call record",
+          recordPlan?.target.id == "B" && recordPlan?.reason == "pin")
+    var realAgent = idleWatcher("pin-real-agent")
+    writeSubagentFile(realAgent, "subagents/model-calls/calls.jsonl.record")
+    writeSubagentFile(realAgent, "subagents/agent-a1b2c3.jsonl")
+    check("a pin still waits while a real subagent transcript is fresh",
+          pinPlan(&realAgent, "pin-real-agent") == nil)
     // Mid-turn, the pin waits exactly as the switch does.
     var pinMidTurn = midTurnWatcher("pinopen")
     var midPlan: RelaunchPlan?

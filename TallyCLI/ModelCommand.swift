@@ -32,10 +32,18 @@ struct ModelAttempt: Equatable {
     /// replace itself first.
     var notes: [String] = []
 
-    var exitCode: Int32 { result == .refused ? 1 : 0 }
+    /// What a refusal ends with: 1, or the code the Rust crate gave the one it worded.
+    var refusalExit: Int32 = 1
+
+    var exitCode: Int32 { result == .refused ? refusalExit : 0 }
 
     static func refusal(_ message: String, notes: [String] = []) -> ModelAttempt {
         ModelAttempt(result: .refused, message: message, notes: notes)
+    }
+
+    /// A refusal the Rust crate worded (rust/crates/session-send/src/control.rs): its sentence and exit code.
+    static func refusal(_ refusal: FfiSendRefusal) -> ModelAttempt {
+        ModelAttempt(result: .refused, message: refusal.message, refusalExit: refusal.exitCode)
     }
 }
 
@@ -119,24 +127,14 @@ func modelIntentProblem(_ intent: ModelIntent, efforts: [String] = claudeEffortN
 /// happens to sit in.
 func attemptModel(_ intent: ModelIntent, now: Date = Date(),
                   cwd: String = FileManager.default.currentDirectoryPath,
-                  marker: SessionMarkerTrust = .trusted(liveSessionMarker())) -> ModelAttempt {
+                  marker: SessionMarkerTrust = .trusted(liveSessionMarker()),
+                  here: (String) -> [String] = { supervisorsInDirectory($0) }) -> ModelAttempt {
     if let problem = modelIntentProblem(intent) { return .refusal(problem) }
     // Model mutation remains Claude-only; Codex residents monitor without relaunching.
     let sessionKey: String
-    switch marker.resolve(here: supervisorsInDirectory(cwd)) {
-    case .session(let key):
-        sessionKey = key
-    case .none:
-        return .refusal(
-            "this session is not supervised, so nothing here can change what it runs: it was "
-                + "launched bare, with --no-handoff, or with an --account pin. Sessions started "
-                + "with `tally claude` can be changed.")
-    case .ambiguous(let pids):
-        return .refusal(
-            "\(pids.count) supervised sessions are running in this directory, so this command "
-                + "cannot tell which one you mean (pids \(pids.joined(separator: ", "))). Run it "
-                + "inside the session you want to change - or ask the agent in that session to run "
-                + "it.")
+    switch controlSession(.model, marker: marker, here: here(cwd)) {
+    case .named(let key): sessionKey = key
+    case .refused(let refusal): return .refusal(refusal)
     }
     // Whether anything will read the request, through the same answer `tally switch` gets
     // (SwitchRequest.swift states when it can be judged at all).
@@ -155,7 +153,7 @@ func attemptModel(_ intent: ModelIntent, now: Date = Date(),
                 + "nothing was queued. Restart this session once (exit, then launch again with "
                 + "`tally claude`) and it can be changed from then on.")
     }
-    sweepDeadSessionRequests(dir: modelRequestDir)
+    sweepDeadSessionRequests(dir: modelRequestDir, keeping: "model")
     let requested: (model: String, effort: String?)
     switch intent {
     case .auto: requested = (modelAutoRequest, nil)

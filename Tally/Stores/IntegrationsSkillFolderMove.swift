@@ -34,13 +34,18 @@ extension IntegrationsStore {
     nonisolated static let formerSkillFolderNames = ["tally"]
 
     /// The paths in `file`'s own home that an older app version would have installed the skill at.
-    static func formerSkillFiles(besides file: URL) -> [URL] {
+    nonisolated static func formerSkillFiles(besides file: URL) -> [URL] {
         let home = claudeHome(ofSkillFile: file)
         return formerSkillFolderNames.map {
             home.appendingPathComponent("skills").appendingPathComponent($0)
                 .appendingPathComponent(file.lastPathComponent)
         }
     }
+
+    /// Every file a skill removal takes for one recorded or discovered path: the install itself and
+    /// the folders it has left. The ONE list: `removeSkillFiles` walks it and `SkillReceipts.outstanding`
+    /// reads it, so a renamed folder can never be removed without also being detected (C2).
+    nonisolated static func skillRemovalTargets(for file: URL) -> [URL] { [file] + formerSkillFiles(besides: file) }
 
     /// Whether an install of OURS is still sitting in a folder the skill has left. Asked of the
     /// disk, through the same ownership predicate as everything else here (`skillFileIsOurs`), so a

@@ -101,6 +101,15 @@ private func writeRaw(_ line: String, fd: Int32) {
 /// the savings, because JSON string escaping does not shrink a UTF-8 byte count by a predictable
 /// amount.
 func appendSessionWaitEvent(_ event: SessionWaitEvent, dir: URL = tallyEventsDir) {
+    var delivery: SessionWaitEvent?
+    defer {
+        if let e = delivery {
+            var fields = ["provider": e.provider, "session": String(e.session.supervisorPid), "event_id": String(e.seq)]
+            fields["kind"] = e.request?.kind
+            fields["state"] = e.resolution ?? e.request?.confidence
+            emitAutomationEvent(e.kind, fields: fields)
+        }
+    }
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let lockFD = spoolLockFile(dir: dir).path.withCString { open($0, O_RDWR | O_CREAT, 0o600) }
     guard lockFD >= 0 else { return }
@@ -136,6 +145,7 @@ func appendSessionWaitEvent(_ event: SessionWaitEvent, dir: URL = tallyEventsDir
     writeCounter(stamped.seq + 1, to: seqFile(dir: dir))
     writeRaw(line, fd: fd)
     trimSpoolIfNeeded(dir: dir)
+    if dir == tallyEventsDir { delivery = stamped }
 }
 
 /// Every event with `seq > since`, oldest first (the spool is append-only, so file order already is

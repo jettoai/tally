@@ -45,6 +45,8 @@ func developerGitIsInstalled() -> Bool {
     process.executableURL = URL(fileURLWithPath: "/usr/bin/xcode-select")
     process.arguments = ["-p"]
     let outPipe = Pipe()
+    let reader = outPipe.fileHandleForReading
+    defer { try? reader.close() }
     process.standardOutput = outPipe
     process.standardError = FileHandle.nullDevice
     guard (try? process.run()) != nil else { return false }
@@ -82,6 +84,8 @@ func runGit(_ args: [String], cwd: String? = nil,
         process.currentDirectoryURL = directory
     }
     let outPipe = Pipe(), errPipe = Pipe()
+    let outReader = outPipe.fileHandleForReading, errReader = errPipe.fileHandleForReading
+    defer { try? outReader.close(); try? errReader.close() }
     process.standardOutput = outPipe
     process.standardError = errPipe
     do {

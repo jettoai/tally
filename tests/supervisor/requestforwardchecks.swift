@@ -152,8 +152,8 @@ func runRequestForwardChecks() {
     // THE ORIGIN IS REPLACED, NOT JUST THE BINDING. The join key is latched from whatever the
     // watcher was bound to, so a guessed binding latches a guessed key - and the sibling's own
     // stamped turn then reads as OUR fork, handing the session straight back on the next scan.
-    check("…and the join key is re-resolved from it rather than from the guess",
-          crossed.launchKey(boundTo: "ours") == "ours")
+    check("…and no join key is built from the guess, nor from the request (only a witness starts a chain)",
+          crossed.launchKey(boundTo: "ours") == nil && crossed.launchID == nil)
     // AND THE GATE CLOSES BEHIND IT. A binding a request corrected is a binding somebody vouched
     // for, so the next request naming something older is refused exactly as it is after any other
     // adoption: starting from a guess cannot reopen the two-station interlock this file opened with.
@@ -183,8 +183,8 @@ func runRequestForwardChecks() {
               adoptRequestedTranscript("ours", watcher: &watcher, sessionKey: "4242"))
         check("…so the watcher leaves the stranger it was guessed onto, \(shape)",
               watcher.file?.lastPathComponent == "ours.jsonl" && watcher.resumeID == "ours")
-        check("…and the origin it now dates from is ours, \(shape)",
-              watcher.boundByEvidence && watcher.launchKey(boundTo: "ours") == "ours")
+        check("…and the origin it now dates from is ours, with no key built from a request, \(shape)",
+              watcher.boundByEvidence && watcher.launchKey(boundTo: "ours") == nil && watcher.launchID == nil)
         watcher.locateFile(forceForkCheck: true)
         check("…and the next scan leaves it there, \(shape)",
               watcher.file?.lastPathComponent == "ours.jsonl")
@@ -254,6 +254,52 @@ func runRequestForwardChecks() {
               && !relaunchHeldByUnresolvedFork(reason: crossedPlan?.reason ?? "switch",
                                                unresolvedFork: crossedWatcher.hasUnresolvedFork))
     try? FileManager.default.removeItem(at: crossedDir)
+
+    // jettoai/tally#30, the whole move: `tally account B` from a shell while the child still shows the
+    // `--resume` menu, a sibling window writing in the same directory. The move happens (the same
+    // child-age and keyboard gates as ever), and carries NOTHING: no conversation id, no per-
+    // conversation pin, no file for the handoff to share - and the child that follows is the menu.
+    func pickerTick(_ label: String, named: String?, childAge: TimeInterval = 9999)
+        -> (plan: RelaunchPlan?, record: PendingSwitchConsumption?, watcher: TranscriptWatcher) {
+        let scene = ForkFixture(label)
+        scene.write("sibling.jsonl", [scene.marker(own: "sibling", launched: "sibling")],
+                    born: 20, wrote: 200)
+        var watcher = TranscriptWatcher(projectDir: scene.dir, since: scene.launchedAt)
+        watcher.auditLog = testAuditLog
+        watcher.bareResumePicker = true
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("tally-picker-tick-\(UUID().uuidString)")
+        try! writeSwitchRequest(accountID: "B", sessionKey: "4242", transcriptID: named,
+                                now: Date(timeIntervalSince1970: 1_800_000_000), dir: dir)
+        var moves = ManualMoveState(sessionKey: "4242", servedEpoch: 100, dir: dir)
+        var plan: RelaunchPlan?
+        var record: PendingSwitchConsumption?
+        var policy = fleetPolicy
+        applyManualMoves(plan: &plan, state: &moves, record: &record, policy: &policy,
+                         account: onA, providerID: "claude", watcher: &watcher, childAge: childAge,
+                         keyboardIdle: { _ in true }, dir: dir,
+                         request: { readSwitchRequest(sessionKey: $0, dir: dir) },
+                         accounts: { [onA, toB] }, homeOnDisk: { _, _ in false },
+                         quarantineIn: switchQuarantineDir)
+        try? FileManager.default.removeItem(at: dir)
+        return (plan, record, watcher)
+    }
+    let shellPick = pickerTick("picker-shell", named: nil)
+    check("a move asked for from a shell while the picker is open happens",
+          shellPick.plan?.target.id == "B" && shellPick.plan?.reason == "switch")
+    check("…without keying a pin or a resume by the sibling's newest file (observed, not a key)",
+          shellPick.watcher.resumeID == nil && shellPick.watcher.sessionID(for: "pin") == nil
+              && shellPick.record?.keeping?.conversation == nil
+              && shellPick.record?.sessionPin == "B")
+    check("…and the child that follows is the picker, not an empty window",
+          relaunchArgs(["--resume", "--model", "sonnet"], sessionID: shellPick.watcher.sessionID(for: "pin"),
+                       sameAccount: false) == ["--resume", "--model", "sonnet"])
+    let hookPick = pickerTick("picker-hook-ghost", named: "ghost")
+    check("a name the watcher could not verify is not a pin key either",
+          hookPick.plan?.target.id == "B" && hookPick.record?.keeping?.conversation == nil
+              && hookPick.watcher.sessionID(for: "pin") == nil)
+    check("a child that launched seconds ago still waits for the ordinary gates",
+          pickerTick("picker-young", named: nil, childAge: 1).plan == nil)
 
     // The order the two stations run in is a RULE rather than an arrangement, and this section's
     // whole-tick fixture below depends on it, so it is read off the source that owns it rather than
@@ -353,12 +399,12 @@ func runRequestForwardChecks() {
     // that moves the account and quietly relaunches on the old depth. The tick body needs a running
     // supervisor, so the order is read off the source, like the self-update fold's is
     // (selfupdatefoldchecks).
-    let tick = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let tick = supervisorAllFiles()
     let recorded = tick.range(of: "modelRecord?.commit(&sessionModelState)")?.lowerBound
-    let built = tick.range(of: "launchArgs = planLaunchArgs(")?.lowerBound
+    let built = tick.range(of: "launchArgs = effectiveRelaunchArgs(")?.lowerBound
     check("the pair is recorded before the relaunch's arguments are built from it",
           recorded != nil && built != nil && recorded! < built!
-              && tick.contains("sessionPin: sessionModelState.pin"))
+              && tick.contains("pin: sessionModelState.pin)"))
     try? FileManager.default.removeItem(at: raceRoot)
 
     // WHAT HAPPENS TO A REQUEST WHOSE CONVERSATION HAS BEEN SUPERSEDED, which is the question the

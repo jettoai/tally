@@ -33,12 +33,14 @@ struct PanelEdge: View {
     var outer: Color
     var inner: Color
     var top: Color
+    /// The inner ring's width; a card's is a hairline, the panel's rim is 1pt.
+    var innerWidth: CGFloat = 1
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         ZStack {
             shape.strokeBorder(outer, lineWidth: 1.5)
-            shape.strokeBorder(inner, lineWidth: 1)
+            shape.strokeBorder(inner, lineWidth: innerWidth)
             shape.strokeBorder(top, lineWidth: 1)
                 .mask(alignment: .top) {
                     LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
@@ -67,8 +69,9 @@ struct PanelCardShadow: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         ZStack {
+            // 0 1 2 and 0 4 12 -6 (the second one's spread is the shape inset by 6).
             shape.fill(Color.black).shadow(color: PanelStyle.cardShadow, radius: 1, x: 0, y: 1)
-            shape.fill(Color.black).shadow(color: PanelStyle.cardShadow, radius: 10, x: 0, y: 8)
+            shape.inset(by: 6).fill(Color.black).shadow(color: PanelStyle.cardShadowSoft, radius: 6, x: 0, y: 4)
         }
         .mask {
             ZStack {
@@ -133,7 +136,7 @@ struct PanelPill: View {
 
     private var spec: (font: CGFloat, weight: CGFloat, tracking: CGFloat, h: CGFloat, v: CGFloat) {
         switch size {
-        case .badge: return (8.5, 700, 0.06 * 8.5, 5, 1.5)
+        case .badge: return (8.5, 650, 0.06 * 8.5, 5, 1.5)
         case .small: return (10.5, 700, 0.06 * 10.5, 8, 3)
         case .large: return (11.5, 600, 0.01 * 11.5, 10, 4)
         }
@@ -157,14 +160,23 @@ struct PanelPill: View {
     }
 }
 
-/// The round, solid-looking button under an icon of the header and the footer. Only the disc and
-/// its edge: the label keeps its own colour (`PanelStyle.chipInk` is the resting one), frame,
-/// content shape and hit area.
+/// The round, raised button under an icon of the header and the footer: a two-colour vertical
+/// gradient, a 0.5pt light along its top edge, a small drop shadow and a hairline edge. Only the
+/// disc and its edge: the label keeps its own colour (`PanelStyle.chipInk` is the resting one),
+/// frame, content shape and hit area.
 private struct PanelChip: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .background(Circle().fill(PanelStyle.chipFill))
-            .overlay(Circle().strokeBorder(PanelStyle.chipEdge, lineWidth: 1).allowsHitTesting(false))
+            .background(Circle()
+                .fill(LinearGradient(colors: [PanelStyle.chipFill, PanelStyle.chipTo],
+                                     startPoint: .top, endPoint: .bottom))
+                .shadow(color: PanelStyle.chipShadow, radius: 1, x: 0, y: 1))
+            .overlay(Circle().strokeBorder(PanelStyle.chipEdge, lineWidth: 0.5).allowsHitTesting(false))
+            .overlay(Circle().strokeBorder(PanelStyle.chipTop, lineWidth: 0.5)
+                .mask(alignment: .top) {
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .center)
+                }
+                .allowsHitTesting(false))
     }
 }
 

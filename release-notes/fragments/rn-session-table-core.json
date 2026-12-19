@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-session-table-core",
+  "items": [
+    { "id": "rn-session-table-core", "decision": "收進內部", "impact": "純內部", "reason": "The figures behind a two-column Sessions table, with no view drawing them yet; no change to the app." }
+  ]
+}

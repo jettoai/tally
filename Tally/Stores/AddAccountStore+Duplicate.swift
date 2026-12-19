@@ -28,6 +28,23 @@ extension AddAccountStore {
         return String(format: L("This sign-in is the same account as %@, which Tally already has. Sign in with an account that is not in Tally yet."), name)
     }
 
+    /// What the sheet says while the login has returned but the home is not on the roster.
+    static var notFoundReason: String {
+        L("Tally has not found a signed-in account in this folder yet. Finish the sign-in, then check again.")
+    }
+
+    /// Whether the home a login finished in is an account the store holds now (Rust adoption.rs).
+    /// The store's own list is the witness, never the login command's exit.
+    static func adoption(providerID: String, dir: URL, duplicate: Bool) -> FfiLanding {
+        accountLanding(
+            providerId: providerID, targetPathKey: AddAccountHold.key(dir.path),
+            roster: UsageStore.shared.discoveredAccounts.map {
+                FfiAdoptedAccount(id: $0.id, providerId: $0.providerID,
+                                  pathKey: $0.launchHome.map(AddAccountHold.key), signedOut: $0.isDormant)
+            },
+            duplicate: duplicate)
+    }
+
     static func reason(_ error: Error) -> String {
         switch error as? AddAccountFailure {
         case .noFreeSlot:

@@ -1,30 +1,16 @@
 import SwiftUI
 
-/// The same session and deadline facts on the card, compact row and account settings.
+/// The live session sign-in failure on the card, compact row and account settings. A login's own
+/// expiry date is not shown: Tally does not read a credential's contents.
 struct AccountLoginHealthView: View {
     let accountID: String
     let owner: String
-    let canRenew: Bool
     var compact = false
-    var showsExpiry = true
     private var health: LoginHealthStore { .shared }
 
     var body: some View {
-        let layout = compact ? AnyLayout(HStackLayout(spacing: 5))
-            : AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
-        layout {
-            if let session = health.problems(accountID).first {
-                sessionMark(session)
-            }
-            if showsExpiry, let deadline = health.deadline(accountID) {
-                let state = health.expiryState(accountID)
-                if state == .expiring || state == .expired {
-                    let title = state == .expired ? "Login expired" : "Login expires soon"
-                    renewalMark(title, icon: "clock.badge.exclamationmark",
-                                color: state == .expired ? TallyColor.critical : TallyColor.warning,
-                                deadline: deadline)
-                }
-            }
+        if let session = health.problems(accountID).first {
+            sessionMark(session)
         }
     }
 
@@ -45,20 +31,6 @@ struct AccountLoginHealthView: View {
         }
         .buttonStyle(.plain)
         .tallyTooltipAroundControl(owner, detail: [L(title), detail].joined(separator: "\n"))
-    }
-
-    private func renewalMark(_ title: String, icon: String, color: Color, deadline: Date?) -> some View {
-        Button {
-            guard canRenew else { return }
-            RenewLoginStore.shared.renew(accountID: accountID)
-        } label: {
-            mark(title, icon: icon, color: color)
-        }
-        .buttonStyle(.plain)
-        .disabled(!canRenew)
-        .tallyTooltipAroundControl(owner, detail:
-            [L(title), deadline.map(AppLocale.shortDateTime), L("Renew login")]
-                .compactMap { $0 }.joined(separator: "\n"))
     }
 
     private func mark(_ title: String, icon: String, color: Color) -> some View {

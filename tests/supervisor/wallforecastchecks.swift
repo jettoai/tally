@@ -168,6 +168,77 @@ func runWallForecastChecks() {
                            dir: stateDir.appendingPathComponent("absent")) == 0)
     try? FileManager.default.removeItem(at: stateDir)
 
+    // MARK: - C10b. Live WORKING sessions on an account (B-4937)
+
+    let workDir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("tally-liveworking-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
+    // albert3's shape: 4 live sessions, 1 working, 2 blocked, 1 idle; pid 205 is on another account.
+    // The two blocked ones are the idle_prompt shape, which is quiet by construction.
+    let states: [(pid: pid_t, account: String, state: String?, quiet: Bool?)] = [
+        (201, "claude:.claude6", "working", false), (202, "claude:.claude6", "blocked", true),
+        (203, "claude:.claude6", "blocked", true), (204, "claude:.claude6", "idle", true),
+        (205, "claude:.claude7", "idle", true)]
+    for entry in states {
+        writeSupervisorAccount(entry.account, pid: String(entry.pid), dir: workDir)
+        if let state = entry.state {
+            writeSessionState(SessionStateRecord(state: state, since: Date(), updatedAt: Date(),
+                                                 quiet: entry.quiet),
+                              pid: String(entry.pid), dir: workDir)
+        }
+    }
+    let alive: (pid_t) -> Bool = { $0 != 299 }
+    check("C10b. 1 working of 4 live sessions: the working count is 1, the full count 4",
+          liveWorkingSessionCounts(dir: workDir, isAlive: alive)?["claude:.claude6"] == 1
+              && liveSessionCounts(dir: workDir, isAlive: alive)?["claude:.claude6"] == 4)
+    check("C10b. …an account with only an idle session has none working",
+          liveWorkingSessionCounts(dir: workDir, isAlive: alive)?["claude:.claude7"] == nil)
+    // B-4937#2: a blocked session counts as working unless its record proves it quiet. A hard wait is
+    // blocked whatever its subagents are doing, so quiet == false may still be spending quota, and a
+    // record older than the field (nil) cannot say.
+    let blockedShapes: [(pid: pid_t, account: String, quiet: Bool?)] = [
+        (211, "claude:.claude8", false), (212, "claude:.claude9", nil), (213, "claude:.claude10", true)]
+    for shape in blockedShapes {
+        writeSupervisorAccount(shape.account, pid: String(shape.pid), dir: workDir)
+        writeSessionState(SessionStateRecord(state: "blocked", since: Date(), updatedAt: Date(),
+                                             noticeType: "permission_prompt", quiet: shape.quiet),
+                          pid: String(shape.pid), dir: workDir)
+    }
+    check("C10b. blocked with quiet false (background still writing) counts as working",
+          liveWorkingSessionCounts(dir: workDir, isAlive: alive)?["claude:.claude8"] == 1)
+    check("C10b. blocked with no quiet reading (an older record) counts as working",
+          liveWorkingSessionCounts(dir: workDir, isAlive: alive)?["claude:.claude9"] == 1)
+    check("C10b. blocked and proved quiet does not count",
+          liveWorkingSessionCounts(dir: workDir, isAlive: alive)?["claude:.claude10"] == nil)
+    // The next step: the background stops while the wait stands, the writer republishes quiet, and
+    // the session stops counting.
+    writeSessionState(SessionStateRecord(state: "blocked", since: Date(), updatedAt: Date(),
+                                         noticeType: "permission_prompt", quiet: true),
+                      pid: "211", dir: workDir)
+    check("C10b. a blocked session that goes quiet stops counting as working",
+          liveWorkingSessionCounts(dir: workDir, isAlive: alive)?["claude:.claude8"] == nil)
+    // Unreadable, unpublished and unknown states all count as working.
+    writeSupervisorAccount("claude:.claude6", pid: "206", dir: workDir)   // no state file yet
+    writeSupervisorAccount("claude:.claude6", pid: "207", dir: workDir)
+    try? "not json".write(to: sessionStateFile(pid: "207", dir: workDir), atomically: true, encoding: .utf8)
+    writeSupervisorAccount("claude:.claude6", pid: "208", dir: workDir)
+    writeSessionState(SessionStateRecord(state: "unknown", since: Date(), updatedAt: Date()),
+                      pid: "208", dir: workDir)
+    writeSupervisorAccount("claude:.claude6", pid: "209", dir: workDir)
+    writeSessionState(SessionStateRecord(state: "brandNewWord", since: Date(), updatedAt: Date()),
+                      pid: "209", dir: workDir)
+    check("C10b. no state file, an undecodable one, `unknown` and an unfamiliar word count as working",
+          liveWorkingSessionCounts(dir: workDir, isAlive: alive)?["claude:.claude6"] == 5)
+    // A dead supervisor does not count however it was working; an unreadable account stays unknown.
+    writeSupervisorAccount("claude:.claude6", pid: "299", dir: workDir)
+    check("C10b. a dead supervisor is not counted",
+          liveWorkingSessionCounts(dir: workDir, isAlive: alive)?["claude:.claude6"] == 5)
+    chmod(supervisorAccountFile(pid: "201", dir: workDir).path, 0)
+    check("C10b. a live session whose account file cannot be read makes the count unknown",
+          liveWorkingSessionCounts(dir: workDir, isAlive: alive) == nil)
+    chmod(supervisorAccountFile(pid: "201", dir: workDir).path, 0o644)
+    try? FileManager.default.removeItem(at: workDir)
+
     // MARK: - C11. Reading the history tail
 
     let file = FileManager.default.temporaryDirectory

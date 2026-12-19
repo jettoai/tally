@@ -174,9 +174,11 @@ final class EarlyStartStore {
 
     // MARK: The relay
 
+    typealias ClaimReader = @MainActor @Sendable (String) -> FfiLoginClaim?
+
     /// Fold one refresh's accounts into the schedule, and send for any account whose window has
     /// closed. Called at the tail of every refresh.
-    func evaluate(accounts: [AccountUsage], launchHomes: [String: String]) {
+    func evaluate(accounts: [AccountUsage], launchHomes: [String: String], claim: @escaping ClaimReader) {
         guard started, Self.mayRun, isArmed, !isRunning else { return }
         let now = Date()
         let calendar = Calendar.current
@@ -234,7 +236,7 @@ final class EarlyStartStore {
         // that can be replaced mid-run; the counts below correct themselves when the answers land.
         record(state, plan: plan, attempted: ids, failed: [], now: now, calendar: calendar)
         Task { [weak self] in
-            let failures = await Self.send(to: starting)
+            let failures = await Self.send(to: starting, claim: claim)
             guard let self else { return }
             self.isRunning = false
             // UNCONDITIONALLY, success included. The batch that goes through entirely is the only
@@ -259,7 +261,7 @@ final class EarlyStartStore {
     /// The reply is discarded unread and never logged: what the run is for is the fact that a
     /// message was sent, and the body of a model's answer is not something this app has any reason
     /// to keep. Nothing about a credential passes through here either - the CLI holds its own.
-    private static func send(to accounts: [EarlyStartCandidate]) async -> [String] {
+    private static func send(to accounts: [EarlyStartCandidate], claim: @escaping ClaimReader) async -> [String] {
         let directory = EarlyStartCommand.directory
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let executable = ProviderCLI.executable("claude", devOverrideKey: devOverrideKey)
@@ -269,8 +271,10 @@ final class EarlyStartStore {
                     // Never nil for an account the plan chose (`EarlyStartLogic.pass` rejects one
                     // without a home); counted as a failure rather than skipped so a rule that ever
                     // stops guaranteeing it shows up in the row instead of shrinking the total.
-                    guard let home = account.home else { return (account.accountID, false) }
-                    let invocation = EarlyStartCommand.invocation(home: home, directory: directory)
+                    guard let home = account.home,
+                          let invocation = EarlyStartCommand.checkedInvocation(
+                              home: home, claim: await claim(account.accountID), directory: directory)
+                    else { return (account.accountID, false) }
                     let output = await CLIRunner.run(executable,
                                                      arguments: invocation.arguments,
                                                      environment: invocation.environment,

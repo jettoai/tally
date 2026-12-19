@@ -1,102 +1,136 @@
 <p align="right"><a href="README.md">English</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <b>한국어</b></p>
 
-<p align="center">
-  <a href="https://github.com/jettoai/tally/releases/latest"><img src="assets/app-icon.svg" height="96" alt="Tally app icon"></a>
-</p>
-<h1 align="center">Tally</h1>
+<p align="center"><img src="assets/cover.png" width="100%" alt="화면 오른쪽의 Tally에서 데모 세션 9개 중 1개가 답변을 기다립니다."></p>
 
-<h3 align="center">결제 중인 모든 Claude와 Codex 구독을, 한눈에.</h3>
-
-<p align="center">무료 오픈 소스 macOS 메뉴 막대 앱입니다. 모든 계정의 5시간, 주간, 플래그십 모델 사용 한도를 나란히 보여 주고, 새 세션을 여유가 가장 많은 계정에서 시작합니다.<br>읽기 전용이며, 본인이 결제한 구독만 대상으로 합니다.</p>
+<p align="center">화면 가장자리에 포인터를 올려 답변을 기다리는 프로젝트와 Claude 및 Codex의 남은 사용량을 확인하세요.</p>
 
 <p align="center">
-  <a href="https://github.com/jettoai/tally/releases/latest/download/Tally.dmg"><img alt="macOS용 다운로드" src="assets/download-macos.svg" width="300"></a>
-  <br><sub><a href="#설치">다른 설치 방법</a> · <a href="https://github.com/jettoai/tally/releases">릴리스 노트</a></sub>
+  <a href="https://github.com/jettoai/tally/releases/latest/download/Tally.dmg"><img src="assets/download-macos-ko.svg" alt="macOS용 다운로드" width="236"></a>
+  <br><sub>무료 · macOS 14 이상 · <a href="#설치">다른 설치 방법</a> · <a href="#headless">Rust CLI</a> · <a href="#agent">에이전트로 설치</a> · <a href="https://github.com/jettoai/tally/releases">릴리스 노트</a></sub>
 </p>
+
+## 프로젝트별로 한 줄씩, 답변 대기 중인 항목부터
+
+화면 위아래에 바를 붙이면 아이콘이 가로로, 좌우에 붙이면 세로로 정렬됩니다. 링에 포인터를 올려 계정별 잔여량을 확인하거나 터미널 아이콘에서 Claude와 Codex의 상태를 나란히 살펴보세요. 세션을 클릭하면 대화로 돌아갑니다.
 
 <p align="center">
-  <a href="https://github.com/jettoai/tally/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/jettoai/tally?style=flat-square&label=release&color=22c55e"></a>
-  <img alt="License" src="https://img.shields.io/badge/license-MIT-0ea5e9?style=flat-square">
-  <img alt="Read-only" src="https://img.shields.io/badge/usage_reads-read--only-6366f1?style=flat-square">
+  <img src="assets/readme/accounts.png" width="960" alt="네 가지 배치 예시입니다. 왼쪽 위는 위에서 아래로, 오른쪽 위는 아래에서 위로, 아래 두 화면은 양옆에서 안쪽으로 펼쳐집니다.">
 </p>
+
+<details>
+<summary>전체 사용량 패널 보기(데모 데이터)</summary>
 
 <p align="center">
-  <img src="assets/screenshot-list.png" alt="데모 데이터로 표시한 Tally 대시보드: Claude 구역에 계정 다섯 개, Codex 구역에 네 개. 각 구역은 프로바이더의 합산 주간 예산을 보여 주는 링 게이지(Claude 58% 남음, Codex 43% 남음), 지금 속도로 얼마나 버티는지 예측(「약 4d 10h 후 소진」「이 속도면 버팀」)과 다음 회복으로 시작하고, 그 아래에 계정 표가 있습니다. 계정마다 한 줄에 플랜 배지와 각 쿼터 창의 막대와 퍼센트(Claude는 세션, Fable, 주간, Codex는 주간)가 있으며, 세션을 다 쓴 계정의 줄은 빨갛게, 로그인이 만료된 계정에는 경고 삼각형, Codex 행에는 리셋 뱅킹 적립 횟수, 런처가 현재 선택한 계정에는 반짝이는 스마트 표시가 붙습니다. 맨 아래 어드바이저 카드는 지금 속도로 계정이 하나 더 필요한지 알려 줍니다" width="452">
+  <img src="assets/readme/usage.png" width="452" alt="전체 사용량 패널 보기(데모 데이터)">
 </p>
 
-## 모든 계정을 한눈에
+</details>
 
-Claude와 Codex의 로그인마다 5시간, 주간, 최상위 모델 창을 담은 행이 하나씩 생기고, 계정 풀이 같은 프로바이더의 계정을 하나의 예산으로 모아 현재 속도로 언제 소진될지 예측합니다(「약 4d 10h 후 소진」). 메뉴 막대는 아무것도 열지 않아도 같은 풀을 보여 줍니다: 프로바이더(또는 플랜)마다 링 하나씩이며, 남은 주간 비율만큼 채워집니다. 설정에서 켜면 5시간 구간용 얇은 안쪽 링이 더해집니다.
+## 계정을 직접 선택하거나 스마트 선택에 맡기기
 
-<p align="center">
-  <img src="assets/screenshot-menubar.png" alt="기본 합산 배치의 Tally 메뉴 막대: 링 세 개로, 다섯 Claude 계정을 합산한 것이 하나, Pro와 Team 플랜별 Codex가 하나씩이며, 각 링은 합산한 남은 주간 비율만큼 채워지고 가운데에 프로바이더 마크가 있으며, 오른쪽 둥근 점은 세션이 당신을 기다리고 있음을 나타냅니다" width="92">
-</p>
-
-## 새 세션은 여유가 가장 많은 계정에서
-
-`tally claude`(또는 `tally codex`)는 남은 쿼터와 리셋 시각을 견주어 계정을 고릅니다. 계정이 한도에 걸리면 Tally는 다음 계정에서 *같은 대화*를 이어 가고, `/clear`할 때마다 계정을 옮길 기회가 공짜로 생깁니다. 사용자나 AI 에이전트가 바깥에서 `tally session clear`로 세션을 비울 수도 있으며, 새 빈 창은 여유가 가장 많은 계정에서 열립니다.
+계정을 직접 지정하거나 남은 사용량과 초기화 시간을 기준으로 자동 선택할 수 있습니다. Tally는 공식 CLI로 본인의 유료 구독 사용량을 읽습니다.
 
 ```sh
-tally claude          # 지금 가장 좋은 계정에서 시작
-tally codex           # Codex도 마찬가지
+ty claude
+ty codex
 ```
 
-## 모든 세션을 한 보드에서
+<a id="headless"></a>
 
-Tally가 띄운 대화는 저마다 카드가 됩니다: 계정, 모델, 컨텍스트 크기, 그리고 작업 중인지, 대기 중인지, **당신을 기다리며 막혀 있는지**. 어느 세션이 권한을 요청하고 있으면 메뉴 막대의 빨간 점이 알려 주고, 각 카드는 그 세션이 기기를 얼마나 쓰고 있는지(CPU, 메모리, 점유 중인 포트) 보여 줍니다. 이 수치는 macOS 커널에서 직접 읽으며, 이를 위해 `ps`나 `top` 프로세스를 따로 띄우지 않습니다.
+## 앱을 열지 않고 Rust CLI 사용하기
 
-<p align="center">
-  <img src="assets/screenshot-sessions.png" alt="데모 데이터로 표시한 Tally 세션 보드: 감독 중인 대화마다 한 장씩 여덟 장의 카드가 있고, 각 카드에는 프로젝트, 계정, 모델과 추론 강도, 컨텍스트 크기, 마지막 활동, 포트가 적혀 있습니다. 카드 하나는 막힌 상태라 빨간 테두리로 표시되고, 요약 줄은 작업 중, 막힘, 대기, 보고 없음 세션 수를 세며, 각 카드 하단 줄은 그 세션의 프로세스, CPU, 메모리를 읽습니다" width="452">
-</p>
+Mac에 [Tally](#cli-setup)를 설치하면 메뉴 막대 앱을 실행하지 않고도 터미널에서 관리 중인 세션을 나열하고 에이전트 연동 상태와 로컬 훅 설정을 확인할 수 있습니다.
+
+```sh
+ty ls --json
+ty doctor --json
+ty hooks check
+```
+
+스크립트에서는 `ty ls --json`이 반환하는 `windows` 배열을 사용하세요. `ty --skill`을 실행하면 Claude Code와 Codex용 명령어 가이드를 볼 수 있습니다.
+
+Rust CLI는 macOS용 Tally.app에 포함되어 있습니다. 남은 사용량을 갱신하거나 스마트 계정 선택을 사용하려면 앱을 백그라운드에서 실행하세요.
+
+## 나만의 워크플로 만들기
+
+Claude 계정 하나를 세션 13개가 공유해도 잔여 한도가 10%가 되면 내 스크립트로 알림 한 건만 받을 수 있습니다. 각 세션에는 메시지가 표시되지 않습니다.
+
+스크립트를 만든 후 다음 내용으로 `~/.tally/hooks.json`을 만드세요. 파일이 이미 있으면 이 객체를 `hooks` 배열에 추가하세요. [설정 방법과 예제 스크립트](docs/local-hooks.md)
+
+```json
+{"hooks":[{"on":"account.low","provider":"claude","run":"~/.tally/hooks/notify"}]}
+```
+
+```sh
+ty hooks check
+ty hooks test account.low
+ty warning --threshold 10 --messages off
+```
+
+미리 보기에서는 스크립트가 실행되지 않습니다. 신뢰하는 스크립트만 `--run`으로 테스트하세요.
+
+### 연동 방법 전체
+
+| 원하는 것 | 사용할 것 | 여기서 시작 |
+|---|---|---|
+| 세션이 대기하거나 한도가 부족할 때 내 스크립트 실행 | `~/.tally/hooks.json` | [로컬 Hook](docs/local-hooks.md) |
+| 서명된 이벤트를 내 URL로 전송 | `ty events sink set <url> --secret-stdin` | [대기 이벤트](docs/session-wait-events.md) |
+| 스크립트에서 한도와 세션 읽기 | `ty status --json`, `ty ls --json`, `ty cost --json` | [상태 필드](docs/status-state-observation.md) |
+| 내 검사로 실행 차단 | `ty prespawn set '<command>'` | `ty help prespawn` |
+| 새 worktree마다 준비 작업 실행 | 저장소의 `.tally/worktree-setup.sh` | `ty help worktree` |
+| 내 에이전트가 Tally를 쓰게 하기 | `ty --skill`, `/tally` 명령, MCP 도구 | [Harness 가이드](docs/harness.md) |
+
+### 창 하나만 제어하기
+
+`ty ls`로 주소를 확인하세요. `ty msg t7 "Ready?" --dry-run`으로 메시지를 미리 보고, `ty restart t7`으로 Claude 재시작을, `ty switch t7 work`로 계정 전환을 요청합니다. `t7`과 `work`를 실제 주소와 계정으로 바꾸세요. `queued`는 대기 중이라는 뜻입니다.
 
 ## 설치
 
-아래 내용을 AI 에이전트에게 붙여 넣으세요. Tally를 설치하고 결과까지 보여 줍니다.
+DMG를 열고 **Tally.app**을 응용 프로그램 폴더로 드래그한 뒤 실행하세요. **설정 → 통합**에서 원하는 CLI와 에이전트 도구를 설치할 수 있습니다. [다른 설치 방법](#설치-옵션)
+
+**Tally의 기본 명령은 `ty`입니다.** 이름이 비어 있으면 호환용 별칭 `tally`도 만듭니다. v0.85.151 이전 버전에는 `tally`만 포함됩니다.
+
+<a id="agent"></a>
+
+### Claude Code 또는 Codex에 붙여넣기
 
 ```text
-Download https://github.com/jettoai/tally/releases/latest/download/Tally.dmg,
-copy Tally.app from it into /Applications and launch it. If macOS blocks the
-app, stop and tell me to open it once from Finder. Then create /usr/local/bin if
-it is missing and link the bundled CLI onto my PATH with
-`ln -s /Applications/Tally.app/Contents/Helpers/tally /usr/local/bin/tally`,
-trying it without a password first. If that needs my password, do not force it:
-give me this one line to paste instead:
-`sudo mkdir -p /usr/local/bin && sudo ln -s /Applications/Tally.app/Contents/Helpers/tally /usr/local/bin/tally`
-After I paste it, wait about 10 seconds, run `tally` and show me the result. If
-it shows no accounts, tell me to sign in to Claude or Codex first.
+이 Mac에 Tally와 에이전트 연동을 설치해 주세요. 기존 앱이나 다른 ty, tally는 덮어쓰지 마세요.
+미설치 상태라면 https://github.com/jettoai/tally/releases/latest/download/Tally.dmg 에서만 받으세요.
+macOS Gatekeeper와 개발자 Jetto AI, LLC(87Z993GX39)를 확인한 뒤 /Applications에 설치하세요.
+검증 실패, 이름 충돌, 권한 요청이 있으면 멈추고 알려 주세요.
+/Applications/Tally.app/Contents/Helpers/ty 가 있으면 이 경로로 install --dry-run --json,
+install --json, doctor --json을 차례로 실행하세요. 없으면 버전을 알려 주고 연동은 건너뛰세요.
+앱, 명령 바로가기, 연동 결과를 따로 보고하세요. 로그인과 훅 승인은 제가 합니다.
 ```
 
-또는 직접 설치:
+<a id="cli-setup"></a>
+
+### 새 앱 설치 후 터미널에서 설정하기
+
+설정 화면을 열지 않고 CLI 바로가기와 Claude Code, Codex 연동을 설치합니다. 앱에 `ty`가 포함되어야 합니다.
 
 ```sh
-curl -fsSLO https://github.com/jettoai/tally/releases/latest/download/Tally.dmg && open Tally.dmg
+/Applications/Tally.app/Contents/Helpers/ty install
 ```
 
-또는 [DMG를 직접 다운로드](https://github.com/jettoai/tally/releases/latest/download/Tally.dmg)해 **Tally.app**을 응용 프로그램 폴더로 드래그한 뒤 실행하세요. 공증된 앱이며 앱 안에서 스스로 업데이트됩니다. 그다음 **설정 → 통합 → 모두 설치**를 누르면 `tally` CLI, status line 시그널, Claude Code skill이 한 번에 추가됩니다. [다른 설치 방법](#설치-옵션).
-
-## 패널 고정
-
-대시보드를 항상 맨 위에 떠 있는 반투명 글래스 패널로 고정하고, 끌어서 원하는 곳에 놓을 수 있습니다. 형태는 세 가지 중에서 고를 수 있습니다. 링만 있는 형태, 라벨이 붙은 좁은 스트립, 전체 플로팅 패널입니다. 스트립에서는 포인터를 올리면 닫기 버튼이 나타나고, 오른쪽 클릭으로 고정 해제, 형태, 방향을 고를 수 있습니다. 계정 카드는 패널 배경 위에 유리처럼 그려집니다.
-
-<p align="center">
-  <img src="assets/screenshot-pinned.png" alt="고정한 패널의 세 가지 형태를 나란히 표시(데모 데이터): 링만, 계정마다 링 하나씩 세로로 늘어선 좁은 줄; 라벨 스트립, 각 링 옆에 주간 퍼센트, 리셋까지 남은 시간, 계정 이름; 전체 플로팅 패널, 대시보드의 프로바이더 구역, 어드바이저 카드, 푸터가 있고 고정 버튼이 켜져 있습니다" width="720">
-</p>
+같은 경로에서 `doctor --json`으로 설치 결과를 확인하세요. PATH 설정 후 `ty --skill`로 에이전트 안내서를 볼 수 있습니다. Codex의 `/hooks`에서 권한을 확인하고 새 세션을 시작하세요.
 
 ## 토큰이 어디로 갔는지 확인
 
-프로젝트별 토큰과 정가 기준 지출을 각 CLI가 로컬에 남긴 트랜스크립트에서 읽습니다. 데이터는 Mac 밖으로 나가지 않으며, `tally cost --json`은 같은 수치를 스크립트에 넘겨 줍니다.
+Tally는 Mac에 저장된 대화 기록에서 프로젝트별 토큰 수와 정가 기준 비용을 계산합니다. 처음에는 앱을 실행해 보고서를 생성하세요. 앱을 종료한 뒤에도 `ty cost --json`으로 마지막에 저장된 보고서를 읽을 수 있습니다.
 
 <p align="center">
-  <img src="assets/screenshot-cost-tokens.png" alt="비용 탭의 토큰 페이지: 선택한 기간의 전체 토큰과 입력, 캐시 쓰기, 캐시 읽기, 출력, Claude와 Codex 분할, 그리고 프로젝트 하나를 펼쳐 1년간의 일별 활동 히트맵을 보여 주는 프로젝트별 표" width="452">
+  <img src="assets/readme/tokens.png" width="452" alt="Tally · 토큰이 어디로 갔는지 확인 · tokens">
 </p>
 
 <details>
 <summary>지출 페이지</summary>
 
-지출 페이지(탭을 열면 먼저 나오는 페이지)는 그 토큰을 금액으로 바꿔 보여 줍니다: 프로젝트별 Claude 사용량을 Anthropic 정가로 계산하고, 합계를 입력, 캐시 쓰기, 캐시 읽기, 출력으로 나눕니다. Codex 토큰도 집계하지만, Tally가 믿을 만한 가격표가 없어 금액으로는 바꾸지 않습니다. `tally cost --json`을 쓰면 같은 수치를 스크립트로 받을 수 있습니다.
+지출 페이지(탭을 열면 먼저 나오는 페이지)는 그 토큰을 금액으로 바꿔 보여 줍니다: 프로젝트별 Claude 사용량을 Anthropic 정가로 계산하고, 합계를 입력, 캐시 쓰기, 캐시 읽기, 출력으로 나눕니다. Codex 토큰도 집계하지만, Tally가 믿을 만한 가격표가 없어 금액으로는 바꾸지 않습니다. `ty cost --json`을 쓰면 같은 수치를 스크립트로 받을 수 있습니다.
 
 <p align="center">
-  <img src="assets/screenshot-cost-spend.png" alt="비용 탭의 지출 페이지: 선택한 기간의 총비용과 서브에이전트 비중, 입력, 캐시 쓰기, 캐시 읽기, 출력으로 나눈 비용, 그리고 프로젝트별 비용, 비중, 토큰 수, 100만 토큰당 비용, 이전 기간 대비 변화를 보여 주는 표" width="452">
+  <img src="assets/readme/spend.png" width="452" alt="Tally · 토큰이 어디로 갔는지 확인 · spend">
 </p>
 
 </details>
@@ -112,11 +146,7 @@ curl -fsSLO https://github.com/jettoai/tally/releases/latest/download/Tally.dmg 
 
 - **공식 CLI로 사용량 조회.** 사용량은 각 프로바이더의 **공식 CLI**(`claude -p "/usage"`와
   `codex app-server`)를 통해 읽으며, 공식 클라이언트가 프로바이더 인증과 자격 증명 관리를
-  담당합니다. 계정 탐지는 로그인 속성을 확인합니다. 읽기 전용 예외로, Tally는 Claude 로그인
-  기한을 확인하기 위해 Keychain의 로컬 자격 증명 문서를 일시적으로 읽습니다. Keychain 항목이
-  없으면 `.credentials.json`에서 `refreshTokenExpiresAt`을 가져옵니다. 이 리더가 반환하는 값은
-  날짜뿐입니다. 토큰을 로그에 남기거나 영구 저장하거나 전송하지 않으며, 로그인을 갱신하거나
-  자격 증명을 수정하지도 않습니다.
+  담당합니다. 계정 탐지는 로그인 속성을 확인합니다.
 - **읽기 전용, 명시된 예외 하나만 있음.** `claude auth login`은 OAuth 왕복을 끝내면
   거기서 멈추기 때문에, Tally가 만들고 로그인까지 해 준 config home도 첫 세션에서는
   여전히 최초 실행 마법사(테마 선택, 그리고 방금 로그인한 계정에 다시 로그인하라는 요청)를
@@ -129,13 +159,13 @@ curl -fsSLO https://github.com/jettoai/tally/releases/latest/download/Tally.dmg 
   없습니다.
 - **목적이 하나뿐인 선택형 root 도우미.** `fseventsd` 같은 프로세스가 CPU를 계속 끝까지 쓰면 Tally는
   `~/.tally/logs/process-forensics/`에 증거 파일을 남깁니다. root 소유 프로세스의 `sample`과 `fs_usage`를
-  얻으려면 root 권한이 필요하므로, 설정 화면(또는 `tally forensics setup`)에서 도우미를 한 번만 설치할 수
+  얻으려면 root 권한이 필요하므로, 설정 화면(또는 `ty forensics setup`)에서 도우미를 한 번만 설치할 수
   있습니다. 시스템 자체의 암호 창이 실행하며 Tally는 암호를 보지 못하고, root 소유 파일은
   `/Library/PrivilegedHelperTools/ai.jetto.tally.forensics`와 `/etc/sudoers.d/tally-forensics` 두 개만 씁니다.
   도우미는 프로세스 번호 하나만 받고 그 두 읽기 전용 도구만 실행합니다. 직접 설정하기 전에는 꺼져 있으며,
-  `tally forensics remove`(또는 설정 화면의 「제거」 버튼)로 두 파일을 모두 지웁니다.
+  `ty forensics remove`(또는 설정 화면의 「제거」 버튼)로 두 파일을 모두 지웁니다.
 - **폴링은 언제나 하나.** CLI를 실행하는 것은 메뉴 막대 앱뿐입니다(기본 1분 간격, 2/5/15분으로
-  완화 가능). `tally` 런처는 로컬 스냅숏(`~/.tally/snapshot.json`: 퍼센트와 경로만, 토큰은
+  완화 가능). `ty` 런처는 로컬 스냅숏(`~/.tally/snapshot.json`: 퍼센트와 경로만, 토큰은
   절대 없음)만 읽으므로 터미널을 열 개 열어도 추가 읽기는 없습니다.
 - **오직 당신의 계정만.** 멀티 계정이란 *당신이* 결제하고 *당신의* 기기에 있는 구독을
   말합니다. Tally는 접근 권한을 프록시하거나 공유하거나 재판매하지 않습니다. 계정 전환은 이미
@@ -146,22 +176,37 @@ curl -fsSLO https://github.com/jettoai/tally/releases/latest/download/Tally.dmg 
   언어와 시간대, 그리고 Sentry가 연결에서 추정한 대략적인 지역이 담기며, IP 주소, 계정,
   사용량 수치, 파일 내용은 절대 담기지 않습니다. 같은 곳에서 언제든 끌 수 있습니다.
 - **익명 사용 통계, 기본값은 켜짐.** Tally를 시작할 때와 실행 중 약 하루에 한 번, 무작위 기기 ID,
-  앱 버전, 빌드 종류(Tally 또는 Tally Pro)를 jetto.ai로 보내 설치 수와 사용자 수를 집계합니다.
+  앱 버전, 빌드 종류를 jetto.ai로 보내 설치 수와 사용자 수를 집계합니다.
   계정, 사용량 수치, 프로젝트 이름, 파일 내용은 보내지 않습니다. 일반적인 웹 요청과 마찬가지로
   서버에는 IP 주소와 표준 User-Agent 헤더가 전달됩니다. 설정 > 정보에서 「익명 사용 통계 보내기」를
   끄면 그 이후로는 아무것도 보내지 않습니다.
-- **연동을 위한 작은 API.** 대시보드와 스크립트는 `tally` CLI를 통해 Tally와 통신합니다.
+- **연동을 위한 작은 API.** 대시보드와 스크립트는 `ty` CLI를 통해 Tally와 통신합니다.
   연결할 소켓이나 서버는 없습니다.
-  - `tally status --json`은 읽기 쪽입니다. 모든 계정의 남은 창과 리셋 시각에 더해
+  - `ty status --json`은 읽기 쪽입니다. 모든 계정의 남은 창과 리셋 시각에 더해
     `sessions`를 반환하며, 감독 중인 세션마다 한 항목씩 `pid`, `project`, `state`, `model`,
     `effort`, `taskList`(세션이 기록하는 작업 목록)를 담습니다. 보고서에는 `"version": 1`이
     붙으며 추가만 허용됩니다. 이후 버전에서 필드가 늘어날 수는 있어도, 기존 필드가 사라지거나
     의미가 바뀌는 일은 없습니다.
-  - `tally session send <text> --session <pid>`는 해당 세션에 한 줄을 입력하고 Return을
-    누릅니다. `tally message claude|codex <text> --session <pid>`는 키를 누르지 않고
-    세션 자체의 전송 경로로 메시지를 전달합니다.
+  - 먼저 `ty ls`로 주소를 확인하세요. 기본 메시지는 `ty msg t7 "Ready?"`로 보냅니다. 터미널에 입력하고 Return을 누를 때만 `ty submit t7 "Ready?"`를 사용하세요.
 
 </details>
+
+### 일상 CLI 빠른 시작
+
+이 버전부터 첫 로그인 시 ‘AI 어시스턴트 연동 설정’이 선택되어 있습니다. ‘완료 및 설정’을 누르면 가이드, 받은 편지함 알림 및 Codex 북극성 훅이 설치됩니다. 선택을 해제하고 나중에 설정 → 통합에서 활성화해도 됩니다. Codex의 `/hooks`에서 권한을 검토한 후 새 대화를 시작하세요.
+
+같은 연동을 `ty install`, `ty doctor`, `ty repair`, `ty uninstall`로 관리하세요. 처음에는 `/Applications/Tally.app/Contents/Helpers/ty install`을 실행할 수 있습니다. `--dry-run`은 변경 없이 확인합니다. 별도로 적용한 프로젝트 규칙, 계정 및 독립 설치한 도구는 유지됩니다. 앱도 제거하려면 설정 → 정보 → Tally 제거를 사용하세요. 앱을 직접 휴지통으로 옮기면 정리 과정이 생략됩니다.
+
+`ty uninstall --all`은 Tally가 사용자 및 프로젝트 규칙에 추가한 부분도 제거합니다. 앱 제거 시에도 이 작업이 수행되며 설치 기록을 확인할 수 없으면 중지됩니다.
+
+앱은 PATH를 변경하거나 Astral의 `ty`를 덮어쓰지 않습니다. PATH가 Tally 바로가기를 선택하지 않으면 링크가 설치된 Tally 앱을 가리키는지 확인한 후 `~/.local/bin/ty`를 사용하세요. 기존 `tally` 백엔드 명령도 사용할 수 있습니다. 선택 사항인 소스 스크립트 `scripts/install-ty.sh`는 Cargo와 설치된 백엔드가 필요하며 바로가기와 `tally` 호환 별칭을 직접 관리합니다. 앱은 이 기존 설치를 인계하지 않습니다.
+
+- `ty claude`와 `ty cc`는 Claude를, `ty codex`와 `ty cx`는 Codex를 실행합니다.
+- `ty ls`는 세션을 나열하고 `ty read t7`은 세션을 읽습니다.
+- `ty msg t7 'text' --dry-run`은 네이티브 메시지를 미리 봅니다. `ty message app/codex 'text'`는 계정과 thread를 확인할 수 있을 때 Codex 네이티브 큐를 사용하며, Claude 대상에는 네이티브 socket을 사용합니다. 네이티브 주소가 없으면 중단하고 자동으로 입력 방식으로 전환하지 않습니다. 전송은 수신을 뜻하지 않습니다.
+- `ty submit t7 'text'`는 입력하고 Return을 누릅니다. 기본적으로 대화상자를 거부합니다. `--dry-run`은 미리 보기, `--json`은 JSON 출력입니다. `--if idle`은 `--wait` 또는 `--async`와 함께 쓸 수 없습니다. 대기에는 `--timeout SECONDS`를 쓸 수 있습니다. `--async`는 requestId를 반환하며 `ty wait <request-id> [--timeout SECONDS] [--json]`은 해당 요청의 증거만 보고합니다. 네이티브 메시지는 수신 증거가 없으면 unconfirmed입니다. 슬래시 명령은 Claude 전용이며 `/clear`에는 `ty clear`를 사용합니다.
+- `ty clear t7 --dry-run`은 스마트 정리를 미리 봅니다. 창이나 하위 에이전트가 작업 중이거나 상태를 알 수 없으면 거부합니다. 계정이나 provider가 바뀔 수 있어 실행 전에 확인합니다. 스크립트에서는 `--yes`를 사용할 수 있습니다. 미리 보기에 `receiverReady: false`가 표시되면 먼저 supervisor를 업데이트하세요. 기존 session clear와 `ty send`, `ty type`도 유지됩니다.
+- `ty --help`는 일상 명령을, `ty help <command>`는 명령 하나의 전체 설명을, `ty help --all`은 백엔드 명령 목록을 보여 줍니다. Zsh에서 `compinit` 후 `source <(ty completion zsh)`를 실행하면 명령과 세션 대상을 완성할 수 있습니다.
 
 ## 기능
 
@@ -171,18 +216,8 @@ curl -fsSLO https://github.com/jettoai/tally/releases/latest/download/Tally.dmg 
 |---|---|
 | [대시보드](docs/features.ko.md#대시보드) | 계정 풀과 예측, 사용량 어드바이저, 메뉴 막대 표시, 고정 가능한 글래스 패널, 카드와 목록 밀도, 프로젝트별 토큰 사용량, 리셋 시각, 로그인 상태, Codex 리셋 뱅킹 |
 | [세션 보드](docs/features.ko.md#세션-보드) | 대화마다 카드 한 장, 막힘 상태, 빨간 점, 세션별 CPU와 메모리 |
-| [실행 컨트롤 플레인](docs/features.ko.md#실행-컨트롤-플레인) | 스마트 선택, 한도 핸드오프, `/clear` 때 계정 이동, 이른 시작, `tally type`, worktree, 리로드, 그리고 `tally` CLI(`tally status --json` 포함), status line, Claude Code 스킬, 셸 shim, 하네스 도구 |
+| [실행 컨트롤 플레인](docs/features.ko.md#실행-컨트롤-플레인) | 스마트 선택, 한도 핸드오프, `/clear` 때 계정 이동, 이른 시작, `ty type`, worktree, 리로드, 그리고 `ty` CLI(`ty status --json` 포함), status line, Claude Code 스킬, 셸 shim, 하네스 도구 |
 | [외관과 디테일](docs/features.ko.md#외관과-디테일) | 6개 앱 언어, 네이티브 Swift, 서드파티 의존성은 하나뿐 |
-
-## 출시 예정: Tally Pro 컴퓨트 풀
-
-이 Mac이 테스트 스위트를 돌리느라 바쁜 동안, 다른 Mac과 Linux 머신은 놀고 있습니다. Tally Pro는 무거운 작업(전체 테스트 스위트, 릴리스 빌드, 학습 작업)을 당신이 가진 다른 머신으로 자동으로 보내고 출력을 다시 스트리밍해 주므로, 지금 타이핑하는 Mac은 계속 빠르게 유지됩니다.
-
-<p align="center">
-  <img src="assets/pro-compute-pool.svg" alt="그림: Mac에서 시작한 무거운 작업이 컴퓨트 풀 안의 당신 소유 다른 머신(릴리스 빌드용 Mac Studio, 학습용 GPU Linux 머신, 테스트 스위트용 여분의 MacBook) 중 하나로 보내지고, 출력이 다시 스트리밍되어 돌아옵니다" width="760">
-</p>
-
-<p align="center"><sub>출시 소식을 받으려면 이 저장소를 Watch하세요.</sub></p>
 
 ## FAQ
 
@@ -200,7 +235,7 @@ curl -fsSLO https://github.com/jettoai/tally/releases/latest/download/Tally.dmg 
 <summary>Tally는 프록시나 계정 공유 도구인가요?</summary>
 
 아닙니다. Tally는 Claude Code와 Anthropic 사이에 끼어들지 않으며, 접근 권한을 프록시, 공유,
-재판매하지도 않습니다. 공식 CLI를 통해 각 계정의 사용량을 읽고, `tally claude`는 여유가 가장
+재판매하지도 않습니다. 공식 CLI를 통해 각 계정의 사용량을 읽고, `ty claude`는 여유가 가장
 많은 계정의 설정 디렉터리로 공식 CLI를 실행합니다. 모든 계정은 본인의 Mac에서 쓰는, 본인이
 결제한 구독입니다.
 
@@ -227,7 +262,7 @@ curl -fsSLO https://github.com/jettoai/tally/releases/latest/download/Tally.dmg 
 2026년 10월 기준으로 이들은 모두 네이티브 메뉴 막대 미터이며, 일부는 이제 여러 계정도 표시합니다.
 Tally가 더하는 점은 다음과 같습니다. 사용량을 공식 `claude`, `codex` CLI로만 읽기 때문에 세션 키나
 브라우저 쿠키를 제공할 필요가 없습니다. 프로바이더별 계정을 하나의 예산으로 합치고, 지금 속도로
-언제 바닥나는지 예측합니다. 그리고 `tally claude`는 남은 쿼터와 리셋 시각으로 새 세션의 계정을
+언제 바닥나는지 예측합니다. 그리고 `ty claude`는 남은 쿼터와 리셋 시각으로 새 세션의 계정을
 고르고, 어느 계정이 한도에 닿으면 다음 계정에서 같은 대화를 이어 갑니다. CodexBar는 더 많은
 서비스(Cursor, Copilot, Gemini 등)를 지원하므로, 하나의 계정을 여러 AI 도구에서 쓴다면 그쪽이
 더 맞을 수 있습니다.
@@ -248,7 +283,7 @@ Tally의 로그인 과정은 자격 증명을 직접 수정하지 않습니다.
 <details>
 <summary>모든 계정이 한도에 도달하면?</summary>
 
-극적인 일은 없습니다. 대시보드는 그대로 보여 주고, `tally claude`는 경고 후 순정 CLI를
+극적인 일은 없습니다. 대시보드는 그대로 보여 주고, `ty claude`는 경고 후 순정 CLI를
 실행하며, 자동 핸드오프는 루프 없이 제자리에 머뭅니다.
 
 </details>
@@ -285,12 +320,6 @@ Tally는 그 뒤에 시그널만 추가하며, 이미 계정 이름을 표시하
 다운로드하고 **Tally.app**을 응용 프로그램 폴더로 드래그한 뒤 실행하세요. 이후
 업데이트는 앱 안에서 자동으로 도착합니다.
 
-`tally` CLI를 쓰려면 앱에 번들된 바이너리를 PATH에 링크하세요. 새 Mac에서는 `/usr/local/bin`이 없을 수 있어 관리자 비밀번호가 필요합니다:
-
-```sh
-sudo mkdir -p /usr/local/bin && sudo ln -s /Applications/Tally.app/Contents/Helpers/tally /usr/local/bin/tally
-```
-
 <details>
 <summary>소스에서 빌드하기</summary>
 
@@ -302,16 +331,9 @@ xcodebuild build -project Tally.xcodeproj -scheme Tally -configuration Release -
 xcodebuild build -project Tally.xcodeproj -scheme TallyCLI -configuration Release -destination 'platform=macOS'
 ```
 
-`Tally.app`을 DerivedData에서 응용 프로그램 폴더로 옮기고 `tally` 바이너리를 PATH에
-두세요:
-
-```sh
-ln -s <build-products>/tally /usr/local/bin/tally
-```
-
 </details>
 
-심볼릭 링크를 건너뛸 수도 있습니다: **설정 → Integrations**에서는 각 항목을
+**설정 → Integrations**에서는 각 항목을
 클릭 한 번으로 설치하고 깔끔하게 제거할 수 있으며, 위에는 전체를 한꺼번에 다루는 「모두
 설치」 스위치도 있습니다: CLI 도구, 셸 shim(맨몸의 `claude` / `codex`도 정책을 따르게 함),
 status line 시그널, 세션 보드의 알림 훅, 서브에이전트 수 훅, 쿼터 경고 훅, 그리고 `/tally`
@@ -321,19 +343,19 @@ status line 시그널, 세션 보드의 알림 훅, 서브에이전트 수 훅, 
 config home 사이에서 대화를 옮기는 작업이고, 「전부 켜기」라는 뜻의 한 번의 누름이
 그것까지 뜻하지는 않을 수 있기 때문입니다.
 
-shim과 `tally claude`의 차이: 설정의 shim을 설치하고 Claude의 「실행 계정」이 「끄기」가 아니면
-`claude`를 그냥 입력해도 시작 전에 계정을 먼저 골라 줍니다. `tally claude`(아래의 `c`와 `cc`)는
+shim과 `ty claude`의 차이: 설정의 shim을 설치하고 Claude의 「실행 계정」이 「끄기」가 아니면
+`claude`를 그냥 입력해도 시작 전에 계정을 먼저 골라 줍니다. `ty claude`(아래의 `c`와 `cc`)는
 shim이 못 하는 두 가지를 더 합니다: 계정이 사용량 한도에 닿으면 대화가 자동으로 다른 계정으로
 이어지고, 아직 여유 있는 계정이 없으면 그 자리에서 기다리며 15초마다 다시 시도합니다. 그리고
-`--continue`는 이 디렉터리에서 Tally가 마지막으로 지켜본 대화, 즉 가장 최근에 `tally claude`로
+`--continue`는 이 디렉터리에서 Tally가 마지막으로 지켜본 대화, 즉 가장 최근에 `ty claude`로
 실행한 대화를 ID로 다시 엽니다. 그런 기록이 없거나 그 대화가 이미 없을 때만, 어떻게 열었는지와
 상관없이 디렉터리의 가장 최근 대화로 대신 이어 갑니다.
 
 선택 사항인 셸 별칭:
 
 ```sh
-alias c='tally claude'
-alias cc='tally claude --continue'
+alias c='ty claude'
+alias cc='ty claude --continue'
 ```
 
 ## 현지화

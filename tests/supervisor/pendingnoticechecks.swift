@@ -221,7 +221,7 @@ func runPendingNoticeChecks() {
     // a branch that defers must not warn, and a branch that is about to terminate the child must.
     // Both halves are asserted, because a refactor that quietly silenced the second half would
     // leave the user with no explanation for a restart they are watching happen.
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     let reloadSource = (try? String(contentsOfFile: "TallyCLI/Reload.swift", encoding: .utf8)) ?? ""
     // The cap handoff left the loop when the session pin gave it a second input (2026-08-06); both
     // of its halves - the silent wait and the announcement - are asserted against its new home.

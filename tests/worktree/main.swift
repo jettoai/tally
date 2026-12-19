@@ -29,8 +29,16 @@ func sh(_ command: String, cwd: String? = nil) -> Int32 {
     return process.terminationStatus
 }
 
+/// One scratch parent per run, removed at exit (B-5109): every directory `tempDir()` hands out sits
+/// under it. `atexit` rather than `defer`, because this suite ends in `exit(...)`.
+let worktreeScratchRoot: String = {
+    let root = NSTemporaryDirectory() + "wt-test-run-" + UUID().uuidString
+    atexit { try? FileManager.default.removeItem(atPath: worktreeScratchRoot) }
+    return root
+}()
+
 func tempDir() -> String {
-    let dir = NSTemporaryDirectory() + "wt-test-" + UUID().uuidString
+    let dir = worktreeScratchRoot + "/" + UUID().uuidString
     try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
     return dir
 }
@@ -106,7 +114,17 @@ var q4 = ["-c", "--continue", "--", "-c"]
 check("and every copy before the marker goes",
       stripContinueResume(&q4) && q4 == ["--", "-c"])
 
-// MARK: - 2. Porcelain parse + path derivation
+// MARK: - 2. Registry parse + path derivation (both are the Rust core's)
+
+/// Fixture text in `git worktree list --porcelain` shape, read by the Rust parser as the bytes
+/// `-z` would print for it (every newline becomes NUL, so a blank line is a record end).
+func parseWorktreePorcelain(_ text: String) -> [WorktreeEntry] {
+    let z = Data(text.replacingOccurrences(of: "\n", with: "\0").utf8)
+    return gitWorktreeParseZ(out: z).map { WorktreeEntry(path: $0.path, branch: $0.branch) }
+}
+func worktreePath(mainRepo: String, name: String) -> String {
+    gitWorktreeLandingPath(mainRepo: mainRepo, branch: name)
+}
 
 let porcelain = """
 worktree /Users/x/repo
@@ -129,7 +147,7 @@ check("detached entry has nil branch", entries[2].branch == nil)
 check("path derivation is a sibling", worktreePath(mainRepo: "/Users/x/repo", name: "feat") == "/Users/x/repo-feat")
 check("slash sanitized in the directory suffix",
       worktreePath(mainRepo: "/Users/x/repo", name: "feat/x") == "/Users/x/repo-feat-x")
-check("sanitize replaces every slash", sanitizeWorktreeName("feat/x/y") == "feat-x-y")
+check("sanitize replaces every slash", worktreePath(mainRepo: "/r/repo", name: "feat/x/y") == "/r/repo-feat-x-y")
 // The main checkout is told from the linked worktrees by POSITION now (see `linkedWorktrees` and
 // its assertions in treechecks.swift), because git reports it AS the git dir when the two are not
 // colocated and no path comparison can match it. The path-comparing `isMainCheckout` it replaced

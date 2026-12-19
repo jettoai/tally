@@ -20,18 +20,6 @@ struct WelcomeRow: Identifiable, Equatable {
     var isLoading: Bool { session == nil && weekly == nil }
 }
 
-/// What the signIn screen tells a user whose Terminal cannot find the CLI Tally found (B-3745).
-struct PathAdvice: Equatable {
-    /// Where the CLI lives, as the user writes a path (`~/.local/bin`).
-    var directory: String
-    /// The command word (`claude`, `codex`).
-    var cliName: String
-    /// The one line that puts `directory` on the shell's PATH; nil when no safe line exists.
-    var fixCommand: String?
-    /// What to type instead: the CLI's full path.
-    var fullPath: String
-}
-
 /// What the first-run welcome window shows and does. The screen is DERIVED from three facts - the
 /// detection pass, the add-account flow's phase (shared with Settings' sheet), and the user's
 /// provider choice - so nothing here can disagree with the flow it is a window onto.
@@ -61,6 +49,7 @@ final class WelcomeStore {
     /// The finishing pages' "Open Tally when you log in" box, ticked by default. It decides nothing
     /// until a finishing button is pressed (`commitLoginChoice`); closing the window drops it.
     var openAtLogin = true
+    var installAssistant = true
     /// The install pages' output box: open in the `installing-details` preview, toggled by "Show Details".
     private(set) var showInstallDetails = false
     private var previewInstalledThisRun = false
@@ -165,22 +154,16 @@ final class WelcomeStore {
     }
 
     /// Set when the user's Terminal cannot find the provider's CLI although Tally did; nil when it
-    /// can, or when that cannot be told (the login PATH is not read yet).
+    /// can, or when that cannot be told (the login PATH is not read yet). Shown on the success page.
     func pathAdvice(_ providerID: String) -> PathAdvice? {
         if preview != nil { return previewPath.offPath && providerID == "claude" ? Self.fixtureAdvice : nil }
-        guard let executable = ProviderCLI.resolved(providerID, devOverrideKey: "TallyRenewLoginCLI"),
-              CLIPathAdvice.terminalFinds(providerID, executable: executable) == false else { return nil }
-        let home = CLISearchPath.shared.home
-        let directory = (executable as NSString).deletingLastPathComponent
-        let shell = (CLISearchPath.shared.loginShell as NSString).lastPathComponent
-        return PathAdvice(
-            directory: CLIPathAdvice.display(directory, home: home), cliName: providerID,
-            fixCommand: CLIPathAdvice.fixCommand(directory: directory, home: home, shell: shell),
-            fullPath: CLIPathAdvice.commandWord(cli: providerID, executable: executable,
-                                                terminalFinds: false, home: home))
+        return CLIPathAdvice.advice(providerID)
     }
 
-    /// The Copy button on the path card. A held preview copies nothing.
+    /// The provider the success page is about: the account just added, else the one the flow ran for.
+    var finishedProviderID: String { rows.first?.providerID ?? flow.runProviderID }
+
+    /// The Copy button on the path block. A held preview copies nothing.
     func copyText(_ text: String) {
         guard preview == nil else { return }
         NSPasteboard.general.clearContents()
@@ -204,6 +187,7 @@ final class WelcomeStore {
         autoInstallPending = autoInstall && previewName == nil
         chosenProvider = nil
         openAtLogin = true
+        installAssistant = true
         previewPath = WelcomeFlow.previewPathState(named: previewName)
         previewBrowserWaiting = WelcomeFlow.previewBrowserWaiting(named: previewName)
         previewTerminalStart = WelcomeFlow.previewTerminalStart(named: previewName)
@@ -291,7 +275,11 @@ final class WelcomeStore {
         case .detecting, .waiting, .waitingStalled, .signingIn, .installing: break
         case .found, .success:
             commitLoginChoice()
-            showUsage()
+            if installAssistant && !BuildVariant.isUnshipped {
+                setupAssistant()
+            } else {
+                showUsage()
+            }
         case .needsCLI(let p):
             flow.showNeedsCLI(providerID: p)
             if ClaudeInstall.supports(p) { flow.installAndSignIn() } else { flow.installInTerminal() }
@@ -375,6 +363,15 @@ final class WelcomeStore {
     private func commitLoginChoice() {
         guard preview == nil else { return }
         LaunchAtLoginDefault.registerFromWelcome(wanted: openAtLogin)
+    }
+
+    func setupAssistant() {
+        flow.reset()
+        closeWindow()
+        guard preview == nil, !BuildVariant.isUnshipped else { return }
+        DispatchQueue.main.async {
+            SettingsWindowController.shared.showIntegrations(setupAssistant: true)
+        }
     }
 
     /// The panel the menu bar item opens, or the main window when the item is not on screen

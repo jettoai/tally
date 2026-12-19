@@ -1,0 +1,21 @@
+[package]
+name = "tally_stackgate"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+# Release gate, not part of the app: scripts/build-release.sh and tests/run-stackgate-tests.sh run it on the
+# shipped arm64 CLI, and the release scripts call its notes-* subcommands (release notes judgments, relnotes.rs).
+# It shells out to lipo, nm, swift demangle, llvm-objdump, git and xmllint. serde_json is the only dependency:
+# the release notes ledger is JSON, and a hand-rolled reader would be a second parser to get wrong (it is
+# already in the workspace lock, so the lock gains no package).
+[lib]
+name = "tally_stackgate"
+path = "src/lib.rs"
+
+[[bin]]
+name = "tally-stackgate"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"

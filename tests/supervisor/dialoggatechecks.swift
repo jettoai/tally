@@ -132,7 +132,7 @@ func runDialogGateChecks() {
         let pending = PendingCapRecovery(cappedAccountID: "A", cappedAt: now.addingTimeInterval(-60),
                                          primaryModel: "fable", recoveryResetsAt: nil,
                                          nextRetry: .distantPast, reason: "", capScope: .session)
-        applyCapLimitReset(&state, pendingCap: pending, pid: fixturePid, accountLabel: "Claude 2",
+        applyCapLimitReset(&state, pendingCap: pending, pid: fixturePid, childPID: 9701, accountLabel: "Claude 2",
                            holding: true, typedAlready: false, session: session, quiet: .quiet,
                            turnEnded: { false }, keyboardIdle: true, relaunchPlanned: false,
                            draftSuspected: false, waitingOnPerson: dialog,

@@ -1,0 +1,276 @@
+{
+ "class": "idle",
+ "current": {
+  "events": [
+   "wait.opened unknown/suspected"
+  ],
+  "quiet": "quiet",
+  "state": "blocked",
+  "wait": "soft",
+  "waitingOnPerson": false
+ },
+ "expected": {
+  "card": "\u9592\u7f6e\u53ef\u63a5\u8a71",
+  "events": [],
+  "waitingOnPerson": false
+ },
+ "hookAgents": {
+  "background": 0,
+  "live": 0
+ },
+ "id": "idle-soft-d",
+ "misjudged": true,
+ "notice": {
+  "t": -439.657,
+  "type": "idle_prompt"
+ },
+ "recorded": {
+  "board": {
+   "noticeType": "idle_prompt",
+   "quiet": true,
+   "state": "blocked",
+   "writtenOffset": -438.338
+  },
+  "waitOpen": {
+   "confidence": "suspected",
+   "kind": "unknown"
+  }
+ },
+ "registry": {
+  "status": "idle",
+  "statusUpdatedAt": -499.672,
+  "version": "2.1.337",
+  "waitingFor": null
+ },
+ "source": {
+  "capturedAt": "2026-12-07T18:55:47+0800",
+  "childPid": 32697,
+  "claudeVersion": "2.1.337",
+  "files": [
+   "~/.tally/supervisor-state/33614.state (+ .usernotice .agents .waitopen .account .transcript)",
+   "<config home of account label .claude8>/sessions/32697.json",
+   "<config home of account label .claude8>/projects/<slug>/<session>.jsonl (tail, stamped main/sidechain lines only)"
+  ],
+  "supervisorPid": 33614
+ },
+ "transcript": {
+  "events": [
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "thinking": "x",
+       "type": "thinking"
+      }
+     ],
+     "model": "claude-sonnet-5-5",
+     "role": "assistant",
+     "stop_reason": "end_turn"
+    },
+    "parent": "u2",
+    "t": -2473.067,
+    "type": "assistant",
+    "uuid": "u1"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "text": "x",
+       "type": "text"
+      }
+     ],
+     "model": "claude-sonnet-5-5",
+     "role": "assistant",
+     "stop_reason": "end_turn"
+    },
+    "parent": "u1",
+    "t": -2473.062,
+    "type": "assistant",
+    "uuid": "u3"
+   },
+   {
+    "level": "suggestion",
+    "main": true,
+    "parent": "u3",
+    "subtype": "stop_hook_summary",
+    "t": -2470.396,
+    "type": "system",
+    "uuid": "u4"
+   },
+   {
+    "main": true,
+    "parent": "u4",
+    "subtype": "turn_duration",
+    "t": -2470.393,
+    "type": "system",
+    "uuid": "u5"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": "x",
+     "role": "user"
+    },
+    "origin": "human",
+    "parent": "u5",
+    "promptSource": "typed",
+    "t": -509.059,
+    "type": "user",
+    "uuid": "u6"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "thinking": "x",
+       "type": "thinking"
+      }
+     ],
+     "model": "claude-sonnet-5-5",
+     "role": "assistant",
+     "stop_reason": "tool_use"
+    },
+    "parent": "u8",
+    "t": -506.557,
+    "type": "assistant",
+    "uuid": "u7"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "id": "t1",
+       "input": {},
+       "name": "CronList",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-sonnet-5-5",
+     "role": "assistant",
+     "stop_reason": "tool_use"
+    },
+    "parent": "u7",
+    "t": -506.555,
+    "type": "assistant",
+    "uuid": "u9"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "id": "t2",
+       "input": {},
+       "name": "Bash",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-sonnet-5-5",
+     "role": "assistant",
+     "stop_reason": "tool_use"
+    },
+    "parent": "u9",
+    "t": -506.326,
+    "type": "assistant",
+    "uuid": "u10"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "content": "x",
+       "tool_use_id": "t1",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "parent": "u9",
+    "t": -505.892,
+    "type": "user",
+    "uuid": "u11"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "content": "x",
+       "tool_use_id": "t2",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "parent": "u10",
+    "t": -502.811,
+    "type": "user",
+    "uuid": "u12"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "thinking": "x",
+       "type": "thinking"
+      }
+     ],
+     "model": "claude-sonnet-5-5",
+     "role": "assistant",
+     "stop_reason": "end_turn"
+    },
+    "parent": "u14",
+    "t": -501.021,
+    "type": "assistant",
+    "uuid": "u13"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "text": "x",
+       "type": "text"
+      }
+     ],
+     "model": "claude-sonnet-5-5",
+     "role": "assistant",
+     "stop_reason": "end_turn"
+    },
+    "parent": "u13",
+    "t": -501.019,
+    "type": "assistant",
+    "uuid": "u15"
+   },
+   {
+    "level": "suggestion",
+    "main": true,
+    "parent": "u15",
+    "subtype": "stop_hook_summary",
+    "t": -499.691,
+    "type": "system",
+    "uuid": "u16"
+   },
+   {
+    "main": true,
+    "parent": "u16",
+    "subtype": "turn_duration",
+    "t": -499.688,
+    "type": "system",
+    "uuid": "u17"
+   }
+  ],
+  "mtime": -499.564,
+  "subagents": {
+   "exists": true,
+   "newestWriteOffset": -49221.977
+  }
+ }
+}

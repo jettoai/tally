@@ -5,7 +5,7 @@ import Foundation
 
 private let preSpawnProvider = "claude"
 
-private let preSpawnUsage = """
+let preSpawnUsage = """
 usage:
   tally prespawn set '<command>' [--timeout <seconds>]
                             run <command> (with /bin/sh -c) before every supervised claude start

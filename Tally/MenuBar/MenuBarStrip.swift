@@ -5,7 +5,7 @@ import SwiftUI
 /// with the provider's mark inside, the arc as long as the share of the WEEK that is left, and no
 /// text at all (B-2045). Each ring wears the colour of the panel bar for the same window
 /// (`MetricSeverity.color(in:)`, the one meter palette's fixed colour for the bar's scheme: green from 50% left,
-/// amber from 20%, red below, red with a stronger track when spent); the mark inside wears
+/// amber from 20%, red below, dim grey with a stronger track when spent); the mark inside wears
 /// its provider's brand colour (`ProviderBrand`), or ink where the brand is single-colour; the waiting dot
 /// and the DEV tag are ink, which `MenuBarStripRenderer` picks for the bar's scheme. What each ring
 /// stands for - one account or one provider's pool - is decided in `MenuBarSegments`, and what it
@@ -16,8 +16,6 @@ private struct MenuBarStripView: View {
     var waiting = false
     /// Snapshot rendering override: the README shot drops the DEV tag.
     var devTag: Bool = BuildVariant.isDev
-    /// The edition tag a private build adds after DEV (the README shot keeps it: it is the edition).
-    var editionText: String? = OverlayApp.menuBarEditionText
     /// The bar's ink for this scheme; also the colour of a ring with no severity to show.
     var ink: Color = .black
     /// The bar's scheme. The rings take fixed colours for it (`MetricSeverity.color(in:)`): this
@@ -31,11 +29,7 @@ private struct MenuBarStripView: View {
             // The dev variant announces itself right in the strip - two otherwise identical icons
             // side by side must be tellable at a glance.
             if devTag {
-                outlinedTag("DEV")
-                Color.clear.frame(width: editionText == nil ? 7 : 3, height: 0)
-            }
-            if let editionText {
-                outlinedTag(editionText)
+                outlinedTag(TallyDevTagView.label)
                 Color.clear.frame(width: 7, height: 0)
             }
             ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in

@@ -128,7 +128,7 @@ final class IntegrationsStore {
 
     func refresh() {
         cliToolPresence = Self.detectCLIToolPresence()
-        cliToolStatus = Self.detectCLITool(cliToolPresence)
+        cliToolStatus = Self.detectCLITool(cliToolPresence, remembered: Self.manifestPaths(Self.completionManifest))
         shimStatuses = Dictionary(uniqueKeysWithValues: Shim.allCases.map { ($0, Self.detectShim($0)) })
         let cli = quotaKnockCLIDeliverable()
         // One scan of the accounts for all four Claude detects, one for the Codex one.
@@ -306,19 +306,17 @@ final class IntegrationsStore {
             ])
         }
         var settings: [String: Any] = [:]
-        var original: Data?
-        // Present and unreadable is NOT absent. A permissions failure reaching the `?? [:]` path
-        // would rewrite a file whose contents were never seen.
-        if FileManager.default.fileExists(atPath: target.path) {
-            guard let data = try? Data(contentsOf: target) else { throw unreadable() }
-            original = data
-            // An empty file is a fresh document; only bytes that are there and do not parse are
-            // the refusal.
-            if !data.isEmpty {
-                guard let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-                else { throw unreadable() }
-                settings = parsed
-            }
+        let original: Data?
+        // Present and unreadable is NOT absent, and `receiptFileData` is the one place that
+        // decides it (nil only for ENOENT/ENOTDIR): a folder we may not search must not read as a
+        // fresh document, or a removal reports success on a file it never saw.
+        do { original = try receiptFileData(target) } catch { throw unreadable() }
+        // An empty file is a fresh document; only bytes that are there and do not parse are the
+        // refusal.
+        if let data = original, !data.isEmpty {
+            guard let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            else { throw unreadable() }
+            settings = parsed
         }
         guard let merged = edit(settings) else { return false }
         let out = try claudeJSONData(merged, replacing: original)
@@ -418,20 +416,85 @@ final class IntegrationsStore {
 
     /// Internal (not private): the skill extension file uses it too.
     func recordManifest(_ component: String, paths: [String]?) {
-        var manifest = Self.manifestDocument()
+        Self.writeManifest(component, paths: paths, to: Self.manifestURL, now: Date(),
+                           version: BuildVariant.version ?? "dev")
+    }
+
+    /// The write behind `recordManifest`, with every ambient value passed in so a check can aim it
+    /// at a temporary file. `paths: nil` drops the component; anything else rewrites its entry.
+    nonisolated static func writeManifest(_ component: String, paths: [String]?, to url: URL,
+                                          now: Date, version: String) {
+        var manifest = manifestDocument(url)
         if let paths {
             manifest[component] = [
                 "paths": paths,
-                "installedAt": ISO8601DateFormatter().string(from: Date()),
-                "appVersion": BuildVariant.version ?? "dev",
+                "installedAt": ISO8601DateFormatter().string(from: now),
+                "appVersion": version,
             ]
         } else {
             manifest.removeValue(forKey: component)
         }
         guard let data = try? JSONSerialization.data(
             withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys]) else { return }
-        try? FileManager.default.createDirectory(at: UsageSnapshot.directory,
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
                                                  withIntermediateDirectories: true)
-        try? data.write(to: Self.manifestURL, options: .atomic)
+        try? data.write(to: url, options: .atomic)
+    }
+
+    /// One removal pass over the paths a receipt names. EVERY path is attempted, then the receipt is
+    /// decided by `owes`, the question the row's detection asks of that path: what went leaves, what
+    /// is still owed stays, whether the remover threw or quietly did nothing. `remembered` nil
+    /// means "drop the component" (`recordManifest`); `failure` is the first error, or the generic
+    /// "incomplete" one when a path is kept without any, so the banner never goes silent on it.
+    static func removalPass(_ paths: [String], owes: (String) -> Bool, remove: (String) throws -> Void)
+        -> (remembered: [String]?, failure: Error?) {
+        var failure: Error?
+        for path in paths {
+            do { try remove(path) } catch { failure = failure ?? error }
+        }
+        let remembered = paths.filter(owes)
+        if !remembered.isEmpty, failure == nil {
+            failure = NSError(domain: "tally", code: 7, userInfo: [
+                NSLocalizedDescriptionKey: L("Removal is incomplete; receipt retained."),
+            ])
+        }
+        return (remembered.isEmpty ? nil : remembered, failure)
+    }
+
+    /// A remembered path still owes a removal: the file is there and either cannot be read or still
+    /// carries ours. A path whose file has gone, or holds nothing of ours, owes nothing (the
+    /// asymmetry `hookPopulation` spells out), so a finished retry reads not installed again.
+    nonisolated static func receiptPathOutstanding(_ path: String, carries: (Data) -> Bool) -> Bool {
+        let data: Data?
+        do { data = try receiptFileData(URL(fileURLWithPath: path)) } catch { return true }
+        return data.map { !$0.isEmpty && carries($0) } ?? false
+    }
+
+    /// The bytes at a receipt path: nil only when truly absent (ENOENT, ENOTDIR). A file that is there
+    /// but cannot be looked at, or sits behind a folder we may not search, throws (C3).
+    nonisolated static func receiptFileData(_ url: URL) throws -> Data? {
+        var info = stat()
+        guard stat(url.path, &info) == 0 else {
+            if errno == ENOENT || errno == ENOTDIR { return nil }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        return try Data(contentsOf: url)
+    }
+
+    /// Whether the text at `url` is ours. False when absent; throws when unreadable or not UTF-8.
+    nonisolated static func receiptFileCarries(_ url: URL, _ isOurs: (String) -> Bool) throws -> Bool {
+        guard let text = try receiptText(url) else { return false }
+        return isOurs(text)
+    }
+
+    /// The word for a row with nothing installed whose receipts may still hold a failed removal: the
+    /// receipt is the retry list, so the row must keep its Remove press until the list is empty.
+    nonisolated static func receiptResidueStatus(_ outstanding: Bool) -> Status {
+        outstanding ? .broken(L("Removal is incomplete; receipt retained.")) : .notInstalled
+    }
+
+    /// What Remove all presses: every row with something of ours on disk that is ours to take.
+    nonisolated static func removeAllCovers(_ status: Status, removable: Bool) -> Bool {
+        status.offersRemoval && removable
     }
 }

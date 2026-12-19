@@ -2,17 +2,13 @@ import Foundation
 import Observation
 import OSLog
 
-/// Read-only login health beyond the local CLI status: live session failures and refresh deadlines.
+/// Read-only login health beyond the local CLI status: live session failures. Tally does not read
+/// a credential's contents, so the login's own expiry date is unknown by design.
 @MainActor
 @Observable
 final class LoginHealthStore {
     static let shared = LoginHealthStore()
     private(set) var sessions: [LoginHealthSession] = []
-    private(set) var deadlines: [String: Date] = [:]
-    private var checkedAt: Date?
-    private var reading = false
-    private var generations: [String: Int] = [:]
-    private var known: Set<String> = []
     private var labels: [String: String] = [:]
     private var alerts: LoginHealthAlerts
     // Last value handed to the writer; save() skips identical state so the main thread stays off cfprefsd.
@@ -42,18 +38,6 @@ final class LoginHealthStore {
         return sessions.filter { $0.accountID == accountID }
     }
 
-    func deadline(_ accountID: String) -> Date? {
-        if DemoUsage.loginHealthPreview {
-            if ["claude:demo-Claude 2", "claude:demo-Claude 4"].contains(accountID) { return Date().addingTimeInterval(2 * 86400) }
-            if accountID == "claude:demo-Claude" { return Date().addingTimeInterval(-3600) }
-        }
-        return deadlines[accountID]
-    }
-
-    func expiryState(_ accountID: String) -> ClaudeLoginExpiry.State {
-        ClaudeLoginExpiry.state(deadline: deadline(accountID))
-    }
-
     func refreshSessions() {
         guard !DemoUsage.isActive else { return }
         sessions = SessionRosterStore.shared.rows.compactMap { row in
@@ -66,36 +50,12 @@ final class LoginHealthStore {
         announce()
     }
 
-    /// The usage refresh loop checks threshold crossings; metadata reads have a five-minute ceiling.
-    func evaluate(accounts: [ProviderAccount], known: Set<String>, userInitiated: Bool) async {
+    /// The usage refresh loop re-reads the live session roster; `announce` posts what is new.
+    func evaluate(accounts: [ProviderAccount]) async {
         guard !DemoUsage.isActive else { return }
-        self.known = known
         labels = Dictionary(accounts.map { ($0.id, $0.label) }, uniquingKeysWith: { first, _ in first })
         await SessionRosterStore.shared.scanNow()
         refreshSessions()
-        guard !reading else { return }
-        let now = Date()
-        guard userInitiated || checkedAt == nil || now.timeIntervalSince(checkedAt!) >= 300 else {
-            announce()
-            return
-        }
-        reading = true
-        defer { reading = false }
-        checkedAt = now
-        let mark = generations
-        var next: [String: Date] = [:]
-        await withTaskGroup(of: (String, Date?).self) { group in
-            for account in accounts where account.providerID == "claude" {
-                guard let home = account.launchHome else { continue }
-                group.addTask {
-                    let result = await ClaudeLoginExpiry.read(home: home)
-                    return (account.id, result.refreshTokenExpiresAt)
-                }
-            }
-            for await (id, deadline) in group { next[id] = deadline }
-        }
-        deadlines = next.filter { self.known.contains($0.key) && mark[$0.key] == generations[$0.key] }
-        announce()
     }
 
     /// A renewal landed for this account: every session failure up to `at` is retired, and the count
@@ -108,18 +68,16 @@ final class LoginHealthStore {
     @discardableResult
     func retireSessions(_ accountID: String, at: Date) -> Int {
         let before = sessions.count
-        alerts.retire(accountID, at: at)
+        alerts.retire(accountID, at: at, live: sessions)
+        // The same fact for the supervisors: they read it every tick and clear the session cards'
+        // "sign in again" mark, so the card and this account row stop disagreeing. `retiredAt`
+        // above stays as the immediate bridge until the next tick, and compares with `<=` where
+        // the supervisor uses `<`: a failure stamped at the very instant of the renewal is retired
+        // here at once and stands one tick longer there, which cannot outlive the next failure.
+        writeAccountLoginRenewed(accountID: accountID, at: at)
         sessions.removeAll { alerts.isRetired($0) }
         save()
         return before - sessions.count
-    }
-
-    /// Retire the credential-deadline metadata read before a credential change. Session incidents
-    /// are retired separately, by `retireSessions`.
-    func invalidate(_ accountID: String) {
-        deadlines[accountID] = nil
-        generations[accountID, default: 0] += 1
-        checkedAt = nil
     }
 
     /// A person explicitly chose the incident. Re-resolve against live rows before focusing it.
@@ -140,12 +98,10 @@ final class LoginHealthStore {
 
     private func announce() {
         guard !BuildVariant.isUnshipped, !DemoUsage.isActive else { return }
-        // A roster event can precede discovery. Do not prune persisted account deadlines until known.
-        let existing = known.isEmpty ? Set(alerts.deadlines.keys) : known
-        let fresh = alerts.advance(sessions: sessions, deadlines: deadlines, known: existing, now: Date())
+        let fresh = alerts.advance(sessions: sessions)
         save()
         for alert in fresh {
-            Self.log.info("state=\(alert.kind.rawValue, privacy: .public) source=login-health account=\(alert.accountID, privacy: .private(mask: .hash)) time=\(Date().timeIntervalSince1970, privacy: .public)")
+            Self.log.info("state=session source=login-health account=\(alert.accountID, privacy: .private(mask: .hash)) time=\(Date().timeIntervalSince1970, privacy: .public)")
             let label = SettingsStore.shared.displayLabel(accountID: alert.accountID,
                                                           fallback: labels[alert.accountID] ?? alert.accountID)
             Task { @MainActor in

@@ -100,9 +100,18 @@ func runOfferChecks() {
     // `.codexCredits, .claudeSessionLimit: EmptyView()` in `codexResetStatusRow` legitimately names
     // the case (an exhaustive switch), so the check is for the drawing functions and the outcome
     // read, not the bare case name.
+    // B-5647 (Albert, 2026-11-27): the card draws Claude's reset again, as a plain line and never a
+    // control. Still no press element and no outcome read; what is new is the display row.
     expect(!cardSource.isEmpty && !cardSource.contains("sessionLimitRow")
            && !cardSource.contains("limitResetOutcome"),
-           "card: draws no Claude session-limit reset element")
+           "card: draws no Claude session-limit reset CONTROL")
+    let claudeRow = functionBody(cardSource, from: "private var claudeResetStatusRow: some View {") ?? ""
+    expect(!claudeRow.isEmpty && cardSource.contains("        claudeResetStatusRow\n"),
+           "card: draws the Claude reset display row in its reset rows")
+    expect(claudeRow.contains("Text(") && !claudeRow.contains("Button")
+           && !claudeRow.contains("claudeUsagePage") && !claudeRow.contains("opensClaudeUsagePage")
+           && !claudeRow.contains("canResetSessionLimit") && !claudeRow.contains("onTapGesture"),
+           "card: that row is text only, with no press and no claude.ai pointer")
     expect(!rowSource.isEmpty && !rowSource.contains("sessionLimitMark")
            && !rowSource.contains("limitResetOutcome") && !rowSource.contains(".claudeSessionLimit("),
            "row: draws no Claude session-limit reset element")

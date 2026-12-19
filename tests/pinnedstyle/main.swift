@@ -25,12 +25,14 @@ check("unknown form and axis", form: "bogus", axis: "bogus", legacy: nil, .full,
 check("axis key alone keeps the legacy style", form: nil, axis: "horizontal", legacy: "full", .full, .horizontal)
 check("form present ignores a legacy row for direction", form: "rings", axis: nil, legacy: "row", .rings, .vertical)
 
-if PinnedStyle.allCases == [.rings, .labeled, .full] && PinnedAxis.allCases == [.vertical, .horizontal] {
+if PinnedStyle.allCases == [.rings, .labeled, .full, .edge] && PinnedAxis.allCases == [.vertical, .horizontal] {
     print("PASS: case order")
 } else {
     print("FAIL: case order")
     fails += 1
 }
+
+fails += geometryChecks()
 
 if fails > 0 { print("\(fails) failed"); exit(1) }
 print("ALL PASS")

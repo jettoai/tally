@@ -210,15 +210,9 @@ extension IntegrationsStore {
     /// settings.json the discovery can no longer see was ever written to, so what was cleared leaves
     /// and what threw stays.
     static func removeKnockHooks(from files: [URL]) -> (remembered: [String]?, failure: Error?) {
-        var remembered: [String] = []
-        var failure: Error?
-        for file in files {
-            do { try removeKnockHooks(in: file) } catch {
-                failure = failure ?? error
-                remembered.append(file.path)
-            }
+        removalPass(files.map(\.path), owes: { settingsMayCarryKnockHooks(URL(fileURLWithPath: $0)) }) {
+            try removeKnockHooks(in: URL(fileURLWithPath: $0))
         }
-        return (remembered.isEmpty ? nil : remembered, failure)
     }
 
     /// Whether a settings.json carries both of our hooks, regardless of the path they point at. What
@@ -238,17 +232,15 @@ extension IntegrationsStore {
     /// above: a removal pass remembers exactly the files it threw on, and answering "nothing here"
     /// out of bytes nobody could parse would drop the row to "not installed", take the Remove press
     /// off it, and leave the retry list with nothing that will ever act on it. A file that is not
-    /// there, or is empty, has nothing of ours: that is a home that has GONE.
+    /// there, or is empty, has nothing of ours: that is a home that has GONE. Also the `owes` of
+    /// the removal pass, so what is forgotten and what detection shows are one answer.
     static func settingsMayCarryKnockHooks(_ file: URL) -> Bool {
-        guard FileManager.default.fileExists(atPath: file.path) else { return false }
-        guard let data = try? Data(contentsOf: file) else { return true }   // there, and unreadable
-        guard !data.isEmpty else { return false }
-        guard let settings = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        else { return true }
-        let hooks = settings["hooks"] as? [String: Any]
-        return knockHookEvents.contains { event in
-            ((hooks?[event] as? [[String: Any]]) ?? []).contains {
-                holdsOurKnockHook($0, event: event)
+        receiptJSONOutstanding(file.path) { settings in
+            let hooks = settings["hooks"] as? [String: Any]
+            return knockHookEvents.contains { event in
+                ((hooks?[event] as? [[String: Any]]) ?? []).contains {
+                    holdsOurKnockHook($0, event: event)
+                }
             }
         }
     }
@@ -331,6 +323,26 @@ extension IntegrationsStore {
     static func knockHookPopulation(discovered: [URL], remembered: [String]) -> [URL] {
         hookPopulation(discovered: discovered, remembered: remembered,
                        mayCarry: settingsMayCarryKnockHooks)
+    }
+
+    /// Whether any settings.json this status is judged over could not be read (EACCES, bad JSON, not
+    /// an object). The row still says "broken" for it (`settingsMayCarryKnockHooks`), but that word
+    /// is a guess about bytes nobody saw, so the launch pass must not act on it.
+    static func knockHookSettingsUnreadable(discovered: [URL], remembered: [String]) -> Bool {
+        knockHookPopulation(discovered: discovered, remembered: remembered).contains { file in
+            do { _ = try receiptJSONObject(file); return false } catch { return true }
+        }
+    }
+
+    /// The row's word as the launch pass reads it: nil (unknown, decide at the next launch) when any
+    /// file behind it was unreadable, otherwise the word itself.
+    static func knockHookAutoFollowStatus(_ status: Status, discovered: [URL], remembered: [String]) -> Status? {
+        knockHookSettingsUnreadable(discovered: discovered, remembered: remembered) ? nil : status
+    }
+
+    var knockHookAutoFollowStatus: Status? {
+        Self.knockHookAutoFollowStatus(knockHookStatus, discovered: Self.claudeSettingsFiles(),
+                                       remembered: Self.manifestPaths(Self.knockHookManifest))
     }
 
     static func detectKnockHooks(discovered: [URL]) -> Status {

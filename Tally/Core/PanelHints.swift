@@ -1,18 +1,16 @@
-import CoreGraphics
 import Foundation
 
-// The panel's two one-time nudges (B-3784), kept free of SwiftUI so tests/panelhints can compile
-// them alone. The first explains what the bars mean, the second invites the `tally` command. The
-// views and the small install window only ask these questions.
+// The panel's one-time nudge (B-3784), kept free of SwiftUI so tests/panelhints can compile it
+// alone: the invite to the `tally` command. The views and the small install window only ask these
+// questions.
 
 enum PanelHints {
     /// UserDefaults keys. None of them is a secret.
-    static let seenKey = "panelHintSeen"
     static let opensKey = "panelOpensWithData"
     static let inviteDismissedKey = "tallyInviteDismissed"
 
-    /// The invite waits for this many panel openings that had data, so it never lands on the same
-    /// opening the first hint was read on.
+    /// The invite waits for this many panel openings that had data, so it never lands on the very
+    /// first look at the panel.
     static let invitePanelOpens = 2
 
     /// Whether one panel appearance counts toward the invite: there are accounts and at least one
@@ -21,56 +19,44 @@ enum PanelHints {
         hasAccounts && anyReading
     }
 
-    /// The first hint: until it is answered with "Got it", whenever there is something to point at.
-    static func showsBubble(seen: Bool, hasData: Bool) -> Bool {
-        !seen && hasData
+    /// Which words the invite and the small install window use, from the providers the Mac has
+    /// accounts for. `nil` means no Claude and no Codex account: nothing to start, so nothing to invite.
+    enum InviteCopy: Equatable {
+        case claude, codex, both
+
+        /// The `tally` lines the command runs: one per provider, Claude first.
+        var commands: [String] {
+            switch self {
+            case .claude: return ["tally claude"]
+            case .codex: return ["tally codex"]
+            case .both: return ["tally claude", "tally codex"]
+            }
+        }
     }
 
-    /// Where the first hint's bubble sits, in the scroll area's space (B-4112, B-3823). `y` is the
-    /// bubble's top edge; `above` means it was flipped over the meter, so its arrow is at the bottom.
-    struct BubblePlacement: Equatable {
-        var y: CGFloat
-        var above: Bool
+    static func inviteCopy(hasClaude: Bool, hasCodex: Bool) -> InviteCopy? {
+        switch (hasClaude, hasCodex) {
+        case (true, true): return .both
+        case (true, false): return .claude
+        case (false, true): return .codex
+        case (false, false): return nil
+        }
     }
 
-    /// Space between the meter and the bubble's arrow, on either side.
-    static let bubbleGap: CGFloat = 2
-
-    /// Below the meter when it fits the scroll area, else above it, else (B-3823) below or above it
-    /// using the rest of the panel the bubble is drawn over: `overhang` is the panel under the scroll
-    /// area (divider and footer), `headroom` the panel over it (header, divider, notices). Last, it is
-    /// clamped inside the whole panel, so its button is never cut off by the window. `meter` and the
-    /// result are in the scroll area's own space. A meter scrolled out of the area gets no bubble
-    /// (nil), so the hint is neither drawn nor marked seen until the meter is back in view. With no
-    /// overhang and no headroom this is the scroll-area-only rule B-4112 shipped.
-    static func bubblePlacement(meter: CGRect, bubbleHeight: CGFloat, viewport: CGSize, margin: CGFloat,
-                                headroom: CGFloat = 0, overhang: CGFloat = 0) -> BubblePlacement? {
-        guard meter.maxY > 0, meter.minY < viewport.height else { return nil }
-        let below = meter.maxY + bubbleGap
-        if below + bubbleHeight <= viewport.height - margin { return BubblePlacement(y: below, above: false) }
-        let over = meter.minY - bubbleGap - bubbleHeight
-        if over >= margin { return BubblePlacement(y: over, above: true) }
-        let top = margin - headroom, bottom = viewport.height + overhang - margin
-        if below + bubbleHeight <= bottom { return BubblePlacement(y: below, above: false) }
-        if over >= top { return BubblePlacement(y: over, above: true) }
-        return BubblePlacement(y: min(max(below, top), max(top, bottom - bubbleHeight)), above: false)
+    /// The invite card. `opensAtAppear` is read ONCE when the panel appears, so the opening that
+    /// counts itself does not pop the card in under the cursor. Only the absent state counts:
+    /// a link (ours or a package manager's) or a file of someone else's means there is nothing to invite. The copy names the provider's command, so a Claude or a Codex
+    /// account has to exist.
+    static func showsInvite(opensAtAppear: Int, dismissed: Bool,
+                            commandAbsent: Bool, hasClaude: Bool, hasCodex: Bool) -> Bool {
+        opensAtAppear >= invitePanelOpens && !dismissed
+            && commandAbsent && inviteCopy(hasClaude: hasClaude, hasCodex: hasCodex) != nil
     }
 
-    /// The invite card. `seenAtAppear` and `opensAtAppear` are read ONCE when the panel appears, so a
-    /// "Got it" pressed during this opening does not pop the card in under the cursor. Only the
-    /// absent state counts: a link (ours or a package manager's) or a file of someone else's means
-    /// there is nothing to invite. The copy talks about Claude, so a Claude account has to exist.
-    static func showsInvite(seenAtAppear: Bool, opensAtAppear: Int, dismissed: Bool,
-                            commandAbsent: Bool, hasClaudeAccount: Bool) -> Bool {
-        seenAtAppear && opensAtAppear >= invitePanelOpens && !dismissed
-            && commandAbsent && hasClaudeAccount
-    }
-
-    /// The preview flag's value: which hint a held capture shows (`-TallyPanelHintPreview`).
-    enum Preview: Equatable { case bubble, invite, off }
+    /// The preview flag's value: whether a held capture shows the invite or nothing (`-TallyPanelHintPreview`).
+    enum Preview: Equatable { case invite, off }
     static func preview(named name: String?) -> Preview? {
         switch name?.lowercased() {
-        case "hint": return .bubble
         case "invite": return .invite
         case "off": return .off
         default: return nil

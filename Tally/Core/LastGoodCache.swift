@@ -30,6 +30,18 @@ struct LastGoodCache: Codable, Equatable {
         var metrics: [UsageMetric]
     }
 
+    /// Writes go through this serial queue, off the main thread: `UserDefaults.set` is a synchronous
+    /// XPC round trip to cfprefsd that stalled the main thread for 2s+ (Sentry TALLY-9W).
+    static let writeQueue = DispatchQueue(label: "ai.jetto.tally.lastGoodWrite", qos: .utility)
+
+    static func write(_ data: Data, key: String, to defaults: UserDefaults = .standard) {
+        writeQueue.async { defaults.set(data, forKey: key) }
+    }
+
+    /// Blocks until every write queued so far has landed. Called from the quit path only: a write
+    /// still queued when the process exits is lost, and the next launch would open on stale numbers.
+    static func flushWrites() { writeQueue.sync {} }
+
     /// Only accounts with a known home are kept, sorted by id so identical state encodes to
     /// identical rows. Dates use the default (Double) strategy: `.iso8601` would drop sub-seconds.
     static func rows(_ lastGood: [String: AccountUsage], homes: [String: String]) -> [Row] {
@@ -64,11 +76,15 @@ struct LastGoodCache: Codable, Equatable {
 
     /// What survives a restart: rows younger than `maxAge`, whose home still exists, restored to
     /// the shape the in-memory last-good has (no error, not stale).
+    /// `removed` answers "did the user remove this provider's home in Tally": such a row is not an
+    /// account any more, so a cold start does not show it for the moment before discovery drops it.
     static func seed(_ cache: LastGoodCache?, now: Date, homeExists: (String) -> Bool,
+                     removed: (_ providerID: String, _ home: String) -> Bool = { _, _ in false },
                      isShown: (_ providerID: String, _ id: String) -> Bool) -> Seed {
         var seed = Seed()
         for row in cache?.rows ?? []
-        where now.timeIntervalSince(row.refreshedAt) <= maxAge && homeExists(row.home) {
+        where now.timeIntervalSince(row.refreshedAt) <= maxAge && homeExists(row.home)
+            && !removed(row.providerID, row.home) {
             let usage = AccountUsage(id: row.id, providerID: row.providerID,
                                      accountLabel: row.accountLabel, planName: row.planName,
                                      planKey: row.planKey, accountEmail: nil, metrics: row.metrics,

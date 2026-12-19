@@ -491,6 +491,47 @@ func runMCPAddressingChecks() {
               .resolve(here: ["outer"], published: { _ in nil },
                        childOf: { children[$0] }) == SessionLookup.none)
 
+    // B-5874: THE DIRECTORY ONLY NAMES CANDIDATES. A head window whose Claude Code drifted into a
+    // subdirectory of its project sends a hook cwd that no supervisor published, so `here` is empty;
+    // the supervisor whose own child sent the prompt must still be found by the process witness.
+    let live = ["outer", "inner"]
+    check("a prompt from a subdirectory finds the supervisor whose child sent it",
+          SessionMarkerTrust.corroborated(
+            PromptOrigin(marker: "inner", promptSession: nil, claudeCodePID: 200))
+              .resolve(here: [], published: { _ in nil }, childOf: { children[$0] },
+                       live: { live }) == .session("inner")
+              && SessionMarkerTrust.corroborated(
+                PromptOrigin(marker: nil, promptSession: "conv-X", claudeCodePID: 200))
+                  .resolve(here: [], published: { _ in "conv-STALE" }, childOf: { children[$0] },
+                           live: { live }) == .session("inner"))
+    // A `claude` started from a shell inside a session has that shell as its parent: no supervisor's
+    // child matches, nobody is added, and the answer is the one it always was.
+    check("a prompt whose Claude Code is nobody's child adds no candidate",
+          SessionMarkerTrust.corroborated(
+            PromptOrigin(marker: "outer", promptSession: nil, claudeCodePID: 999))
+              .resolve(here: [], published: { _ in nil }, childOf: { children[$0] },
+                       live: { live }) == SessionLookup.none
+              && SessionMarkerTrust.corroborated(
+                PromptOrigin(marker: nil, promptSession: nil, claudeCodePID: nil))
+                  .resolve(here: [], published: { _ in nil }, childOf: { children[$0] },
+                           live: { live }) == SessionLookup.none)
+    // The process witness is positive, so it outranks both a directory candidate and the marker.
+    check("a child match outside the directory beats the directory's candidate and the marker",
+          SessionMarkerTrust.corroborated(
+            PromptOrigin(marker: "outer", promptSession: nil, claudeCodePID: 200))
+              .resolve(here: ["outer"], published: { _ in nil }, childOf: { children[$0] },
+                       live: { live }) == .session("inner"))
+    // A supervisor from a build that publishes no child is never added, so it behaves as before.
+    check("a supervisor that publishes no child pid is not pulled in from outside the directory",
+          SessionMarkerTrust.corroborated(
+            PromptOrigin(marker: "legacy", promptSession: nil, claudeCodePID: 200))
+              .resolve(here: [], published: { _ in nil }, childOf: { _ in nil },
+                       live: { ["legacy"] }) == SessionLookup.none
+              && SessionMarkerTrust.corroborated(
+                PromptOrigin(marker: "legacy", promptSession: nil, claudeCodePID: 200))
+                  .resolve(here: ["legacy"], published: { _ in nil }, childOf: { _ in nil },
+                           live: { ["legacy"] }) == .session("legacy"))
+
     // P1 IN THE FALLBACK ITSELF, for the older builds that reach it: two candidates publishing the
     // same conversation must not be answered by whichever sorts first.
     check("every candidate watching that conversation comes back, not the first",
@@ -751,12 +792,13 @@ func runMCPTransportChecks() {
               as? String == tallyMCPServerName)
     let listed = sent.first { $0["id"] as? Int == 2 }
     let listedTools = ((listed?["result"] as? [String: Any])?["tools"] as? [[String: Any]]) ?? []
-    check("tools/list offers both pickers",
-          listedTools.compactMap { $0["name"] as? String } == PromptHookTool.allCases.map(\.rawValue))
+    check("tools/list offers the pickers and the window list",
+          listedTools.compactMap { $0["name"] as? String } == PromptHookTool.allCases.map(\.rawValue) + [mcpSessionsTool])
     // Under-described tools invite a blind call: a model that does not know the change waits for
     // the turn to end, or that a plain `tally account`/`tally model` call answers faster, has no
     // way to learn either from the schema alone.
-    for tool in listedTools {
+    // `sessions` is read-only and queues nothing, so it has no "turn ends" to describe.
+    for tool in listedTools where PromptHookTool(rawValue: tool["name"] as? String ?? "") != nil {
         let name = tool["name"] as? String ?? "?"
         let description = tool["description"] as? String ?? ""
         check("\(name)'s description says when the change takes effect",
@@ -764,6 +806,13 @@ func runMCPTransportChecks() {
         check("\(name)'s description names the in-conversation route",
               description.contains("From inside a conversation, run"))
     }
+    let sessionsTool = listedTools.first { $0["name"] as? String == mcpSessionsTool }
+    let sessionsSchema = sessionsTool?["inputSchema"] as? [String: Any]
+    check("sessions' description names the document it returns",
+          (sessionsTool?["description"] as? String ?? "").contains("tally session list --json"))
+    check("sessions takes one optional boolean and nothing else",
+          sessionsSchema?["additionalProperties"] as? Bool == false
+              && ((sessionsSchema?["properties"] as? [String: Any])?["all"] as? [String: Any])?["type"] as? String == "boolean")
     let pickTool = listedTools.first { $0["name"] as? String == PromptHookTool.pick.rawValue }
     let pickProperties = (pickTool?["inputSchema"] as? [String: Any])?["properties"] as? [String: Any]
     let commandArgs = pickProperties?[PromptHookInputField.commandArgs.rawValue] as? [String: Any]
@@ -805,6 +854,25 @@ func runMCPTransportChecks() {
     check("…while a method that really is not here is a protocol error",
           (unknownSent.first { $0["id"] as? Int == 3 }?["error"] as? [String: Any])?["code"]
               as? Int == -32601)
+
+    // `sessions` answers with the injected document and passes `all` through.
+    let windows = MCPScriptedConnection([
+        ["jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": "sessions", "arguments": [:]]],
+        ["jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": ["name": "sessions", "arguments": ["all": true]]],
+        ["jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": ["name": "sessions"]],
+    ])
+    var seenAll: [Bool] = []
+    MCPServer(connection: windows.connection, pick: .unavailable,
+              sessions: { seenAll.append($0); return "{\"version\":1,\"all\":\($0)}" }).serve()
+    func windowsAnswer(_ id: Int) -> ([String: Any]?, String?) {
+        let result = windows.sent.first { $0["id"] as? Int == id }?["result"] as? [String: Any]
+        return (result, ((result?["content"] as? [[String: Any]])?.first)?["text"] as? String)
+    }
+    check("sessions answers each call with the injected document and no error",
+          [1, 2, 3].allSatisfy { windowsAnswer($0).0?["isError"] as? Bool == false }
+              && windowsAnswer(1).1 == "{\"version\":1,\"all\":false}" && windowsAnswer(2).1 == "{\"version\":1,\"all\":true}"
+              && windowsAnswer(3).1 == "{\"version\":1,\"all\":false}")
+    check("sessions passes all through, false when absent", seenAll == [false, true, false])
 
     // A dialog the client never answers is a DECLINE. Nothing is queued on a guess, and the server
     // exits instead of waiting forever.

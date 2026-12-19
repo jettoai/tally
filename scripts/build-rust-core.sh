@@ -9,6 +9,15 @@ set -euo pipefail
 # Xcode runs scripts with a minimal PATH that does not include rustup's shims.
 export PATH="$HOME/.cargo/bin:$PATH"
 ROOT="${SRCROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
+# The Dev app uses the installed backend but needs its own reconnect frontend.
+# Keep this outside the app so it is never offered as an installable CLI.
+if [[ "${CONFIGURATION:-}" == Debug && "${TARGET_NAME:-}" == Tally ]]; then
+  (cd "$ROOT/rust" && TALLY_DEV_BACKEND=/Applications/Tally.app/Contents/Helpers/tally \
+    cargo build --locked -p tally --bin ty --target-dir "$ROOT/rust/target/xcode-dev")
+  mkdir -p "$BUILT_PRODUCTS_DIR"
+  cp "$ROOT/rust/target/xcode-dev/debug/ty" "$BUILT_PRODUCTS_DIR/ty.partial"
+  mv -f "$BUILT_PRODUCTS_DIR/ty.partial" "$BUILT_PRODUCTS_DIR/ty"
+fi
 # An overlay linked at ./overlay may build its own library in place of this one (the same optional
 # overlay pattern as project.yml's sources); the public tree has none, so this never fires there.
 if [ -x "$ROOT/overlay/rust/build-ffi.sh" ]; then

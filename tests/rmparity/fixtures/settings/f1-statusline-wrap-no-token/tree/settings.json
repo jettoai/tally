@@ -1,0 +1,17 @@
+{
+  "model": "opus",
+  "env": {
+    "A": "1",
+    "B": "a/b"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(ls:*)"
+    ],
+    "deny": []
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "/usr/local/bin/tally statusline claude --wrap "
+  }
+}

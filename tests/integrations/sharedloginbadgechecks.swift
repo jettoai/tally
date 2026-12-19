@@ -47,10 +47,14 @@ func runSharedLoginBadgeChecks() {
     check("A2 the advisor's seat rule leaves the duplicate out",
           Set(fleet.filter { SharedLogin.isSeat($0.sameAccountAs) }.map(\.id)) == ["GM", "X"])
     // A retry on the duplicate only repeats the same sentence, so neither error view offers one.
+    // Both draw the one `AccountErrorAction`, which keeps the guard.
+    let tails = (try? String(contentsOfFile: "Tally/Views/AccountListRowView+Tails.swift", encoding: .utf8)) ?? ""
+    check("B3 the retry sits behind the duplicate guard, in the one action both error views draw",
+          tails.range(of: #"else if facts\.usage\.sameAccountAs == nil \{\s*Button\(L\("Retry"\)\)"#,
+                      options: .regularExpression) != nil)
     for path in ["Tally/Views/AccountListRowView+Tails.swift", "Tally/Views/AccountCardView.swift"] {
         let text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-        let guarded = text.range(of: #"if usage\.sameAccountAs == nil \{\s*Button\(L\("Retry"\)\)"#,
-                                 options: .regularExpression) != nil
-        check("B3 \(path): no Retry on a duplicate row", guarded)
+        check("B3 \(path): no Retry of its own on a duplicate row",
+              text.contains("AccountErrorAction(facts: facts") && !text.contains("sameAccountAs == nil {\n                Button(L(\"Retry\"))"))
     }
 }

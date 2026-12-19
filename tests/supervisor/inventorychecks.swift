@@ -8,6 +8,10 @@ import Foundation
 
 func runSessionInventoryChecks() {
     runCodexMonitoringChecks()
+    runInventoryTmuxChecks()
+    runInventoryCodexAddressChecks()
+    runCodexRouteChecks()
+    runTurnLedgerChecks()
     let dir = URL(fileURLWithPath: NSTemporaryDirectory())
         .appendingPathComponent("tally-inventory-\(UUID().uuidString)")
     // Short, and under /tmp: a unix socket's whole path has to fit in `sun_path` (104 bytes), and
@@ -67,6 +71,19 @@ func runSessionInventoryChecks() {
     writeSessionContext(SupervisedSession(accountID: "claude:.claude2", contextTokens: 90_000,
                                           updatedAt: at), pid: deadPid, dir: dir)
     writeSupervisorCwd("/x/gone", pid: deadPid, dir: dir)
+    // …and one whose pid another program now holds (a legacy entry whose pid is not a tally process).
+    // Both left `working` records behind; neither may be listed with it.
+    let foreignHolder = Process()
+    foreignHolder.executableURL = URL(fileURLWithPath: "/bin/sleep")
+    foreignHolder.arguments = ["60"]
+    try? foreignHolder.run()
+    defer { foreignHolder.terminate(); foreignHolder.waitUntilExit() }
+    let reusedPid = String(foreignHolder.processIdentifier)
+    markSupervisorLive(pid: reusedPid, dir: dir)
+    writeSupervisorCwd("/x/reused", pid: reusedPid, dir: dir)
+    for pid in [deadPid, reusedPid] {
+        _ = writeSessionState(SessionStateRecord(state: "working", since: at, updatedAt: at), pid: pid, dir: dir)
+    }
 
     // Git's answers, stubbed, so the rule can be asserted without a repository on disk - and
     // counted, because asking per session rather than per directory multiplies the subprocesses on
@@ -102,6 +119,8 @@ func runSessionInventoryChecks() {
               && listed.filter { $0.accountID == "claude:.claude" }.count == 2)
     check("a supervisor that has exited is not listed at all",
           !listed.contains { $0.directory == "/x/gone" })
+    check("dead_or_reused_supervisor_never_lists_its_working_state",
+          !listed.contains { $0.state == "working" || $0.directory == "/x/reused" || $0.supervisorPid == Int(deadPid) || $0.supervisorPid == Int(reusedPid) })
     // THE ROSTER IS THE PRESENCE ENTRY, NOT THE READING. A session publishes no context until its
     // conversation has had a turn with usage in it, and the commonest moment to ask what is running
     // is right after starting one - so a roster keyed on the reading answers with everything except
@@ -132,7 +151,9 @@ func runSessionInventoryChecks() {
     // session to another account between two scans is a report saying a session is on an account in
     // one block and does not exist in the other (codex review of d2d620e). The type makes the whole
     // of it available at once; this is what keeps the caller from going around it.
-    let cli = (try? String(contentsOfFile: "TallyCLI/main.swift", encoding: .utf8)) ?? ""
+    // runStatus moved to StatusCommand.swift, so the report's call site is read from both files.
+    let cli = ((try? String(contentsOfFile: "TallyCLI/main.swift", encoding: .utf8)) ?? "")
+        + ((try? String(contentsOfFile: "TallyCLI/StatusCommand.swift", encoding: .utf8)) ?? "")
     check("the report is handed both blocks out of a single scan",
           cli.contains("let live = sessionReadings()")
               && cli.contains("accountSessions: live.accountSessions")
@@ -179,6 +200,7 @@ func runSessionInventoryChecks() {
           addressed.first { $0.directory == "/x/repo-cart" }?.messagingSocket == nil)
     check("the roster publishes the socket's matching transcript UUID",
           addressed.first { $0.directory == "/x/repo" }?.transcriptSessionID == transcript)
+    check("a Claude row never carries a Codex home", addressed.allSatisfy { $0.home == nil })
     check("a transcript without a live child is not published",
           addressed.first { $0.directory == "/x/repo-cart" }?.transcriptSessionID == nil)
     for value in [nextTranscript, "invalid", ""] {
@@ -267,6 +289,24 @@ func runSessionInventoryChecks() {
     check("restoring a matching sidecar restores the transcript pair",
           inventory(sockets: socketDir).first { $0.directory == "/x/repo" }?.transcriptSessionID
               == nextTranscript)
+    // A WINDOW NOBODY HAS TYPED IN (2026-12-15, diskcare): the child's own status-line report and the
+    // socket exist from the first second, the usage reading (`.session`) only after the first billed turn.
+    let usageFile = sessionContextFile(pid: trunkSupervisor, dir: dir)
+    let usageBackup = try? Data(contentsOf: usageFile)
+    try? FileManager.default.removeItem(at: usageFile)
+    check("the untyped fixture has no usage reading", !FileManager.default.fileExists(atPath: usageFile.path))
+    let untyped = inventory(sockets: socketDir).first { $0.directory == "/x/repo" }
+    check("a window with a socket, an account and its child's report but no usage reading is reachable natively",
+          untyped?.transcriptSessionID == nextTranscript
+              && untyped?.sendCapabilities?.contains("native_message") == true)
+    check("…and with no socket it is not",
+          inventory(sockets: empty).first { $0.directory == "/x/repo" }?.transcriptSessionID == nil)
+    writeTranscriptIdentity(TranscriptIdentity(id: nextTranscript,
+        claudeCode: ProcessStamp(pid: child, startedAt: childStamp.startedAt - 1)), pid: trunkSupervisor, dir: dir)
+    check("…and a report from another process generation of that pid does not bind it",
+          inventory(sockets: socketDir).first { $0.directory == "/x/repo" }?.transcriptSessionID == nil)
+    writeTranscriptIdentity(TranscriptIdentity(id: nextTranscript, claudeCode: childStamp), pid: trunkSupervisor, dir: dir)
+    if let usageBackup { try? usageBackup.write(to: usageFile) }
     writeSupervisorAccount("claude:.claudeMOVED", pid: trunkSupervisor, dir: dir)
 
     // MARK: - WHAT EACH SESSION IS DOING, AND WHY
@@ -333,6 +373,28 @@ func runSessionInventoryChecks() {
     check("a session with none of the three published says nothing about them",
           axesFresh?.model == nil && axesFresh?.effort == nil && axesFresh?.taskList == nil
               && axesLine?.taskList == nil)
+
+    // THE STATUS LINE'S MODEL REPORT (B-5881): `/model` writes no assistant event, so the observed
+    // model above is a whole turn late after a switch. A report from the running child wins.
+    func trunkModel() -> String? {
+        readings(sockets: empty).sessions.first { $0.directory == "/x/repo" }?.model
+    }
+    publishStatuslineModel("claude-sonnet-5-5", claudeCode: childStamp, key: trunkSupervisor, dir: dir)
+    check("a model reported by the running child beats the one observed on the last turn",
+          trunkModel() == "claude-sonnet-5-5")
+    publishStatuslineModel("claude-sonnet-5-5",
+                           claudeCode: ProcessStamp(pid: child, startedAt: childStamp.startedAt - 1),
+                           key: trunkSupervisor, dir: dir)
+    check("a report left by a previous child generation is not read",
+          trunkModel() == "claude-opus-5-5")
+    clearStatuslineModel(pid: trunkSupervisor, dir: dir)
+    check("no report leaves the observed model",
+          trunkModel() == "claude-opus-5-5")
+    try? "<synthetic>\n\(child)\n\(childStamp.startedAt)\n".write(
+        to: statuslineModelFile(pid: trunkSupervisor, dir: dir), atomically: true, encoding: .utf8)
+    check("a report that is not a model id is not read",
+          trunkModel() == "claude-opus-5-5")
+    clearStatuslineModel(pid: trunkSupervisor, dir: dir)
 
     // A Codex registration only gains the one action its runtime can prove: its own exact
     // terminal. The same live child the inventory already verified supplies the generation
@@ -411,4 +473,151 @@ func bindTestSocket(at path: String) -> Bool {
             bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
         }
     } == 0
+}
+
+/// B-5881 T2: every row of this Mac says which supervisor owns it and whether that window is in
+/// tmux, from the launch record, and says nothing about tmux when the record cannot.
+func runInventoryTmuxChecks() {
+    let dir = URL(fileURLWithPath: NSTemporaryDirectory())
+        .appendingPathComponent("tally-inventory-tmux-\(UUID().uuidString)")
+    let empty = "/tmp/tally-inv-none-\(UUID().uuidString.prefix(8))"
+    let oldProcess = legacySupervisorFixture()
+    let bareProcess = legacySupervisorFixture()
+    defer {
+        oldProcess.terminate(); oldProcess.waitUntilExit()
+        bareProcess.terminate(); bareProcess.waitUntilExit()
+        try? FileManager.default.removeItem(at: dir)
+    }
+    let paned = String(getpid())
+    let old = String(oldProcess.processIdentifier)
+    let bare = String(bareProcess.processIdentifier)
+    for pid in [paned, old, bare] { markSupervisorLive(pid: pid, dir: dir) }
+    SessionLaunchRecord(cwd: "/x", args: [], tmuxSession: "baton", terminal: "tmux", provider: "claude",
+                        tmuxPane: "%3").write(pid: paned, dir: dir)
+    SessionLaunchRecord(cwd: "/x", args: [], tmuxSession: "", terminal: "ghostty", provider: "claude")
+        .write(pid: old, dir: dir)
+    let rows = sessionReadings(dir: dir, socketDir: empty, identity: { _ in (nil, nil) }).sessions
+    func row(_ pid: String) -> StatusReport.Session? { rows.first { $0.supervisorPid == Int(pid) } }
+    func json(_ session: StatusReport.Session?) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return session.flatMap { try? encoder.encode($0) }.map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+
+    check("INV-1: a record with a pane id gives inTmux true, the supervisor pid and supervised true",
+          row(paned)?.inTmux == true && row(paned)?.supervisorPid == Int(paned) && row(paned)?.supervised == true
+              && json(row(paned)).contains("\"inTmux\":true") && json(row(paned)).contains("\"supervised\":true"))
+    check("INV-2: an old record under ghostty with no tmux session gives no inTmux key (unknown, not false)",
+          row(old) != nil && row(old)?.inTmux == nil && !json(row(old)).contains("inTmux"))
+    check("INV-3: a supervisor with no record has no inTmux key at all, not false",
+          row(bare) != nil && row(bare)?.inTmux == nil && !json(row(bare)).contains("inTmux")
+              && json(row(bare)).contains("\"supervisorPid\":\(bare)"))
+}
+
+// THE LEDGER OF ENDED TURNS, from the real entry (the judge a tick runs) to the real reader (the list):
+// a window nobody sent to ends a turn, a write that fails is offered again, and nothing is counted twice.
+func runTurnLedgerChecks() {
+    let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("tally-turnledger-\(UUID().uuidString)")
+    let state = root.appendingPathComponent("state")
+    let config = root.appendingPathComponent("cfg")
+    try? FileManager.default.createDirectory(at: state, withIntermediateDirectories: true)
+    let conversation = "11111111-2222-3333-4444-555555555555"
+    let transcript = root.appendingPathComponent("\(conversation).jsonl")
+    let supervisor = getpid()
+    let child = 7
+    let childStart = "1796648400000000" // 2026-12-07T13:00:00Z
+    guard let supervisorStart = sendAddressStart(supervisor) else {
+        check("the turn ledger fixture can read its own process start", false)
+        return
+    }
+    func rec(_ type: String, _ uuid: String, _ parent: String?, _ at: String, _ extra: String) -> String {
+        "{\"type\":\"\(type)\",\"uuid\":\"\(uuid)\",\"parentUuid\":\(parent.map { "\"\($0)\"" } ?? "null"),\"isSidechain\":false,"
+            + "\"sessionId\":\"\(conversation)\",\"timestamp\":\"\(at)\"\(extra)}\n"
+    }
+    func turn(_ n: Int, at: String) -> String {
+        rec("user", "P\(n)", nil, at, ",\"message\":{\"role\":\"user\",\"content\":\"go\"}")
+            + rec("assistant", "A\(n)", "P\(n)", at, ",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}")
+            + rec("system", "D\(n)", "A\(n)", at, ",\"subtype\":\"turn_duration\"")
+    }
+    func append(_ text: String) {
+        if let handle = try? FileHandle(forWritingTo: transcript) {
+            handle.seekToEndOfFile(); handle.write(Data(text.utf8)); try? handle.close()
+        } else {
+            try? text.write(to: transcript, atomically: true, encoding: .utf8)
+        }
+    }
+    writeTranscriptIdentity(TranscriptIdentity(id: conversation, claudeCode: ProcessStamp(pid: pid_t(child), startedAt: Int64(childStart)!),
+                                               path: transcript.path), pid: String(supervisor), dir: state)
+    let judge = ClaudeWindowJudge()
+    func tick() {
+        _ = judge.observe(ClaudeWindowJudge.Reading(
+            supervisorPid: String(supervisor), childPid: child, childStart: childStart, conversationID: conversation,
+            configHome: config, now: Date(timeIntervalSince1970: 1_796_649_000),
+            registry: ClaudeRegistryReading(status: "idle", waitingFor: nil, statusUpdatedAt: nil, version: "2.1.337"),
+            notice: nil, loginRequiredAt: nil, loginLastFailedAt: nil, openQuestionSince: nil, stateDir: state, transcript: transcript))
+    }
+    func listed() -> [String: Any]? {
+        let row = FfiListRow(candidate: FfiSendCandidate(address: "ta", pid: UInt32(child), supervisorPid: UInt32(supervisor), directory: "/x/repo",
+                                                          provider: "claude", state: "idle", supervisorStart: supervisorStart, bindingId: nil),
+                             worktree: nil, sendCapabilities: [], refusal: nil)
+        let json = sessionListRender(rows: [row], selfSupervisorPid: nil, stateDir: state.path, format: .json, census: nil)
+        return ((try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any])
+            .flatMap { ($0["windows"] as? [[String: Any]])?.first }
+    }
+    let ledger = state.appendingPathComponent("\(supervisor).turn-progress-v1")
+
+    append(turn(1, at: "2026-12-07T13:10:05.250Z"))
+    tick()
+    check("a window nobody sent to lists the turn it ended: 1, with the turn's own id and time",
+          listed()?["turnsCompleted"] as? Int == 1
+              && (listed()?["lastTurn"] as? [String: Any])?["turnId"] as? String == "P1"
+              && (listed()?["lastTurn"] as? [String: Any])?["endedAt"] as? String == "2026-12-07T13:10:05.250Z")
+    // What is in the state directory, down to each file's modification instant and size.
+    func stateFiles() -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(at: state, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey])) ?? [])
+            .map { url in
+                let v = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+                return "\(url.lastPathComponent) \(v?.contentModificationDate?.timeIntervalSince1970 ?? 0) \(v?.fileSize ?? -1)"
+            }.sorted()
+    }
+    let written = stateFiles()
+    for _ in 0..<30 { tick() } // a minute of an idle window at the supervisor's 2 s tick
+    check("a minute of ticks with nothing new writes nothing, to the ledger or anywhere else in the state directory",
+          stateFiles() == written && written.contains { $0.hasPrefix("\(supervisor).turn-progress-v1 ") })
+    // A write that fails (the ledger cannot be opened for writing) is offered again by a later tick.
+    try? FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: ledger.path)
+    append(turn(2, at: "2026-12-07T13:20:00.000Z"))
+    tick()
+    check("a failed write leaves the count where it was", listed()?["turnsCompleted"] as? Int == 1)
+    try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: ledger.path)
+    tick()
+    check("…and the next tick records the turn it could not, once", listed()?["turnsCompleted"] as? Int == 2)
+    // A supervisor that restarts (exec update, account handoff) reads the whole tail again: still 2, then 3.
+    let restarted = ClaudeWindowJudge()
+    _ = restarted.observe(ClaudeWindowJudge.Reading(
+        supervisorPid: String(supervisor), childPid: child, childStart: childStart, conversationID: conversation, configHome: config,
+        now: Date(timeIntervalSince1970: 1_796_649_100), registry: nil, notice: nil, loginRequiredAt: nil, loginLastFailedAt: nil,
+        openQuestionSince: nil, stateDir: state, transcript: transcript))
+    check("a restarted reader counts nothing twice", listed()?["turnsCompleted"] as? Int == 2)
+    append(turn(3, at: "2026-12-07T13:30:00.000Z"))
+    tick()
+    check("…and the next turn after it is 3", listed()?["turnsCompleted"] as? Int == 3)
+    // The status line's report names another child: the file is not this window's, nothing counts.
+    writeTranscriptIdentity(TranscriptIdentity(id: conversation, claudeCode: ProcessStamp(pid: 99, startedAt: Int64(childStart)!),
+                                               path: transcript.path), pid: String(supervisor), dir: state)
+    append(turn(4, at: "2026-12-07T13:40:00.000Z"))
+    tick()
+    check("a transcript the status line does not tie to this child never counts", listed()?["turnsCompleted"] as? Int == 3)
+    // One line longer than the 4 MB a tick reads (twice the piece): the cursor must pass it, not sit in front of it.
+    // The status line names this child again: turn 4, read while it named another one, was held and counts now.
+    writeTranscriptIdentity(TranscriptIdentity(id: conversation, claudeCode: ProcessStamp(pid: pid_t(child), startedAt: Int64(childStart)!),
+                                               path: transcript.path), pid: String(supervisor), dir: state)
+    append(rec("system", "BLOB", nil, "2026-12-07T13:45:00.000Z", ",\"blob\":\"\(String(repeating: "q", count: 8_000_000))\"")
+           + turn(5, at: "2026-12-07T13:50:00.000Z"))
+    tick()
+    check("a long transcript line does not stall the turn ledger: the turn after it is counted",
+          listed()?["turnsCompleted"] as? Int == 5 && (listed()?["lastTurn"] as? [String: Any])?["turnId"] as? String == "P5")
+    tick()
+    check("…and an idle tick after it counts nothing more", listed()?["turnsCompleted"] as? Int == 5)
+    try? FileManager.default.removeItem(at: root)
 }

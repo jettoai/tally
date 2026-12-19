@@ -106,13 +106,13 @@ func quotaKnockHookRegistered(home: String?) -> Bool {
 /// silently, so nothing anywhere would say so - and for THIS registration a silent failure is not a
 /// feature that stays off, it is the fallback being switched off in favour of nothing.
 ///
-/// `isExecutableFile` is the whole test, and it is the right one call here because it FOLLOWS the
-/// link: a dangling symlink answers no. (The Integrations row next door has to work around exactly
-/// that behaviour, because it needs to tell a dangling link of ours from an empty path so it can
+/// `isRunnableFile` is the whole test (ProviderExecutable.swift): it FOLLOWS the link, so a dangling
+/// symlink answers no, and it refuses a directory, which `isExecutableFile` alone accepts (the x
+/// bit). (The Integrations row next door has to work around exactly that behaviour, because it needs to tell a dangling link of ours from an empty path so it can
 /// keep offering Remove; this asks a boolean about running a program, which is the question that
 /// answer already is.)
 func quotaKnockCLIDeliverable(at path: String = quotaKnockHookCLIPath) -> Bool {
-    FileManager.default.isExecutableFile(atPath: path)
+    isRunnableFile(path)
 }
 
 /// Whether a knock filed for a session in this config home would actually be delivered: both hooks

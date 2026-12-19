@@ -1,0 +1,23 @@
+{
+  "herdr": "0.9.1",
+  "note": "What a zsh pane reading raw bytes (stty -icanon -echo -icrnl) received. Requests: pane.send_text {pane_id, text} and pane.send_keys {pane_id, keys: [..]}; every success replies {\"type\":\"ok\"}.",
+  "send_text": [
+    {"text": "ab c", "bytes": ["61", "62", "20", "63"]},
+    {"text": "é中", "code_points": ["e9", "4e2d"]},
+    {"text": "p\nq", "bytes": ["70", "0a", "71"]},
+    {"text": "", "reply": "ok", "bytes": []}
+  ],
+  "send_keys": [
+    {"keys": ["enter"], "bytes": ["0d"]},
+    {"keys": ["a", "b"], "bytes": ["61", "62"]},
+    {"keys": ["ctrl+c"], "bytes": ["03"]}
+  ],
+  "gemini_0_35_3": {
+    "text_then_enter": [
+      {"gap_ms": 0, "result": "submitted: transcript shows the line, composer empty, spinner above the rule"},
+      {"gap_ms": 250, "result": "submitted: same"}
+    ],
+    "ctrl+u": "clears the input box",
+    "escape": "leaves shell mode; cancels a running request"
+  }
+}

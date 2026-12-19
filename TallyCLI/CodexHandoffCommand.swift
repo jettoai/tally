@@ -6,30 +6,29 @@ import Foundation
 
 /// What `tally account` addressed: a Codex window, something this command does not move with a
 /// reason, or nothing Codex (the Claude path carries on exactly as before).
-enum CodexAddress: Equatable {
-    case notCodex
-    case codex(String)
-    case refused(String)
-}
-
 /// `--session <pid>` names a window outright; without it the marker and the directory address it
 /// the way every other session command does. Only a Codex window answers `.codex`.
 func codexSessionAddressed(sessionPID: String?, cwd: String, marker: SessionMarkerTrust,
-                           dir: URL = supervisorStateDir) -> CodexAddress {
-    func isCodex(_ key: String) -> Bool { SessionMonitoring.read(pid: key, dir: dir)?.provider == "codex" }
+                           dir: URL = supervisorStateDir) -> FfiCodexAddress {
+    // A THIN PID LOOKUP ON PURPOSE: this names a supervisor to hand a request FILE to (the supervisor
+    // moves the account itself, under its own nonce and receipt), types nothing and writes to no
+    // window's composer, and a monitoring-only Codex supervisor, which has no send sidecar, must
+    // still be reachable. The window resolver (resolveSessionWindow) is for verbs that type or write
+    // into a window.
+    // Swift names the owner and reads the provider it published; Rust decides whether that is a Codex window.
+    let named: String?
     if let sessionPID {
         switch namedSession(sessionPID, dir: dir) {
-        case .session(let key), .monitoringOnly(let key):
-            return isCodex(key) ? .codex(key)
-                : .refused("--session moves Codex windows only; run `tally account <name>` inside that Claude session instead")
-        case .notRunning, .notSupervised:
-            return .refused("that pid is not a session this machine supervises")
+        case .session(let key), .monitoringOnly(let key): named = key
+        case .notRunning, .notSupervised: named = nil
         }
+    } else if case .session(let key) = marker.resolve(here: supervisorsInDirectory(cwd, dir: dir)) {
+        named = key
+    } else {
+        named = nil
     }
-    if case .session(let key) = marker.resolve(here: supervisorsInDirectory(cwd, dir: dir)), isCodex(key) {
-        return .codex(key)
-    }
-    return .notCodex
+    let provider = named.flatMap { SessionMonitoring.read(pid: $0, dir: dir)?.provider }
+    return sendCodexHandoffAddress(explicit: sessionPID != nil, owner: named, provider: provider)
 }
 
 /// Ask the supervisor of Codex window `pid` to continue its conversation on another Codex account.
@@ -41,6 +40,9 @@ func attemptCodexHandoff(_ intent: SwitchIntent, pid: String, snapshot: Snapshot
     var notes = notes
     let target: Snapshot.Account
     switch intent {
+    case .handoff:
+        return .refusal("--handoff does not apply to a Codex window yet: name the account instead, "
+                        + "`tally account <codex account> --session <pid>`", notes: notes)
     case .auto:
         return .refusal("--auto does not apply to a Codex window: it has no account pin to release",
                         notes: notes)

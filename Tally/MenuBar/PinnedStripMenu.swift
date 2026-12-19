@@ -32,6 +32,8 @@ enum PinnedStripMenu {
         for axis in PinnedAxis.allCases {
             add(PinnedStylePicker.label(axis), #selector(PinnedStripMenuTarget.pickAxis(_:)),
                 value: axis.rawValue, on: settings.pinnedAxis == axis)
+            // The edge strip has no direction: the choice stays listed and greyed, like the Display pane's row.
+            if settings.pinnedStyle == .edge { menu.items.last?.isEnabled = false }
         }
         menu.addItem(.separator())
         add(L("Open Settings…"), #selector(PinnedStripMenuTarget.openSettings), key: ",")
@@ -90,7 +92,7 @@ enum PinnedStripMenu {
         guard let url = WindowSnapshot.directory else { return }
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         let rows = menu.items.map { item in
-            item.isSeparatorItem ? "---" : (item.state == .on ? "[x] " : "    ") + item.title
+            item.isSeparatorItem ? "---" : (item.state == .on ? "[x] " : "    ") + item.title + (item.isEnabled ? "" : "  (disabled)")
                 + (item.keyEquivalent.isEmpty ? "" : "  (cmd-\(item.keyEquivalent))")
         }
         try? rows.joined(separator: "\n").write(to: url.appendingPathComponent("\(name).txt"), atomically: true, encoding: .utf8)

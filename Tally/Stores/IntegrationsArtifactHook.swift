@@ -65,15 +65,15 @@ extension IntegrationsStore {
     /// settings.json the discovery can no longer see was ever written to, so what was cleared leaves
     /// and what threw stays.
     static func removeArtifactHook(from files: [URL]) -> (remembered: [String]?, failure: Error?) {
-        var remembered: [String] = []
-        var failure: Error?
-        for file in files {
-            do { try removeArtifactHook(in: file) } catch {
-                failure = failure ?? error
-                remembered.append(file.path)
-            }
+        removalPass(files.map(\.path), owes: { settingsMayCarryArtifactHook(URL(fileURLWithPath: $0)) }) {
+            try removeArtifactHook(in: URL(fileURLWithPath: $0))
         }
-        return (remembered.isEmpty ? nil : remembered, failure)
+    }
+
+    /// Whether a settings.json still owes the retired hook's removal: it is there and carries it, or
+    /// is there and cannot be read. The `owes` of the pass above (there is no row to detect it on).
+    static func settingsMayCarryArtifactHook(_ file: URL) -> Bool {
+        receiptJSONOutstanding(file.path) { settingsWithoutArtifactHook($0) != nil }
     }
 
     /// Take the retired registration out of every settings.json it could be in, at launch.

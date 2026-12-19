@@ -14,10 +14,18 @@ import SwiftUI
 // same number and had been laid out as two separate rows of three, where nothing said which figure
 // belonged to which line (Albert, 2026-08-15: "is the current value even in there? it looks like
 // only peaks"). What is left on the first row is what has no shape: the fan-out and the writing.
-// The ports left this pair of rows altogether and went up to the identity line, being the one
+// The ports left this pair of rows altogether and are a column of the load line, being the one
 // reading here that is a fact about the machine rather than about the session
-// (`SessionCardView.sessionIdentityRow`).
+// (`SessionMachineRow`).
 extension SessionCardView {
+
+    /// What this session's process tree is doing, or nothing for a sleeping window: it has no
+    /// Claude Code under it, so a reading still in the store from before it slept (processes,
+    /// ports, background jobs) would describe a tree that is gone. Every card line that reads the
+    /// footprint goes through here.
+    var sessionCardFootprint: ProcessFootprint? {
+        row.state == .sleeping ? nil : ProcessFootprintStore.shared.footprints[row.id]
+    }
 
     /// Every field of the footprint, or nothing at all when this session's tree cannot be read: the
     /// numbers come from a store that samples whether or not this page is on screen, so "no entry"
@@ -27,7 +35,7 @@ extension SessionCardView {
     /// THE PLURALS ARE DECIDED HERE, where the bundle is, and the shape of the line is decided in a
     /// pure function the assertion harness can state without one (`ProcessTree.segments`).
     var sessionFootprintSegments: [ProcessFootprintSegment] {
-        guard let footprint = ProcessFootprintStore.shared.footprints[row.id] else { return [] }
+        guard let footprint = sessionCardFootprint else { return [] }
         return ProcessTree.segments(footprint,
                                     unit: L(footprint.processes == 1 ? "proc" : "procs"),
                                     agentUnit: L(footprint.agents == 1 ? "agent" : "agents"),
@@ -51,20 +59,20 @@ extension SessionCardView {
     /// What this session is holding open, in every spelling the identity row may choose from, widest
     /// and most informative first (`ProcessTree.portsSpellings`). Empty when it holds nothing.
     var sessionPortsSpellings: [String] {
-        guard let footprint = ProcessFootprintStore.shared.footprints[row.id] else { return [] }
+        guard let footprint = sessionCardFootprint else { return [] }
         return ProcessTree.portsSpellings(footprint)
     }
 
     /// The same ports with every name said and every port listed, whatever the row had room to
-    /// print (`SessionCardView.sessionIdentityRow` hands this to VoiceOver).
+    /// print (`SessionMachineRow` hands this to VoiceOver).
     var sessionPortsSpoken: String? {
-        guard let footprint = ProcessFootprintStore.shared.footprints[row.id] else { return nil }
+        guard let footprint = sessionCardFootprint else { return nil }
         return ProcessTree.portsSpoken(footprint)
     }
 
     /// The fields no shape is kept for, in the order the whole line is written in: how many agents
     /// are working and what is being written (`FootprintTrendMetric`). The three that DO have a
-    /// shape are drawn with it, one row down, and the ports are a line further up.
+    /// shape are drawn with it, in the trend row below, and the ports are a column of the load line.
     var sessionFootprintRest: [ProcessFootprintSegment] {
         sessionFootprintSegments.filter { FootprintTrendMetric($0.kind) == nil }
     }
@@ -160,8 +168,8 @@ extension SessionCardView {
     }
 }
 
-/// The identity row's ports, as the widest spelling that fits whole in the room the identity left
-/// (`SessionCardView.sessionIdentityRow`), or nothing when none does.
+/// The load line's ports, as the widest spelling that fits whole in the room its column has
+/// (`SessionMachineRow`), or nothing when none does.
 ///
 /// NOT A `ViewThatFits` (TALLY-8Z): the card is laid out again on every reading, and a
 /// `ViewThatFits` measures every candidate on every pass, on every card holding a port. The

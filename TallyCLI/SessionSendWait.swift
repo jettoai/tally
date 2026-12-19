@@ -69,6 +69,11 @@ let sessionInputWithdrawnExitCode: Int32 = 5
 /// dialog is answered, so a caller may retry; 3 asks the caller to read the reason first.
 let sessionInputComposerOnlyExitCode: Int32 = 6
 
+/// What a `tally session model` refused because the window is outside tmux exits on: its own code,
+/// so a caller can fall back to another way of changing the model (typing it) without parsing a
+/// sentence. Nothing was typed.
+let sessionModelNoTmuxExitCode: Int32 = 7
+
 /// The first release whose supervisor reads `SessionInputRequest.composerOnly`. Set to the version
 /// this change ships in.
 let sessionInputComposerOnlySince = "0.84.0"
@@ -78,14 +83,24 @@ let sessionInputComposerOnlySince = "0.84.0"
 /// FAIL-CLOSED: a version that cannot be read is refused, because the one supervisor that would
 /// mis-serve this line is an old one, and "unknown" includes it.
 func sessionInputComposerOnlyUnsupported(supervisorVersion: String?) -> String? {
-    if let supervisorVersion,
-       supervisorVersion.compare(sessionInputComposerOnlySince, options: .numeric)
-           != .orderedAscending { return nil }
-    let running = supervisorVersion.map { "runs \($0)" } ?? "does not report its version"
-    return "this session's supervisor \(running) and cannot honour --composer-only (it arrived "
-        + "in \(sessionInputComposerOnlySince)), so it would type the line into an open dialog; "
-        + "nothing was queued. Restart that session once (exit, then launch it again with "
-        + "`tally claude`) and it can be sent to from then on"
+    sendVersionRefusal(gate: .composerOnly, since: sessionInputComposerOnlySince, version: supervisorVersion,
+                       atLeast: versionAtLeast(supervisorVersion, sessionInputComposerOnlySince), reopenTarget: nil)
+}
+
+/// Whether `version` is `since` or later, compared as numbers (Foundation's `.numeric`); false when it reports none.
+func versionAtLeast(_ version: String?, _ since: String) -> Bool {
+    version.map { $0.compare(since, options: .numeric) != .orderedAscending } ?? false
+}
+
+/// The first release whose supervisor drives the /model menu for `tally session model`. An older
+/// one would type `/model` and leave the menu open, so this is a refusal, not a degradation.
+let sessionModelPickSince = "0.85.93"
+
+/// Why a model pick cannot be queued for a supervisor of this version, or nil when it can.
+/// FAIL-CLOSED on a version that cannot be read, like `sessionInputComposerOnlyUnsupported`.
+func sessionModelPickUnsupported(supervisorVersion: String?) -> String? {
+    sendVersionRefusal(gate: .modelPick, since: sessionModelPickSince, version: supervisorVersion,
+                       atLeast: versionAtLeast(supervisorVersion, sessionModelPickSince), reopenTarget: nil)
 }
 
 /// The first release whose supervisor answers a `tally session clear` by reopening the window as
@@ -100,15 +115,9 @@ let sessionClearReopenSince = "0.85.36"
 /// `sessionInputComposerOnlyUnsupported` does.
 func sessionClearReopenUnsupported(supervisorVersion: String?,
                                    reopenTarget: @autoclosure () -> String?) -> String? {
-    if let supervisorVersion,
-       supervisorVersion.compare(sessionClearReopenSince, options: .numeric)
-           != .orderedAscending { return nil }
-    guard let target = reopenTarget() else { return nil }
-    let running = supervisorVersion.map { "runs \($0)" } ?? "does not report its version"
-    return "this session's supervisor \(running) and will not reopen this window as \(target), "
-        + "this project's default provider (that arrived in \(sessionClearReopenSince)); it would "
-        + "only type /clear, so nothing was queued. Run `tally reload --self` first (the supervisor "
-        + "swaps in the installed build once this turn ends), then run `tally session clear` again"
+    let atLeast = versionAtLeast(supervisorVersion, sessionClearReopenSince)
+    return sendVersionRefusal(gate: .clearReopen, since: sessionClearReopenSince, version: supervisorVersion,
+                              atLeast: atLeast, reopenTarget: atLeast ? nil : reopenTarget())
 }
 
 /// `sessionClearReopenUnsupported` for the session at `sessionKey`, read off its state file. The
@@ -137,16 +146,16 @@ func sessionInputComposerOnlyRefusal(_ request: SessionInputRequest, dialogPossi
             + "nothing was typed (--composer-only)"
 }
 
-/// Take back an unanswered request, but only the one this caller wrote: true when the file on disk
-/// still carried `epoch` and has been removed. A different epoch, or no file, is left alone and
-/// answers false - the supervisor has already taken the line, and removing somebody else's would
-/// lose it.
-func sessionInputWithdraw(sessionKey: String, epoch: Int, dir: URL = sessionInputDir) -> Bool {
-    guard readSessionInputRequest(sessionKey: sessionKey, dir: dir)?.epoch == epoch else {
-        return false
+/// Take back an unanswered request, but only the one this caller wrote: true when the slot it was
+/// published in still holds that exact request and it has been removed. A different request (another
+/// epoch or another requestId), a request in the other slot, or no file is left alone and answers
+/// false - the supervisor has already taken the line, and removing somebody else's would lose it.
+func sessionInputWithdraw(sessionKey: String, request: SessionInputRequest, dir: URL = sessionInputDir) -> Bool {
+    guard let data = sessionInputData(request) else { return false }
+    // A pinned line is in its exact slot or, as a first prompt, in the first-prompt slot; the other compares unequal.
+    return (request.pin == nil ? [FfiSlotKind.plain] : [.exact, .firstPrompt]).contains {
+        removeSessionInputRequest(SessionInputSlot(request: request, kind: $0, sessionKey: sessionKey, data: data), dir: dir)
     }
-    clearSessionInputRequest(sessionKey: sessionKey, dir: dir)
-    return true
 }
 
 /// What a caller is told when its `--no-queue` line was withdrawn.
@@ -230,45 +239,8 @@ func sessionInputAbandonment(sessionKey: String,
 // MARK: - What the caller is told, and what it exits on
 
 // MOVED HERE FROM SessionInputCommand.swift (2026-08-18), which is over the size a file in
-// this repo may be: these two are the sentence and the code one ANSWER comes to, which is this
+// this repo may be: this is the code one ANSWER comes to (its sentence is in SessionLineVerdict.swift), which is this
 // file's subject, while that one keeps the grammar and the order of business.
-
-/// What to tell the caller about an answer. Pure, so every wording is assertable.
-///
-/// An outcome this build does not recognise is REPORTED VERBATIM rather than flattened into a
-/// generic failure: a CLI one version behind a supervisor is exactly the case where the word itself
-/// is the only information there is.
-func sessionInputMessage(_ result: SessionInputResult, sessionKey: String) -> String {
-    // Appended to EVERY wording, the successes included. A delivery does not normally carry one, but
-    // a supervisor from a later build may say something alongside an outcome this one already
-    // understands, and dropping it because the news was good is how a channel loses exactly the
-    // sentence somebody added for a reason.
-    let detail = result.detail.map { " (\($0))" } ?? ""
-    switch result.resolved {
-    case .submitted: return "sent to session \(sessionKey)\(detail)"
-    case .unconfirmedInput: return "unconfirmed: inspect session \(sessionKey) before retrying\(detail)"
-    case .refusedUnsafeInput: return "refused: cannot verify the Codex composer is empty\(detail)"
-    case .refusedTooLong: return "refused: too long\(detail)"
-    case .refusedNotReporting:
-        return "refused: session \(sessionKey) never reported what it was doing, so nothing was "
-            + "typed into it\(detail)"
-    case .refusedExpired:
-        return "refused: session \(sessionKey) never reached a moment this could be typed at"
-            + "\(detail)"
-    case .failedTTY: return "failed: the session's terminal refused the write\(detail)"
-    case .refusedDialog:
-        return "refused: a dialog may be standing in front of session \(sessionKey)'s composer, "
-            + "so nothing was typed\(detail)"
-    case .movedAccount:
-        // A DELIVERY WORDED AS WHAT HAPPENED rather than as "sent": nothing was typed into session
-        // \(sessionKey), and a caller told it was would go looking for the line in a conversation
-        // that no longer exists. What it asked for - an empty window - is what it got.
-        return "window closed by moving session \(sessionKey)\(detail)"
-    case .reopenedProvider: return "window closed by reopening session \(sessionKey)\(detail)"
-    case .refusedReopenHeld: return "refused: session \(sessionKey) was left as it was\(detail)"
-    case nil: return "the supervisor answered \"\(result.outcome)\"\(detail)"
-    }
-}
 
 /// The exit code one run ends on, for the one ending that has an answer to read: 0 it landed, 3 it
 /// was refused with a reason. 6 is the one refusal with a code of its own: a --composer-only line
@@ -283,8 +255,7 @@ func sessionInputMessage(_ result: SessionInputResult, sessionKey: String) -> St
 /// code of its own was weighed and refused: every caller of this is a hand-over that reads non-zero
 /// as "fall back to doing it by hand", and a queued line is not a failure to fall back from.
 func sessionInputExitCode(_ result: SessionInputResult) -> Int32 {
-    if result.resolved == .refusedDialog { return sessionInputComposerOnlyExitCode }
-    return result.delivered ? 0 : 3
+    sendAnsweredExitCode(outcome: result.outcome)
 }
 
 /// What a caller is told when the supervisor about to read its request is not this build, or nil
@@ -306,12 +277,7 @@ func sessionInputExitCode(_ result: SessionInputResult) -> Int32 {
 /// enum case, and what its terms are is not knowable from here - so the sentence names the version
 /// whose behaviour is known and says "that build's terms" for the rest.
 func sessionInputSkewNote(_ honourability: RequestHonourability) -> String? {
-    guard honourability == .afterSelfUpdate else { return nil }
-    return "this session runs a supervisor from another build: it replaces itself with the "
-        + "installed one at the next idle moment, and until then this line is served on that "
-        + "build's terms rather than these. A supervisor from before 0.58.0 holds a queued line "
-        + "for 120s instead of \(Int(sessionInputQueuedLife))s and refuses it when they run out, "
-        + "whatever this command printed"
+    sendSkewNote(honourability: honourability.ffi, queuedLife: UInt32(sessionInputQueuedLife))
 }
 
 /// What a caller is told when the grace ends with no answer: the line is queued.

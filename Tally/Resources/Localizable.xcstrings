@@ -1,6 +1,1715 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Local event hooks": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "本機事件 Hook" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "本地事件 Hook" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ローカルイベントフック" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "로컬 이벤트 훅" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Yerel olay kancaları" } }
+      }
+    },
+    "Hook configuration": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "Hook 設定檔" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "Hook 配置文件" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "フック設定ファイル" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "훅 설정 파일" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Kanca yapılandırması" } }
+      }
+    },
+    "Run your own scripts on quota or session events. Check with ty hooks check.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "在額度或工作階段狀態改變時執行自訂腳本。用 ty hooks check 檢查設定。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在额度或会话状态变化时运行自定义脚本。使用 ty hooks check 检查配置。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "残量やセッションの変化に応じてスクリプトを実行します。ty hooks check で設定を確認できます。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "한도 또는 세션 상태가 바뀌면 스크립트를 실행합니다. ty hooks check로 설정을 확인하세요." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Kota veya oturum olaylarında betik çalıştırın. ty hooks check ile doğrulayın." } }
+      }
+    },
+    "Show in Finder": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "在 Finder 中顯示" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在访达中显示" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Finder に表示" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "Finder에서 보기" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Finder’da göster" } }
+      }
+    },
+    "Could not open hook configuration": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "無法開啟 Hook 設定檔" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "无法打开 Hook 配置文件" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "フック設定を開けませんでした" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "훅 설정 파일을 열 수 없습니다" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Kanca yapılandırması açılamadı" } }
+      }
+    },
+    "Claude quota warnings": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "Claude 額度提醒" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "Claude 额度提醒" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Claude の使用枠の通知" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "Claude 사용량 알림" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Claude kota uyarıları" } }
+      }
+    },
+    "Warning threshold": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "提醒門檻" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "提醒阈值" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "通知する残量" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "알림 기준" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Uyarı eşiği" } }
+      }
+    },
+    "0% warns only when quota is exhausted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "設為 0% 時，額度用完才提醒。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "设为 0% 时，仅在额度用尽时提醒。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "0% にすると、使い切ったときだけ通知します。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "0%로 설정하면 한도를 소진했을 때만 알립니다." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "%0 seçerseniz yalnızca kota tükendiğinde uyarı alırsınız." } }
+      }
+    },
+    "Session messages": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "工作階段訊息" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "会话消息" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "セッションへのメッセージ" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "세션 메시지" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Oturum iletileri" } }
+      }
+    },
+    "Local hooks still run when messages are off.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "關閉訊息後，仍可透過本機 Hook 收到提醒。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "关闭消息后，本地 Hook 仍可接收提醒。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "メッセージをオフにしてもローカルフックは動作します。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "메시지를 꺼도 로컬 훅은 실행됩니다." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "İletiler kapalıyken de yerel kancalar çalışır." } }
+      }
+    },
+    "Status only": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "只顯示狀態" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "仅显示状态" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "状態のみ" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "상태만 표시" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Yalnızca durum" } }
+      }
+    },
+    "Suggest switching": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "建議切換帳號" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "建议切换账号" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "切り替えを提案" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "계정 전환 제안" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Geçiş öner" } }
+      }
+    },
+    "Could not save quota warning settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "無法儲存額度提醒設定" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "无法保存额度提醒设置" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "使用枠の通知設定を保存できませんでした" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "사용량 알림 설정을 저장할 수 없습니다" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Kota uyarısı ayarları kaydedilemedi" } }
+      }
+    },
+    "Reply reminders": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "待回覆提醒" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "待回复提醒" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "返信のリマインダー" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "답변 알림" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Yanıt hatırlatıcıları" } }
+      }
+    },
+    "Edge strip reminders": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "瀏海提醒" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "边缘栏提醒" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "エッジバーのリマインダー" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "가장자리 막대 알림" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Kenar çubuğu hatırlatıcıları" } }
+      }
+    },
+    "Show questions and approvals for 5 seconds. The red dot stays until you respond.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "有提問或需要授權時，瀏海展開 5 秒。收起後保留紅點，直到你回應。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "有提问或需要授权时，边缘栏展开 5 秒。收起后保留红点，直到你回应。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "質問や承認の依頼を 5 秒間表示します。応答するまで赤い点が残ります。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "질문이나 승인 요청을 5초 동안 표시합니다. 응답할 때까지 빨간 점이 남습니다." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Soruları ve onay isteklerini 5 saniye gösterir. Yanıt verene kadar kırmızı nokta kalır." } }
+      }
+    },
+    "macOS notifications": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "macOS 通知" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "macOS 通知" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "macOS 通知" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "macOS 알림" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "macOS bildirimleri" } }
+      }
+    },
+    "Notify me if a question or approval is still waiting after 30 seconds.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "提問或授權請求等了 30 秒還沒回應時，傳送系統通知。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "提问或授权请求等待 30 秒后仍未回应时，发送系统通知。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "質問や承認の依頼に 30 秒間応答がない場合に通知します。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "질문이나 승인 요청에 30초 동안 응답하지 않으면 알림을 보냅니다." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Bir soru veya onay isteği 30 saniye sonra hâlâ bekliyorsa bildirim gönderir." } }
+      }
+    },
+    "Clear search": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "清除搜尋" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "清除搜索" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "検索をクリア" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "검색 지우기" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Aramayı temizle" } }
+      }
+    },
+    "Search projects, agents or accounts": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "搜尋專案、代理或帳號" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "搜索项目、代理或账号" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "プロジェクト、エージェント、アカウントを検索" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "프로젝트, 에이전트 또는 계정 검색" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Proje, ajan veya hesap ara" } }
+      }
+    },
+    "Awaiting reply": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "待回覆" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "待回复" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "返信待ち" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "답변 대기" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Yanıt bekliyor" } }
+      }
+    },
+    "Separate project or user rules are kept. Manage them with ty harness status.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "保留另行安裝的專案或個人規則。用 ty harness status 查看。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "保留单独安装的项目或个人规则。用 ty harness status 查看。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "個別のプロジェクトやユーザーのルールは保持されます。ty harness status で確認できます。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "별도의 프로젝트 및 사용자 규칙은 유지됩니다. ty harness status 명령으로 확인하세요." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Ayrı proje ve kullanıcı kuralları korunur. ty harness status ile kontrol edin." } }
+      }
+    },
+    "Uninstall Tally": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "解除安裝 Tally" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "卸载 Tally" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Tally をアンインストール" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "Tally 제거" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Tally uygulamasını kaldır" } }
+      }
+    },
+    "Uninstall Tally?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "要解除安裝 Tally 嗎？" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "要卸载 Tally 吗？" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Tally をアンインストールしますか？" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "Tally를 제거할까요?" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Tally kaldırılsın mı?" } }
+      }
+    },
+    "Tally was not moved to the Trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "Tally 尚未移到垃圾桶" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "Tally 尚未移到废纸篓" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Tally はゴミ箱に移動されませんでした" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "Tally가 휴지통으로 이동되지 않았습니다" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Tally Çöp Sepeti’ne taşınmadı" } }
+      }
+    },
+    "Remove Tally commands, guides, hooks, login item and Tally additions to user and project rules. Move this app to the Trash. Keep your accounts, conversations and your own rules.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "會移除 Tally 管理的指令、指南、Hook、登入項目，以及 Tally 加入個人和專案規則的內容，再將 App 移到垃圾桶。你的帳號、對話和自訂規則會保留。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "将移除 Tally 管理的命令、指南、Hook、登录项以及 Tally 添加到个人和项目规则的内容，再将应用移到废纸篓。保留你的账号、对话和自定义规则。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Tally のコマンド、ガイド、フック、ログイン項目とユーザーやプロジェクトのルールに Tally が追加した部分を削除し、アプリをゴミ箱に移動します。アカウント、会話、独自のルールは保持されます。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "Tally 명령, 가이드, 훅, 로그인 항목과 사용자 및 프로젝트 규칙에 Tally가 추가한 부분을 제거하고 앱을 휴지통으로 옮깁니다. 계정, 대화 및 사용자 규칙은 유지됩니다." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Tally komutlarını, kılavuzlarını, hooklarını, giriş öğesini ve kurallara eklediği bölümleri silip uygulamayı Çöp Sepeti’ne taşır. Hesaplarınız, sohbetleriniz ve kendi kurallarınız korunur." } }
+      }
+    },
+    "Some integrations still need attention. Review Settings > Integrations.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "部分整合仍需要處理，請到「設定 > 整合」查看。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "部分集成仍需处理，请前往“设置 > 集成”查看。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "「設定 > 連携」で未処理の項目を確認してください。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "설정 > 통합에서 확인이 필요한 항목을 검토하세요." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Bazı entegrasyonları Ayarlar > Entegrasyonlar bölümünden kontrol edin." } }
+      }
+    },
+    "Set up AI assistant integration": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "設定 AI 助理整合" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "设置 AI 助手集成" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "AI アシスタント連携を設定" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "AI 어시스턴트 연동 설정" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "AI asistanı entegrasyonunu kur" } }
+      }
+    },
+    "Install ty, the assistant guide, and inbox hooks when you finish. Project rules are not changed. Manage this later in Settings > Integrations.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "完成時安裝 ty、助理指南與收件匣 hooks，不會變更專案規則。之後可在「設定 > 整合」管理。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "完成时安装 ty、助手指南和收件箱 hooks，不会更改项目规则。之后可在“设置 > 集成”中管理。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "完了時に ty、アシスタントガイド、受信トレイのフックをインストールします。プロジェクトのルールは変更しません。後から設定 > 連携で管理できます。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "완료할 때 ty, 어시스턴트 가이드 및 받은 편지함 훅을 설치합니다. 프로젝트 규칙은 변경하지 않습니다. 나중에 설정 > 연동에서 관리할 수 있습니다." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Bitirdiğinizde ty, asistan kılavuzu ve gelen kutusu hookları yüklenir. Proje kuralları değiştirilmez. Daha sonra Ayarlar > Entegrasyonlar bölümünden yönetebilirsiniz." } }
+      }
+    },
+    "Finish and Set Up": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "完成並設定" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "完成并设置" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "完了して設定" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "완료 및 설정" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Bitir ve Kur" } }
+      }
+    },
+    "Your terminal may use a different command. Run ~/.local/bin/ty ls to list Tally windows.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "終端機可能找不到 Tally 的捷徑。請用 ~/.local/bin/ty ls 列出視窗。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "终端可能找不到 Tally 的快捷方式。请用 ~/.local/bin/ty ls 列出窗口。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ターミナルで別のコマンドが選ばれる場合は ~/.local/bin/ty ls で Tally のウインドウを表示できます。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "터미널에서 다른 명령을 사용할 수 있습니다. ~/.local/bin/ty ls 명령으로 Tally 창을 확인하세요." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Terminal başka bir komut kullanabilir. Tally pencerelerini görmek için ~/.local/bin/ty ls çalıştırın." } }
+      }
+    },
+    "Your terminal already has another ty command. It will be kept. You can still install the guide separately.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "終端機已有其他 ty 指令，會原樣保留。仍可單獨安裝助理指南。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "终端已有其他 ty 命令，将原样保留。仍可单独安装助手指南。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ターミナルの既存の ty コマンドは保持されます。ガイドは個別にインストールできます。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "터미널에 있는 기존 ty 명령은 유지됩니다. 안내서만 별도로 설치할 수 있습니다." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Terminalinizdeki mevcut ty komutu korunur. Kılavuzu ayrı kurabilirsiniz." } }
+      }
+    },
+    "Setup needs attention. Choose Manage for details.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "設定需要修復，按「管理」查看詳情。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "设置需要修复，点击“管理”查看详情。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "設定の確認が必要です。「管理」で詳細を確認できます。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "설정을 확인해야 합니다. 관리에서 자세히 확인하세요." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Kurulumunuzu kontrol edin. Ayrıntılar için Yönet’i seçin." } }
+      }
+    },
+    "Set Up AI Assistant": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "設定 AI 助理" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "设置 AI 助手" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "AI アシスタントを設定" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "AI 도우미 설정" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Yapay zekâ asistanını ayarla" } }
+      }
+    },
+    "Repair": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "修復" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "修复" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "修復" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "복구" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Onar" } }
+      }
+    },
+    "Manage": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "管理" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "管理" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "管理" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "관리" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Yönet" } }
+      }
+    },
+    "Individual components": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "個別管理指令與助理工具" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "单独管理命令和助手工具" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "コマンドとツールを個別に管理" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "명령어와 도구 개별 관리" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Komut ve araçları ayrı yönet" } }
+      }
+    },
+    "Open a new conversation and ask your assistant to list your Tally windows.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "開啟新對話，試著問助理「幫我列出 Tally 視窗」。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "打开新对话，试着请助手列出 Tally 窗口。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "新しい会話で「Tally のウインドウを一覧表示して」と頼んでみましょう。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "새 대화에서 Tally 창 목록을 보여 달라고 요청하세요." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Yeni bir sohbette asistanınızdan Tally pencerelerini listelemesini isteyin." } }
+      }
+    },
+    "Set up ty, the agent guide and inbox reminders for detected accounts. Project rules stay unchanged.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "為偵測到的帳號安裝 ty 指令、操作指南和收件提醒。保留原有專案規則。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "为检测到的账户安装 ty 命令、操作指南和收件提醒。保留原有项目规则。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "検出したアカウントに ty、操作ガイド、受信通知を設定します。プロジェクトのルールは変更しません。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "감지된 계정에 ty 명령어, 사용 안내서, 수신 알림을 설정합니다. 프로젝트 규칙은 유지됩니다." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Bulunan hesaplara ty komutunu, kılavuzu ve gelen kutusu uyarılarını kurar. Proje kuralları korunur." } }
+      }
+    },
+    "Remove agent setup?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "移除 AI 助理整合？" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "移除 AI 助手集成？" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "AI アシスタントの連携を解除しますか？" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "AI 도우미 연동을 삭제할까요?" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Asistan kurulumu kaldırılsın mı?" } }
+      }
+    },
+    "Removes the app shortcut, guide and reminders. Keeps conversations, project rules and separately installed commands.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "會移除 App 安裝的捷徑、指南及提醒，保留對話、專案規則和另外安裝的指令。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "将移除应用安装的快捷方式、指南和提醒，保留对话、项目规则和单独安装的命令。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "アプリのショートカット、ガイド、通知を削除します。会話、プロジェクトのルール、別途インストールしたコマンドは残ります。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "앱이 설치한 바로가기, 안내서와 알림을 삭제합니다. 대화, 프로젝트 규칙과 별도로 설치한 명령어는 유지됩니다." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Uygulama kısayolunu, kılavuzu ve uyarıları kaldırır. Sohbetler, proje kuralları ve ayrıca kurulan komutlar korunur." } }
+      }
+    },
+    "Another file uses ~/.local/bin/ty and will be kept. You can still install the guide separately.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "~/.local/bin/ty 已有其他檔案，會原樣保留。仍可單獨安裝助理指南。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "~/.local/bin/ty 已有其他文件，将原样保留。仍可单独安装助手指南。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "~/.local/bin/ty に既存のファイルがあるため保持します。ガイドは個別にインストールできます。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "~/.local/bin/ty에 있는 다른 파일은 유지됩니다. 안내서만 별도로 설치할 수 있습니다." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "~/.local/bin/ty konumundaki diğer dosya korunur. Kılavuzu ayrı kurabilirsiniz." } }
+      }
+    },
+    "Your separately installed ty stays under your control.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已保留你另外安裝的 ty，由你自行更新和移除。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已保留你单独安装的 ty，请自行更新和移除。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "別途インストールした ty の更新と削除は手動で行ってください。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "별도로 설치한 ty는 직접 업데이트하고 삭제할 수 있습니다." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Ayrı kurduğunuz ty komutunun yönetimi sizde kalır." } }
+      }
+    },
+    "Could not install ty. Check for another ty command or a missing app helper.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "無法設定 ty。請確認是否已有同名指令，或 App 缺少指令工具。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "无法设置 ty。请检查是否已有同名命令，或应用缺少命令工具。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ty を設定できません。同名のコマンドやアプリ内のツールの有無を確認してください。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "ty를 설정할 수 없습니다. 같은 이름의 명령어나 앱 도구 누락 여부를 확인하세요." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "ty kurulamadı. Başka bir ty komutu veya eksik uygulama aracı olup olmadığını kontrol edin." } }
+      }
+    },
+    "Preferred terminal": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "偏好的終端機" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "首选终端" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "優先するターミナル" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "선호하는 터미널" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Tercih edilen terminal" } }
+      }
+    },
+    "Automatic": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "自動" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "自动" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "自動" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "자동" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Otomatik" } }
+      }
+    },
+    "Existing sessions stay in their original terminal. This choice applies when reconnecting.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "優先回到原本的視窗，需要重新連線時才用這項設定。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "优先返回原窗口，仅在需要重新连接时使用此设置。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "元のウインドウを優先し、再接続するときだけこの設定を使います。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "기존 창을 우선 사용하며 다시 연결할 때만 이 설정을 적용합니다." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Önce özgün pencereye dönülür. Bu tercih yalnızca yeniden bağlanırken kullanılır." } }
+      }
+    },
+    "Automatic suggests your last active terminal. At startup it checks visible terminal windows first, then the system default for .command files.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "自動模式會建議最近使用的終端機。剛啟動時會先看畫面上最前面的終端機，再參考系統開啟 .command 檔的預設程式。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "自动模式推荐最近使用的终端。启动时先查看屏幕上最前面的终端，再参考系统打开 .command 文件的默认应用。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "自動では最後に使ったターミナルを提案します。起動時は画面上で一番手前のターミナルを優先し、次に .command ファイルの既定のアプリを確認します。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "자동 모드는 최근 사용한 터미널을 제안합니다. 시작할 때는 화면에서 가장 앞에 있는 터미널을 먼저 확인한 다음 .command 파일의 기본 앱을 확인합니다." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Otomatik mod son kullanılan terminali önerir. Başlangıçta önce ekranda en öndeki terminali, ardından .command dosyaları için sistemin varsayılan uygulamasını kontrol eder." } }
+      }
+    },
+    "Reconnect in %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "在 %@ 重新連線" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在 %@ 中重新连接" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%@ で再接続" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "%@에서 다시 연결" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "%@ ile yeniden bağlan" } }
+      }
+    },
+    "Reconnect with…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "使用其他終端機重新連線…" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "使用其他终端重新连接…" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "別のターミナルで再接続…" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "다른 터미널로 다시 연결…" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Başka bir terminalle yeniden bağlan…" } }
+      }
+    },
+    "Could not locate this session’s terminal. Refresh the session list and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "找不到這個工作階段的終端，請重新整理工作階段清單後再試。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "找不到此会话的终端，请刷新会话列表后重试。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "このセッションの端末が見つかりません。一覧を更新してもう一度お試しください。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "이 세션의 터미널을 찾을 수 없습니다. 세션 목록을 새로 고친 후 다시 시도하세요." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Bu oturumun terminali bulunamadı. Oturum listesini yenileyip tekrar deneyin." } }
+      }
+    },
+    "Reconnect in a new Herdr tab": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "在 Herdr 新分頁接回" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在 Herdr 新标签页中重新连接" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Herdr の新しいタブで再接続" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "Herdr 새 탭에서 다시 연결" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Yeni Herdr sekmesinde yeniden bağlan" } }
+      }
+    },
+    "Create Herdr space: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "建立 Herdr 空間：%@" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "创建 Herdr 空间：%@" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Herdr スペースを作成：%@" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "Herdr 공간 만들기: %@" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Herdr alanı oluştur: %@" } }
+      }
+    },
+    "New Herdr tab in %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "在 %@ 開啟 Herdr 新分頁" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在 %@ 中打开 Herdr 新标签页" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%@ に Herdr の新しいタブを開く" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "%@에 Herdr 새 탭 열기" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "%@ içinde yeni Herdr sekmesi" } }
+      }
+    },
+    "Reconnect in Herdr…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "在 Herdr 重新連線…" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "在 Herdr 中重新连接…" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Herdr で再接続…" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "Herdr에서 다시 연결…" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Herdr ile yeniden bağlan…" } }
+      }
+    },
+    "Copy command: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "複製指令「%@」" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "复制命令「%@」" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "コマンド「%@」をコピー" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "명령어 복사 ‹%@›" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Komutu kopyala (%@)" } }
+      }
+    },
+    "%1$lld of %2$lld waiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "%1$lld 待回覆 · 共 %2$lld 個視窗" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "%1$lld 待回复 · 共 %2$lld 个窗口" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%2$lld 窓中 %1$lld 件が返信待ち" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "창 %2$lld개 중 %1$lld개 응답 대기" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "%1$lld / %2$lld yanıt bekliyor" } }
+      }
+    },
+    "Status unknown for %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "其中 %lld 個狀態未知" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "其中 %lld 个状态未知" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "うち %lld 件は状態不明" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "이 중 %lld개 상태 미확인" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "%lld tanesinin durumu bilinmiyor" } }
+      }
+    },
+    "Local data": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "本機資料" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "本机数据" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ローカルデータ" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "로컬 데이터" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Yerel veriler" } }
+      }
+    },
+    "Demo data": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "展示資料" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "演示数据" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "デモデータ" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "데모 데이터" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Demo verileri" } }
+      }
+    },
+    "System alerts": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "系統警示" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "系统警报" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "システム通知" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "시스템 알림" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Sistem uyarıları" } }
+      }
+    },
+    "Drag to any screen edge. The strip turns automatically. Hover for details or click to pin.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "拖到螢幕任一邊就會吸附並自動轉向。移入查看詳情，點一下釘選。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "拖到屏幕任一边即可吸附并自动转向。悬停查看详情，单击固定。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "画面の端にドラッグすると向きが自動で変わります。ポインタを重ねると詳細が表示され、クリックで固定できます。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "화면 가장자리로 드래그하면 방향이 자동으로 바뀝니다. 마우스를 올려 자세히 보거나 클릭해 고정하세요." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Herhangi bir ekran kenarına sürükleyin. Şerit otomatik döner. Ayrıntılar için üzerine gelin, sabitlemek için tıklayın." } }
+      }
+    },
+    "Keep the full panel on screen and switch tabs at any time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "完整面板會留在螢幕上，隨時都能切換分頁。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "完整面板会保留在屏幕上，可随时切换标签页。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "パネル全体を表示したまま、いつでもタブを切り替えられます。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "전체 패널을 화면에 유지하고 언제든지 탭을 전환하세요." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Tam paneli ekranda tutun ve istediğiniz zaman sekmeler arasında geçiş yapın." } }
+      }
+    },
+    "Needs you": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "要你" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "需要你" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "対応待ち" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "확인 필요" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Bekliyor" } }
+      }
+    },
+    "Running": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "跑中" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "运行中" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "実行中" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "실행 중" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Çalışıyor" } }
+      }
+    },
+    "Asleep": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "睡眠" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "睡眠" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "スリープ" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "절전" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Uyuyor" } }
+      }
+    },
+    "Idle": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "閒置" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "空闲" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "待機中" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "유휴" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Boşta" } }
+      }
+    },
+    "Unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "未知" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "未知" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "不明" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "알 수 없음" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Bilinmiyor" } }
+      }
+    },
+    "Ended": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已結束" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已结束" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "終了" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "종료됨" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Bitti" } }
+      }
+    },
+    "%lld outside": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "外部 %lld" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "外部 %lld" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "外部 %lld" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "외부 %lld" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "%lld dışarıda" } }
+      }
+    },
+    "%lld%% left": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "剩 %lld%%" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "剩余 %lld%%" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "残り %lld%%" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "%lld%% 남음" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "%%%lld kaldı" } }
+      }
+    },
+    "? left": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "剩 ?" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "剩余 ?" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "残り ?" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "남음 ?" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "kalan ?" } }
+      }
+    },
+    "Unknown account": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "未知帳號" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "未知账号" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "不明なアカウント" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "알 수 없는 계정" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Bilinmeyen hesap" } }
+      }
+    },
+    "Rescan": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "重新掃描" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "重新扫描" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "再スキャン" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "다시 검색" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Yeniden tara" } }
+      }
+    },
+    "This Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "這台 Mac" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "这台 Mac" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "この Mac" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "이 Mac" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Bu Mac" } }
+      }
+    },
+    "expanded": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已展開" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已展开" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "展開済み" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "펼침" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "açık" } }
+      }
+    },
+    "collapsed": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已收合" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已收起" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "折りたたみ済み" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "접힘" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "kapalı" } }
+      }
+    },
+    "Claude and Codex sessions outside Tally, including ones started by a command in a Tally window": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "不在 Tally 監督下的 Claude 與 Codex，包含 Tally 視窗內指令開的" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "不在 Tally 监督下的 Claude 与 Codex，包含 Tally 窗口内命令开的" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "Tally の管理外の Claude と Codex（Tally のウィンドウ内のコマンドで起動したものを含む）" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "Tally 감독 밖의 Claude와 Codex (Tally 창 안의 명령으로 시작한 것 포함)" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Tally'nin gözetimi dışındaki Claude ve Codex oturumları (Tally penceresindeki komutla başlatılanlar dahil)" } }
+      }
+    },
+    "%lld windows": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": { "variations": { "plural": {
+          "one": { "stringUnit": { "state": "translated", "value": "%lld window" } },
+          "other": { "stringUnit": { "state": "translated", "value": "%lld windows" } }
+        } } },
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "%lld 個視窗" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "%lld 个窗口" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%lld ウィンドウ" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "창 %lld개" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "%lld pencere" } }
+      }
+    },
+    "%@ needs you": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "%@ 需要你" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "%@ 需要你" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%@ があなたを待っています" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "%@에서 확인이 필요합니다" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "%@ senin için bekliyor" } }
+      }
+    },
+    "A window needs you": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "有視窗需要你" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "有窗口需要你" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "ウィンドウがあなたを待っています" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "확인이 필요한 창이 있습니다" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Bir pencere senin için bekliyor" } }
+      }
+    },
+    "A permission prompt is waiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "有一個權限確認在等你" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "有一个权限确认在等你" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "権限の確認が待っています" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "권한 확인이 대기 중입니다" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Bir izin istemi bekliyor" } }
+      }
+    },
+    "A question is waiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "有一個問題在等你回答" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "有一个问题在等你回答" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "質問が回答を待っています" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "답변을 기다리는 질문이 있습니다" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Yanıt bekleyen bir soru var" } }
+      }
+    },
+    "Continue on the new account": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在新帳號上接續"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在新账号上接续"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいアカウントで続行"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새 계정에서 이어가기"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeni hesapta devam et"
+          }
+        }
+      }
+    },
+    "Answers Claude Code's account check after Tally moves a session.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally 搬移 session 後，替你回答 Claude Code 的帳號確認。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally 移动 session 后，替你回答 Claude Code 的账号确认。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally がセッションを移した後、Claude Code のアカウント確認に応答します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally가 세션을 옮긴 뒤 Claude Code의 계정 확인에 응답합니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally bir oturumu taşıdıktan sonra Claude Code'un hesap sorusunu yanıtlar."
+          }
+        }
+      }
+    },
+    "When Tally moves a conversation to another account, Claude Code can stop it and ask which account it belongs to. With this on, Tally picks \"Copy to <account> and continue\" for you, only for moves Tally made in the last two minutes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally 把對話搬到另一個帳號後，Claude Code 可能會停下來問這段對話屬於哪個帳號。打開後，Tally 會替你選「Copy to <帳號> and continue」，只限 Tally 自己在兩分鐘內做的搬移。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally 把对话移到另一个账号后，Claude Code 可能会停下来问这段对话属于哪个账号。打开后，Tally 会替你选“Copy to <账号> and continue”，只限 Tally 自己在两分钟内做的移动。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally が会話を別のアカウントへ移すと、Claude Code が止まってどのアカウントの会話かを尋ねることがあります。オンにすると、Tally が過去 2 分以内に自分で行った移動に限り、「Copy to <アカウント> and continue」を代わりに選びます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally가 대화를 다른 계정으로 옮기면 Claude Code가 멈추고 이 대화가 어느 계정 것인지 물을 수 있습니다. 켜 두면 Tally가 최근 2분 안에 직접 옮긴 경우에만 \"Copy to <계정> and continue\"를 대신 선택합니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally bir konuşmayı başka bir hesaba taşıdığında Claude Code durup konuşmanın hangi hesaba ait olduğunu sorabilir. Bu açıkken Tally, yalnızca son iki dakika içinde kendi yaptığı taşımalarda \"Copy to <hesap> and continue\" seçeneğini sizin yerinize seçer."
+          }
+        }
+      }
+    },
+    "Copy conversations when Tally moves them?": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally 搬移對話時要複製對話嗎？"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally 移动对话时要复制对话吗？"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally が会話を移すときに会話をコピーしますか？"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally가 대화를 옮길 때 대화를 복사할까요?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally konuşmaları taşırken kopyalasın mı?"
+          }
+        }
+      }
+    },
+    "When Tally moves a conversation to another account, it will press \"Copy to <account> and continue\" in Claude Code's confirmation for you. The conversation's history and the files Claude read are copied to that account; if the two accounts belong to different organizations, that shares them with the other organization. Every move leaves one more full copy of the conversation.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally 把對話搬到另一個帳號時，會替你在 Claude Code 的確認框按「Copy to <帳號> and continue」。對話歷史與 Claude 讀過的檔案會複製到那個帳號；兩個帳號屬於不同組織時，等於分享給另一個組織。每次搬移都會多一份完整的對話檔。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally 把对话移到另一个账号时，会替你在 Claude Code 的确认框按“Copy to <账号> and continue”。对话历史与 Claude 读过的文件会复制到那个账号；两个账号属于不同组织时，等于分享给另一个组织。每次移动都会多一份完整的对话文件。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally が会話を別のアカウントへ移すとき、Claude Code の確認で「Copy to <アカウント> and continue」を代わりに押します。会話の履歴と Claude が読んだファイルはそのアカウントにコピーされます。2 つのアカウントが別の組織に属する場合、それはもう一方の組織と共有することになります。移動のたびに会話の完全なコピーが 1 つ増えます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally가 대화를 다른 계정으로 옮길 때 Claude Code 확인 창에서 \"Copy to <계정> and continue\"를 대신 누릅니다. 대화 기록과 Claude가 읽은 파일이 그 계정으로 복사됩니다. 두 계정이 서로 다른 조직에 속하면 다른 조직과 공유하는 것이 됩니다. 옮길 때마다 대화의 전체 사본이 하나씩 늘어납니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally bir konuşmayı başka bir hesaba taşırken Claude Code onayında sizin yerinize \"Copy to <hesap> and continue\" seçeneğine basar. Konuşmanın geçmişi ve Claude'un okuduğu dosyalar o hesaba kopyalanır; iki hesap farklı kuruluşlara aitse bu, onları diğer kuruluşla paylaşmak demektir. Her taşıma, konuşmanın tam bir kopyasını daha bırakır."
+          }
+        }
+      }
+    },
+    "5-hour reset available": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 小時重置可用"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 小时重置可用"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 時間リセット利用可"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5시간 리셋 사용 가능"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 saatlik sıfırlama kullanılabilir"
+          }
+        }
+      }
+    },
+    "5-hour reset used": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 小時重置已用"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 小时重置已用"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 時間リセット使用済み"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5시간 리셋 사용함"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 saatlik sıfırlama kullanıldı"
+          }
+        }
+      }
+    },
+    "5-hour reset used · back in %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 小時重置已用 · %@ 後恢復"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 小时重置已用 · %@ 后恢复"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 時間リセット使用済み · あと %@ で復活"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5시간 리셋 사용함 · %@ 후 복구"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "5 saatlik sıfırlama kullanıldı · %@ sonra geri gelir"
+          }
+        }
+      }
+    },
+    "No free resets left": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有剩餘的免費重置"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有剩余的免费重置"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無料リセットの残りなし"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "남은 무료 리셋 없음"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ücretsiz sıfırlama kalmadı"
+          }
+        }
+      }
+    },
+    "Free resets left: %d": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免費重置剩餘：%d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费重置剩余：%d"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無料リセット残り：%d"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "남은 무료 리셋: %d"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalan ücretsiz sıfırlama: %d"
+          }
+        }
+      }
+    },
+    "Free 5-hour resets left: %d": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免費 5 小時重置剩餘：%d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费 5 小时重置剩余：%d"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無料 5 時間リセット残り：%d"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "남은 무료 5시간 리셋: %d"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalan ücretsiz 5 saatlik sıfırlama: %d"
+          }
+        }
+      }
+    },
+    "Free weekly resets left: %d": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免費每週重置剩餘：%d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费每周重置剩余：%d"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無料週次リセット残り：%d"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "남은 무료 주간 리셋: %d"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalan ücretsiz haftalık sıfırlama: %d"
+          }
+        }
+      }
+    },
+    "Free full resets left: %d": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免費完整重置剩餘：%d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费完整重置剩余：%d"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無料フルリセット残り：%d"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "남은 무료 전체 리셋: %d"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalan ücretsiz tam sıfırlama: %d"
+          }
+        }
+      }
+    },
+    "Free Fable resets left: %d": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免費 Fable 重置剩餘：%d"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费 Fable 重置剩余：%d"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無料 Fable リセット残り：%d"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "남은 무료 Fable 리셋: %d"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalan ücretsiz Fable sıfırlaması: %d"
+          }
+        }
+      }
+    },
+    "Free resets kept": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保留免費重置"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保留免费重置"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無料リセット保留中"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "무료 리셋 보관 중"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ücretsiz sıfırlamalar saklandı"
+          }
+        }
+      }
+    },
+    "first expires in %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最早 %@ 後到期"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最早 %@ 后到期"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最初の期限まで %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "첫 만료까지 %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ilki %@ sonra sona erer"
+          }
+        }
+      }
+    },
+    "Unused free reset on this login · count not given": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個登入有未用的免費重置 · 沒有給次數"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个登录有未用的免费重置 · 没有给次数"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このログインに未使用の無料リセットあり · 回数は不明"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 로그인에 사용하지 않은 무료 리셋 있음 · 횟수 미제공"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu oturumda kullanılmamış ücretsiz sıfırlama var · sayı verilmedi"
+          }
+        }
+      }
+    },
+    "No unused free resets": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有未用的免費重置"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有未用的免费重置"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未使用の無料リセットなし"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사용하지 않은 무료 리셋 없음"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kullanılmamış ücretsiz sıfırlama yok"
+          }
+        }
+      }
+    },
+    "Free resets on for this login · no count read yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個登入已開通免費重置 · 還沒讀到次數"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个登录已开通免费重置 · 还没读到次数"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このログインで無料リセットが有効 · 回数は未取得"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 로그인에서 무료 리셋 사용 설정됨 · 아직 횟수를 읽지 못함"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu oturumda ücretsiz sıfırlama açık · henüz sayı okunmadı"
+          }
+        }
+      }
+    },
+    "Weekly 5-hour reset on for this login · no use read yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個登入已開通每週 5 小時重置 · 還沒讀到使用紀錄"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个登录已开通每周 5 小时重置 · 还没读到使用记录"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このログインで週 1 回の 5 時間リセットが有効 · 使用記録は未取得"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 로그인에서 주간 5시간 리셋 사용 설정됨 · 아직 사용 기록을 읽지 못함"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu oturumda haftalık 5 saatlik sıfırlama açık · henüz kullanım okunmadı"
+          }
+        }
+      }
+    },
+    "Claude Code said the 5-hour reset is back from %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code 說 5 小時重置 %@ 起可再用"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code 说 5 小时重置 %@ 起可再用"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code によると 5 時間リセットは %@ から再び使えます"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code에 따르면 5시간 리셋은 %@부터 다시 사용 가능"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code'a göre 5 saatlik sıfırlama %@ itibarıyla geri geliyor"
+          }
+        }
+      }
+    },
+    "Claude Code checked: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code 查的時間：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code 查的时间：%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code の確認日時：%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code 확인 시각: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code'un kontrol zamanı: %@"
+          }
+        }
+      }
+    },
+    "Seen in Claude Code's saved settings: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Claude Code 存的設定看到：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Claude Code 存的设置看到：%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code の保存済み設定で確認：%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code 저장 설정에서 확인: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code'un kayıtlı ayarlarında görüldü: %@"
+          }
+        }
+      }
+    },
+    "Last read from Claude Code: %@ · nothing newer since": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次從 Claude Code 讀到：%@ · 之後沒有新讀數"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次从 Claude Code 读到：%@ · 之后没有新读数"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code から最終読み取り：%@ · それ以降の新しい読み取りなし"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code에서 마지막으로 읽음: %@ · 이후 새 기록 없음"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code'dan son okuma: %@ · o zamandan beri daha yenisi yok"
+          }
+        }
+      }
+    },
+    "Last read from Claude Code: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次從 Claude Code 讀到：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次从 Claude Code 读到：%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code から最終読み取り：%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code에서 마지막으로 읽음: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code'dan son okuma: %@"
+          }
+        }
+      }
+    },
     "No total": {
       "localizations": {
         "ja": {
@@ -2688,13 +4397,13 @@
         }
       }
     },
-    "Development builds don't check for updates.": {
+    "Development builds don't check for updates": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "開發版不檢查更新。"
+            "value": "開發版不檢查更新"
           }
         },
         "zh-Hans": {
@@ -3664,6 +5373,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "İlgilenmeniz gerekiyor"
+          }
+        }
+      }
+    },
+    "Needs reinstall": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要重裝"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要重装"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再インストールが必要"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "재설치 필요"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden kurulum gerekiyor"
+          }
+        }
+      }
+    },
+    "Not a script Tally manages": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不是 Tally 管理的指令稿"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不是 Tally 管理的脚本"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally が管理するスクリプトではありません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally가 관리하는 스크립트가 아닙니다"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally tarafından yönetilen bir betik değil"
           }
         }
       }
@@ -4963,6 +6742,111 @@
         }
       }
     },
+    "Newest %@ in Codex's model list: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 型號清單中最新的 %@：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 模型列表中最新的 %@：%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex のモデル一覧で最新の %@: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 모델 목록의 최신 %@: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex model listesindeki en yeni %@: %@"
+          }
+        }
+      }
+    },
+    "Codex's model list could not be read; Codex will choose its default model.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "讀不到 Codex 的型號清單，Codex 會自行選用預設型號。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取 Codex 的模型列表，Codex 将自行选用默认模型。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex のモデル一覧を読み取れませんでした。Codex が既定のモデルを選びます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 모델 목록을 읽을 수 없어 Codex가 기본 모델을 선택합니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex model listesi okunamadı; Codex varsayılan modelini kendisi seçecek."
+          }
+        }
+      }
+    },
+    "Codex's model list has no usable %@ model; Codex will choose its default model.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 的型號清單中沒有可用的 %@ 型號，Codex 會自行選用預設型號。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 的模型列表中没有可用的 %@ 模型，Codex 将自行选用默认模型。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex のモデル一覧に使える %@ モデルがありません。Codex が既定のモデルを選びます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 모델 목록에 사용할 수 있는 %@ 모델이 없어 Codex가 기본 모델을 선택합니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex model listesinde kullanılabilir %@ modeli yok; Codex varsayılan modelini kendisi seçecek."
+          }
+        }
+      }
+    },
     "Custom…": {
       "extractionState": "manual",
       "localizations": {
@@ -5449,6 +7333,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Benzer aciliyette %lld hesap daha var. Bu hesapta en çok biriktirilmiş sıfırlama var."
+          }
+        }
+      }
+    },
+    "%@ scores higher, but %lld sessions are working on it and only %lld%% of its quota is left, so it takes no new session yet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 分數較高，但已有 %lld 個 session 在工作、只剩 %lld%% 額度，暫不加開。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 分数较高，但已有 %lld 个 session 在工作、只剩 %lld%% 额度，暂不加开。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ はスコアが高いものの、すでに %lld 件のセッションが稼働中で残りの枠は %lld%% のため、新しいセッションはまだ割り当てません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 점수가 더 높지만 이미 세션 %lld개가 작업 중이고 남은 한도가 %lld%%뿐이라 아직 새 세션을 시작하지 않습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ puanı daha yüksek, ancak üzerinde %lld oturum çalışıyor ve kotasının yalnızca %%%lld kadarı kaldı; bu yüzden henüz yeni oturum almıyor."
           }
         }
       }
@@ -7498,6 +9417,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Görünüm seçenekleri"
+          }
+        }
+      }
+    },
+    "More": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その他"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daha fazla"
           }
         }
       }
@@ -11832,6 +13786,36 @@
         }
       }
     },
+    "Removed %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "已移除 %@" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "已移除 %@" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%@ を削除しました" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "%@ 제거됨" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "%@ kaldırıldı" } }
+      }
+    },
+    "Config folder moved to the Trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "資料夾已移到垃圾桶" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "文件夹已移到废纸篓" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "フォルダをゴミ箱に入れました" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "폴더를 휴지통으로 옮겼습니다" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Klasör Çöp Sepeti’ne taşındı" } }
+      }
+    },
+    "Could not remove %@: its config folder could not be moved to the Trash.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "無法移除 %@：它的設定資料夾沒能移到垃圾桶。" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "无法移除 %@：它的配置文件夹没能移到废纸篓。" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "%@ を削除できませんでした。設定フォルダをゴミ箱に入れられませんでした。" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "%@ 제거 실패: 설정 폴더를 휴지통으로 옮기지 못했습니다." } },
+        "tr": { "stringUnit": { "state": "translated", "value": "%@ kaldırılamadı: yapılandırma klasörü Çöp Sepeti’ne taşınamadı." } }
+      }
+    },
     "Move to Trash": {
       "extractionState": "manual",
       "localizations": {
@@ -13371,6 +15355,41 @@
         }
       }
     },
+    "background": {
+      "extractionState": "manual",
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックグラウンド"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백그라운드"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "arka plan"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "后台"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "背景"
+          }
+        }
+      }
+    },
     "blocked": {
       "extractionState": "manual",
       "localizations": {
@@ -13511,76 +15530,6 @@
         }
       }
     },
-    "All sessions": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全部工作階段"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全部会话"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "すべてのセッション"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "모든 세션"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tüm oturumlar"
-          }
-        }
-      }
-    },
-    "Connected": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已連線"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已连接"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "接続済み"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "연결됨"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bağlı"
-          }
-        }
-      }
-    },
     "not reporting": {
       "extractionState": "manual",
       "localizations": {
@@ -13612,41 +15561,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "veri bildirmiyor"
-          }
-        }
-      }
-    },
-    "No sessions are reporting yet": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "目前沒有工作階段回報狀態"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "目前没有会话报告状态"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "状態を報告しているセッションはありません"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "상태를 보고하는 세션이 없습니다"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Henüz durum bildiren oturum yok"
           }
         }
       }
@@ -17681,31 +19595,31 @@
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Harness"
+            "value": "AI 助理"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Harness"
+            "value": "AI 助手"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Harness"
+            "value": "AI アシスタント"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Harness"
+            "value": "AI 도우미"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Çalışma ortamı"
+            "value": "Yapay zekâ asistanı"
           }
         }
       }
@@ -18301,41 +20215,6 @@
         }
       }
     },
-    "Login expires soon": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "登入即將到期"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "登录即将到期"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ログインの有効期限が間近"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "로그인 만료 예정"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Girişin süresi yakında dolacak"
-          }
-        }
-      }
-    },
     "Open session": {
       "extractionState": "manual",
       "localizations": {
@@ -18406,6 +20285,41 @@
         }
       }
     },
+    "No subscription": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有訂閱方案"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有订阅方案"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サブスクリプションなし"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구독 없음"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abonelik yok"
+          }
+        }
+      }
+    },
     "Signed out": {
       "extractionState": "manual",
       "localizations": {
@@ -18437,76 +20351,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Çıkış yapıldı"
-          }
-        }
-      }
-    },
-    "This account's login deadline has passed. Renew the login to keep using it.": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此帳號的登入期限已過。請重新登入以繼續使用。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此账号的登录期限已过。请重新登录以继续使用。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このアカウントのログイン期限が過ぎました。引き続き利用するにはログインを更新してください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이 계정의 로그인 기한이 지났습니다. 계속 사용하려면 로그인을 갱신하세요."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bu hesabın giriş süresi doldu. Kullanmaya devam etmek için yeniden giriş yapın."
-          }
-        }
-      }
-    },
-    "This account's login expires within three days. Renew it before it interrupts a session.": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此帳號的登入將在三天內到期。請提前重新登入，避免工作階段中斷。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此账号的登录将在三天内到期。请提前重新登录，避免会话中断。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このアカウントのログインは3日以内に期限切れになります。セッションが中断する前に更新してください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이 계정의 로그인은 3일 이내에 만료됩니다. 세션이 중단되기 전에 갱신하세요."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bu hesabın giriş süresi üç gün içinde dolacak. Bir oturum kesintiye uğramadan önce girişi yenileyin."
           }
         }
       }
@@ -19207,6 +21051,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bu seçeneği açmadıkça hiçbir şey gönderilmez. Raporlar Sentry hizmetine gönderilir: yığın izi, uygulama ve macOS sürümleri, Mac modeli, dil ve saat dilimi ile Sentry tarafından bağlantıdan tahmin edilen yaklaşık bölge. IP adresiniz, hesaplarınız, kullanım değerleriniz veya dosya içerikleriniz asla gönderilmez. Bunu Ayarlar bölümünden değiştirebilirsiniz."
+          }
+        }
+      }
+    },
+    "Keep on": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保持開啟"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保持开启"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オンのままにする"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켜 둔 채로 두기"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açık kalsın"
+          }
+        }
+      }
+    },
+    "Turn off": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "關閉"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフにする"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끄기"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapat"
           }
         }
       }
@@ -20156,72 +22070,72 @@
         }
       }
     },
-    "Claude in Chrome account may be wrong": {
+    "Claude in Chrome is not connected": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude in Chrome 帳號設定可能有誤"
+            "value": "Claude in Chrome 沒有連上"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude in Chrome 账号设置可能有误"
+            "value": "Claude in Chrome 未连接"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude in Chrome のアカウント設定が誤っている可能性があります"
+            "value": "Claude in Chrome に接続できません"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude in Chrome 계정 설정이 잘못되었을 수 있습니다"
+            "value": "Claude in Chrome이 연결되지 않았습니다"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude in Chrome hesabı yanlış olabilir"
+            "value": "Claude in Chrome bağlı değil"
           }
         }
       }
     },
-    "A session on %@, the account set for Claude in Chrome, could not reach the extension. Check which account the extension is signed in to and update Settings.": {
+    "A Chrome step on %@, the account set for Claude in Chrome, found no Chrome on this Mac to work in. Open Chrome and check that the Claude extension is signed in to that account.": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "設定為 Claude in Chrome 帳號的 %@ 上，有工作階段連不到擴充功能。請確認擴充功能登入的是哪個帳號，並更新設定。"
+            "value": "用 %@（Claude in Chrome 指定帳號）執行的 Chrome 步驟，在這台 Mac 上找不到可用的 Chrome。請打開 Chrome，確認 Claude 擴充功能登入的是這個帳號。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设为 Claude in Chrome 账号的 %@ 上，有会话连不到扩展程序。请确认扩展程序登录的是哪个账号，并更新设置。"
+            "value": "用 %@（Claude in Chrome 指定账号）执行的 Chrome 步骤，在这台 Mac 上找不到可用的 Chrome。请打开 Chrome，确认 Claude 扩展程序登录的是这个账号。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude in Chrome 用に設定した %@ のセッションが拡張機能に接続できませんでした。拡張機能がどのアカウントにサインインしているか確認し、設定を更新してください。"
+            "value": "Claude in Chrome 用に設定したアカウント %@ で実行した Chrome の手順が、この Mac で使える Chrome を見つけられませんでした。Chrome を開き、Claude 拡張機能がこのアカウントでサインインしているか確認してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude in Chrome 계정으로 설정한 %@의 세션이 확장 프로그램에 연결하지 못했습니다. 확장 프로그램에 로그인된 계정을 확인하고 설정을 업데이트하세요."
+            "value": "Claude in Chrome용으로 지정한 계정 %@에서 실행한 Chrome 단계가 이 Mac에서 사용할 수 있는 Chrome을 찾지 못했습니다. Chrome을 열고 Claude 확장 프로그램이 이 계정으로 로그인되어 있는지 확인하세요."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude in Chrome için seçilen %@ hesabındaki bir oturum uzantıya erişemedi. Uzantıda hangi hesabın açık olduğunu kontrol edip Ayarlar bölümünü güncelleyin."
+            "value": "Claude in Chrome için ayarlanan %@ hesabındaki bir Chrome adımı bu Mac'te çalışacak bir Chrome bulamadı. Chrome'u açın ve Claude uzantısının bu hesapla oturum açtığını kontrol edin."
           }
         }
       }
@@ -21801,6 +23715,16 @@
         }
       }
     },
+    "Shares another home's login, counted once": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": { "stringUnit": { "state": "translated", "value": "與另一個資料夾共用登入，只算一次" } },
+        "zh-Hans": { "stringUnit": { "state": "translated", "value": "与另一个文件夹共用登录，只算一次" } },
+        "ja": { "stringUnit": { "state": "translated", "value": "別のフォルダとログインを共有しており、1 回だけ数えます" } },
+        "ko": { "stringUnit": { "state": "translated", "value": "다른 폴더와 로그인을 공유하며 한 번만 집계됩니다" } },
+        "tr": { "stringUnit": { "state": "translated", "value": "Başka bir klasörle oturumu paylaşıyor, bir kez sayılır" } }
+      }
+    },
     "No mark: its own setup": {
       "extractionState": "manual",
       "localizations": {
@@ -22847,6 +24771,537 @@
           "stringUnit": {
             "state": "translated",
             "value": "Panel sabitlendiğinde tam hâliyle ya da menü çubuğu gibi kompakt bir şerit olarak gösterilebilir."
+          }
+        }
+      }
+    },
+    "Edge strip": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "邊緣窄條"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "边缘窄条"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エッジストリップ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "가장자리 스트립"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kenar şeridi"
+          }
+        }
+      }
+    },
+    "Weekly left": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每週剩餘"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每周剩余"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "週の残り"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주간 남음"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haftalık kalan"
+          }
+        }
+      }
+    },
+    "Weekly used": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每週已用"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每周已用"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "週の使用量"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주간 사용"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haftalık kullanılan"
+          }
+        }
+      }
+    },
+    "%lld accounts": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 個帳號"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个账号"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld アカウント"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정 %lld개"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld hesap"
+          }
+        }
+      }
+    },
+    "%lld/%lld accounts": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld/%lld 個帳號"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld/%lld 个账号"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld/%lld アカウント"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정 %lld/%lld개"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld/%lld hesap"
+          }
+        }
+      }
+    },
+    "Login expired, short": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Login expired"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登入失效"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录失效"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ログイン切れ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인 만료"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giriş gerekli"
+          }
+        }
+      }
+    },
+    "%lld more": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另外 %lld 個"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另外 %lld 个"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほか %lld 件"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "나머지 %lld개"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diğer %lld hesap"
+          }
+        }
+      }
+    },
+    "%lld more, all %lld%%": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另外 %lld 個都是 %lld%%"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另外 %lld 个都是 %lld%%"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほか %lld 件はすべて %lld%%"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "나머지 %lld개 모두 %lld%%"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diğer %lld hesap da %lld%%"
+          }
+        }
+      }
+    },
+    "%lld more, up to %lld%%": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另外 %lld 個最多用了 %lld%%"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另外 %lld 个最多用了 %lld%%"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほか %lld 件は最大 %lld%% 使用"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "나머지 %lld개 최대 %lld%% 사용"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diğer %lld hesap en çok %lld%%"
+          }
+        }
+      }
+    },
+    "%lld more, %lld%% or more": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另外 %lld 個都在 %lld%% 以上"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另外 %lld 个都在 %lld%% 以上"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほか %lld 件は %lld%% 以上"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "나머지 %lld개 %lld%% 이상"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diğer %lld hesap %lld%% ve üzeri"
+          }
+        }
+      }
+    },
+    "Runs dry at this pace": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照目前速度會用光"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照目前速度会用光"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このペースだと使い切ります"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "현재 속도로는 소진됩니다"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu hızda tükenir"
+          }
+        }
+      }
+    },
+    "An account is low": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有帳號快用完"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有账号快用完"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残りの少ないアカウントがあります"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "남은 양이 적은 계정이 있습니다"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bir hesap azaldı"
+          }
+        }
+      }
+    },
+    "No fresh reading": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有最新讀數"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有最新读数"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最新の値がありません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "최신 값이 없습니다"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Güncel okuma yok"
+          }
+        }
+      }
+    },
+    "%lld AI conversations waiting for a reply": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 則 AI 對話待回覆"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 条 AI 对话待回复"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返信待ちの AI 会話 %lld 件"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "답변 대기 중인 AI 대화 %lld개"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yanıt bekleyen %lld yapay zekâ sohbeti"
+          }
+        }
+      }
+    },
+    "AI conversations": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 對話"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 对话"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 会話"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 대화"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yapay zekâ sohbetleri"
           }
         }
       }
@@ -24962,6 +27417,17 @@
         }
       }
     },
+    "%lldd%lldh": {
+      "extractionState": "manual",
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lldg%lldsa"
+          }
+        }
+      }
+    },
     "%lldd": {
       "extractionState": "manual",
       "localizations": {
@@ -26930,37 +29396,37 @@
         }
       }
     },
-    "This account is in your menu bar now. To start sessions from Terminal, install the command line tool in Settings > Integrations, then type tally claude or tally codex.": {
+    "Your account is in the menu bar. Set up your AI assistant now or later in Settings > Integrations. Then start a session with ty claude or ty codex.": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "這個帳號已經在選單列。要從終端機開始工作階段，請到「設定 > 整合」安裝命令列工具，然後輸入 tally claude 或 tally codex。"
+            "value": "選單列已顯示你的帳號。現在就能設定 AI 助理，或稍後到「設定 > 整合」設定。完成後，輸入 ty claude 或 ty codex 即可開啟工作階段。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个账号已经在菜单栏里了。要从终端开始会话，请到“设置 > 集成”安装命令行工具，然后输入 tally claude 或 tally codex。"
+            "value": "菜单栏已显示你的账号。现在就能设置 AI 助手，也可稍后前往“设置 > 集成”。完成后，输入 ty claude 或 ty codex 即可开始会话。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このアカウントがメニューバーに表示されました。ターミナルからセッションを始めるには、「設定 > 連携」でコマンドラインツールをインストールし、tally claude または tally codex と入力します。"
+            "value": "メニューバーにアカウントが表示されます。AI アシスタントは今すぐ、または後で「設定 > 連携」から設定できます。設定後は ty claude または ty codex でセッションを開始できます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 계정이 이제 메뉴 막대에 표시됩니다. 터미널에서 세션을 시작하려면 설정 > 통합에서 명령줄 도구를 설치한 다음 tally claude 또는 tally codex를 입력하세요."
+            "value": "메뉴 막대에 계정이 표시됩니다. AI 도우미는 지금 설정하거나 나중에 설정 > 통합에서 설정할 수 있습니다. 설정 후 ty claude 또는 ty codex로 세션을 시작하세요."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu hesap artık menü çubuğunuzda. Terminal'den oturum başlatmak için Ayarlar > Entegrasyonlar bölümünden komut satırı aracını kurun, ardından tally claude veya tally codex yazın."
+            "value": "Hesabınız menü çubuğunda. Yapay zekâ asistanınızı şimdi veya daha sonra Ayarlar > Entegrasyonlar bölümünden kurun. Ardından ty claude veya ty codex ile oturum başlatın."
           }
         }
       }
@@ -27661,146 +30127,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tally'yi Uygulamalar klasörünüzden açın."
-          }
-        }
-      }
-    },
-    "What's used, per account": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "每個帳號已用多少"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "每个账号已用多少"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アカウントごとの使用量"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "계정별 사용량"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hesap başına kullanılan"
-          }
-        }
-      }
-    },
-    "What's left, per account": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "每個帳號還剩多少"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "每个账号还剩多少"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アカウントごとの残り"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "계정별 남은 양"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hesap başına kalan"
-          }
-        }
-      }
-    },
-    "The bars show how much of the 5-hour and weekly limits is used, and when each one refills.": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "長條顯示 5 小時與每週額度已用多少，以及各自何時回滿。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "进度条显示 5 小时和每周额度已用多少，以及各自何时回满。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "バーは 5 時間と週間の上限の使用量と、それぞれが回復するまでの時間を示します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "막대는 5시간 및 주간 한도를 얼마나 사용했는지와 각각 언제 다시 채워지는지를 보여 줍니다."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Çubuklar, 5 saatlik ve haftalık limitlerden ne kadarının kullanıldığını ve her birinin ne zaman yenilendiğini gösterir."
-          }
-        }
-      }
-    },
-    "The bars show how much of the 5-hour and weekly limits is left, and when each one refills.": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "長條顯示 5 小時與每週額度還剩多少，以及各自何時回滿。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "进度条显示 5 小时和每周额度还剩多少，以及各自何时回满。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "バーは 5 時間と週間の上限の残りと、それぞれが回復するまでの時間を示します。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "막대는 5시간 및 주간 한도가 얼마나 남았는지와 각각 언제 다시 채워지는지를 보여 줍니다."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Çubuklar, 5 saatlik ve haftalık limitlerden ne kadarının kaldığını ve her birinin ne zaman yenilendiğini gösterir."
           }
         }
       }
@@ -31231,6 +33557,2176 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bu giriş, Tally'de zaten bulunan %@ ile aynı hesap. Tally'de henüz olmayan bir hesapla giriş yapın."
+          }
+        }
+      }
+    },
+    "Invalid Codex hooks document.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex hooks 文件無效。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex hooks 文档无效。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex の hooks ドキュメントが無効です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex hooks 문서가 올바르지 않습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex hooks belgesi geçersiz."
+          }
+        }
+      }
+    },
+    "Invalid Codex hooks object.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex hooks 物件無效。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex hooks 对象无效。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex の hooks オブジェクトが無効です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex hooks 객체가 올바르지 않습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex hooks nesnesi geçersiz."
+          }
+        }
+      }
+    },
+    "Remove the previous Codex session status installation before reinstalling.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先移除先前安裝的 Codex 工作階段狀態功能，再重新安裝。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先移除之前安装的 Codex 会话状态功能，再重新安装。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再インストールする前に、以前の Codex セッション状態機能を削除してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 설치하기 전에 이전에 설치한 Codex 세션 상태 기능을 제거하세요."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden kurmadan önce önceki Codex oturum durumu kurulumunu kaldırın."
+          }
+        }
+      }
+    },
+    "No Codex account homes were found.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到任何 Codex 帳號目錄。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到任何 Codex 账号目录。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex アカウントのホームが見つかりませんでした。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 계정 홈을 찾을 수 없습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiçbir Codex hesap dizini bulunamadı."
+          }
+        }
+      }
+    },
+    "Invalid Codex hook event.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex hook 事件無效。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex hook 事件无效。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex のフックイベントが無効です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 훅 이벤트가 올바르지 않습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex kanca olayı geçersiz."
+          }
+        }
+      }
+    },
+    "A matching hook exists without a Tally ownership receipt.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有相符的 hook，但沒有 Tally 的所有權收據。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有匹配的 hook，但没有 Tally 的所有权收据。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一致するフックがありますが、Tally の所有権レシートがありません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일치하는 훅이 있지만 Tally 소유권 영수증이 없습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eşleşen bir kanca var ancak Tally sahiplik makbuzu yok."
+          }
+        }
+      }
+    },
+    "Codex hooks changed during installation. Remove and retry.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安裝期間 Codex hooks 已變動。請移除後重試。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装期间 Codex hooks 已变动。请移除后重试。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インストール中に Codex の hooks が変更されました。削除してからやり直してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설치하는 동안 Codex hooks가 변경되었습니다. 제거한 다음 다시 시도하세요."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kurulum sırasında Codex hooks değişti. Kaldırıp yeniden deneyin."
+          }
+        }
+      }
+    },
+    "Invalid Codex hook event; removal remains pending.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex hook 事件無效，移除尚未完成。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex hook 事件无效，移除尚未完成。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex のフックイベントが無効なため、削除は未完了のままです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 훅 이벤트가 올바르지 않아 제거가 아직 완료되지 않았습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex kanca olayı geçersiz; kaldırma işlemi beklemede."
+          }
+        }
+      }
+    },
+    "Cannot lock Codex session status installation.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法鎖定 Codex 工作階段狀態功能的安裝。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法锁定 Codex 会话状态功能的安装。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex セッション状態機能のインストールをロックできません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 세션 상태 기능 설치를 잠글 수 없습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex oturum durumu kurulumu kilitlenemiyor."
+          }
+        }
+      }
+    },
+    "Account homes changed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帳號目錄已變更。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账号目录已变更。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アカウントのホームが変更されました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계정 홈이 변경되었습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hesap dizinleri değişti."
+          }
+        }
+      }
+    },
+    "Installation paths changed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安裝路徑已變更。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装路径已变更。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インストール先のパスが変更されました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설치 경로가 변경되었습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kurulum yolları değişti."
+          }
+        }
+      }
+    },
+    "Start Codex on the account with room": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用還有額度的帳號開 Codex"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用还有额度的账号启动 Codex"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "余裕のあるアカウントで Codex を起動"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "여유 있는 계정으로 Codex 시작"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex'i kotası olan hesapla başlat"
+          }
+        }
+      }
+    },
+    "Type `tally codex` instead of `codex` and Tally picks the account.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打 `tally codex` 代替 `codex`，Tally 幫你挑帳號。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入 `tally codex` 代替 `codex`，Tally 帮你挑选账号。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`codex` の代わりに `tally codex` と入力すると、Tally がアカウントを選びます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`codex` 대신 `tally codex`를 입력하면 Tally가 계정을 골라 줍니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`codex` yerine `tally codex` yazın, hesabı Tally seçsin."
+          }
+        }
+      }
+    },
+    "Start each session on the account with room": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每個工作階段都用還有額度的帳號開始"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "让每个会话都用还有额度的账号启动"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各セッションを余裕のあるアカウントで起動"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "각 세션을 여유 있는 계정으로 시작"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Her oturumu kotası olan hesapla başlat"
+          }
+        }
+      }
+    },
+    "Type `tally claude` or `tally codex` and Tally picks the account.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打 `tally claude` 或 `tally codex`，Tally 幫你挑帳號。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入 `tally claude` 或 `tally codex`，Tally 帮你挑选账号。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`tally claude` または `tally codex` と入力すると、Tally がアカウントを選びます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`tally claude` 또는 `tally codex`를 입력하면 Tally가 계정을 골라 줍니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "`tally claude` veya `tally codex` yazın, hesabı Tally seçsin."
+          }
+        }
+      }
+    },
+    "After this, any Terminal window can run `tally codex`.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之後任何終端機視窗都能執行 `tally codex`。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之后任何终端窗口都能运行 `tally codex`。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この後は、どのターミナルウィンドウからでも `tally codex` を実行できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이후에는 어떤 터미널 창에서도 `tally codex`를 실행할 수 있습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bundan sonra herhangi bir Terminal penceresi `tally codex` çalıştırabilir."
+          }
+        }
+      }
+    },
+    "After this, any Terminal window can run `tally claude` and `tally codex`.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之後任何終端機視窗都能執行 `tally claude` 和 `tally codex`。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之后任何终端窗口都能运行 `tally claude` 和 `tally codex`。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この後は、どのターミナルウィンドウからでも `tally claude` と `tally codex` を実行できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이후에는 어떤 터미널 창에서도 `tally claude`와 `tally codex`를 실행할 수 있습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bundan sonra herhangi bir Terminal penceresi `tally claude` ve `tally codex` çalıştırabilir."
+          }
+        }
+      }
+    },
+    "It starts Codex on whichever account has the most room left. Plain `codex` still works as before.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它會用剩餘額度最多的帳號啟動 Codex，原本的 `codex` 照常能用。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它会用剩余额度最多的账号启动 Codex，原来的 `codex` 照常可用。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残りが最も多いアカウントで Codex を起動します。これまでどおり `codex` も使えます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "남은 한도가 가장 많은 계정으로 Codex를 시작합니다. 기존 `codex`도 그대로 사용할 수 있습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex'i en çok kotası kalan hesapla başlatır. Düz `codex` eskisi gibi çalışmaya devam eder."
+          }
+        }
+      }
+    },
+    "Each one starts on whichever account has the most room left. Plain `claude` and `codex` still work as before.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它們各自會用剩餘額度最多的帳號啟動，原本的 `claude` 和 `codex` 照常能用。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它们各自会用剩余额度最多的账号启动，原来的 `claude` 和 `codex` 照常可用。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "それぞれ、残りが最も多いアカウントで起動します。これまでどおり `claude` と `codex` も使えます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "각각 남은 한도가 가장 많은 계정으로 시작합니다. 기존 `claude`와 `codex`도 그대로 사용할 수 있습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Her biri en çok kotası kalan hesapla başlar. Düz `claude` ve `codex` eskisi gibi çalışmaya devam eder."
+          }
+        }
+      }
+    },
+    "Install the Tally command line tool first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先安裝 Tally 命令列工具。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先安装 Tally 命令行工具。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先に Tally コマンドラインツールをインストールしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "먼저 Tally 명령줄 도구를 설치하세요."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önce Tally komut satırı aracını yükleyin."
+          }
+        }
+      }
+    },
+    "Review these git-visible paths, then use --confirm-git-visible with install:": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先檢查這些 git 看得到的路徑，再於 install 加上 --confirm-git-visible："
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先检查这些 git 可见的路径，再在 install 中加上 --confirm-git-visible："
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git で見えるこれらのパスを確認してから、install に --confirm-git-visible を付けてください:"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "git에 보이는 다음 경로를 확인한 뒤 install에 --confirm-git-visible을 붙이세요:"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git'te görünen şu yolları inceleyin, ardından install komutuna --confirm-git-visible ekleyin:"
+          }
+        }
+      }
+    },
+    "Review the drift. Use migrate for individual retirements; replacement definitions require removal, installation, and native trust review.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先檢查變動。要退役個別項目請用 migrate；要換成新的定義，需先移除、再安裝，並重新做原生信任審核。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先检查变动。要退役个别项目请用 migrate；要换成新的定义，需先移除、再安装，并重新做原生信任审核。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更点を確認してください。個別の項目を外すには migrate を使います。定義を置き換えるには、削除、再インストール、ネイティブの信頼確認が必要です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "변경 사항을 확인하세요. 개별 항목을 제외하려면 migrate를 사용하세요. 정의를 교체하려면 제거, 재설치, 기본 신뢰 검토가 필요합니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değişikliği inceleyin. Tek tek kaldırmak için migrate kullanın; tanımları değiştirmek için kaldırma, yeniden kurma ve yerel güven incelemesi gerekir."
+          }
+        }
+      }
+    },
+    "Selection differs from the existing installation. Use migrate to retire entries; adding selections requires removal and installation.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選取的項目與現有安裝不同。要退役項目請用 migrate；要新增選取項目，需先移除再安裝。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选项目与现有安装不同。要退役项目请用 migrate；要新增所选项目，需先移除再安装。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択内容が既存のインストールと異なります。項目を外すには migrate を使います。選択を追加するには、削除してから再インストールが必要です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "선택 항목이 기존 설치와 다릅니다. 항목을 제외하려면 migrate를 사용하세요. 선택을 추가하려면 제거한 뒤 다시 설치해야 합니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seçim mevcut kurulumdan farklı. Girişleri kaldırmak için migrate kullanın; seçim eklemek için önce kaldırıp yeniden kurmak gerekir."
+          }
+        }
+      }
+    },
+    "Source or target changed since preview. Inspect the new plan.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預覽之後來源或目標已變動。請檢視新的計畫。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览之后来源或目标已变动。请查看新的计划。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレビュー後にソースまたは対象が変更されました。新しい計画を確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미리 보기 이후 소스 또는 대상이 변경되었습니다. 새 계획을 확인하세요."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önizlemeden sonra kaynak veya hedef değişti. Yeni planı inceleyin."
+          }
+        }
+      }
+    },
+    "Invalid target hooks object.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目標的 hooks 物件無效。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目标的 hooks 对象无效。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対象の hooks オブジェクトが無効です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대상의 hooks 객체가 올바르지 않습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hedefin hooks nesnesi geçersiz."
+          }
+        }
+      }
+    },
+    "Invalid target hook event.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目標的 hook 事件無效。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目标的 hook 事件无效。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対象の hook イベントが無効です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "대상의 hook 이벤트가 올바르지 않습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hedefin hook olayı geçersiz."
+          }
+        }
+      }
+    },
+    "Existing AGENTS.md is not UTF-8 or has unowned Tally markers.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現有的 AGENTS.md 不是 UTF-8，或含有未登記的 Tally 標記。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现有的 AGENTS.md 不是 UTF-8，或含有未登记的 Tally 标记。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "既存の AGENTS.md が UTF-8 ではないか、所有記録のない Tally マーカーを含んでいます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기존 AGENTS.md가 UTF-8이 아니거나 소유 기록이 없는 Tally 표시가 있습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mevcut AGENTS.md UTF-8 değil veya sahibi kayıtlı olmayan Tally işaretleri içeriyor."
+          }
+        }
+      }
+    },
+    "A different tally-harness skill already exists.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已存在內容不同的 tally-harness skill。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已存在内容不同的 tally-harness skill。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内容の異なる tally-harness スキルがすでにあります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내용이 다른 tally-harness 스킬이 이미 있습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Farklı bir tally-harness becerisi zaten var."
+          }
+        }
+      }
+    },
+    "Target changed before installation.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安裝前目標已被改動。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装前目标已被改动。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インストール前に対象が変更されました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설치 전에 대상이 변경되었습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kurulumdan önce hedef değişti."
+          }
+        }
+      }
+    },
+    "Skill target changed during installation.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安裝期間 skill 的目標位置已被改動。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装期间 skill 的目标位置已被改动。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インストール中にスキルの対象が変更されました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설치 중에 스킬 대상이 변경되었습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kurulum sırasında beceri hedefi değişti."
+          }
+        }
+      }
+    },
+    "Installation is incomplete. Run Remove to undo recorded changes. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安裝未完成。請按「移除」復原已記錄的變更。%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装未完成。请点「移除」还原已记录的变更。%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インストールが完了していません。「削除」を実行して記録済みの変更を元に戻してください。%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설치가 완료되지 않았습니다. 「제거」를 실행해 기록된 변경을 되돌리세요. %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kurulum tamamlanmadı. Kayıtlı değişiklikleri geri almak için Kaldır'ı çalıştırın. %@"
+          }
+        }
+      }
+    },
+    "Skill link changed; preserved %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "skill 連結已被改動，已保留：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "skill 链接已被改动，已保留：%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スキルのリンクが変更されたため、そのまま残しました: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "스킬 링크가 변경되어 그대로 두었습니다: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beceri bağlantısı değişti; korundu: %@"
+          }
+        }
+      }
+    },
+    "Removal is incomplete; receipt retained.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除未完成，已保留安裝紀錄。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除未完成，已保留安装记录。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除が完了していません。記録は残してあります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제거가 완료되지 않았습니다. 설치 기록은 유지됩니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaldırma tamamlanmadı; kayıt korundu."
+          }
+        }
+      }
+    },
+    "Backup fingerprint mismatch.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "備份檔的指紋對不上。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份文件的指纹对不上。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックアップのフィンガープリントが一致しません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백업 지문이 일치하지 않습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yedek parmak izi eşleşmiyor."
+          }
+        }
+      }
+    },
+    "Modified product skill was preserved: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "產品 skill 已被修改，已保留：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "产品 skill 已被修改，已保留：%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更されたプロダクトのスキルをそのまま残しました: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "수정된 제품 스킬을 그대로 두었습니다: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değiştirilmiş ürün becerisi korundu: %@"
+          }
+        }
+      }
+    },
+    "AGENTS.md is no longer UTF-8.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AGENTS.md 已不是 UTF-8。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AGENTS.md 已不是 UTF-8。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AGENTS.md が UTF-8 ではなくなりました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AGENTS.md가 더 이상 UTF-8이 아닙니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AGENTS.md artık UTF-8 değil."
+          }
+        }
+      }
+    },
+    "Modified instruction block was preserved: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指示區塊已被修改，已保留：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指示块已被修改，已保留：%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更された指示ブロックをそのまま残しました: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "수정된 지침 블록을 그대로 두었습니다: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değiştirilmiş yönerge bloğu korundu: %@"
+          }
+        }
+      }
+    },
+    "Hook structure changed; preserved %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hook 結構已被改動，已保留：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hook 结构已被改动，已保留：%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hook の構造が変更されたため、そのまま残しました: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hook 구조가 변경되어 그대로 두었습니다: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hook yapısı değişti; korundu: %@"
+          }
+        }
+      }
+    },
+    "Hook group structure changed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hook 群組結構已被改動。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hook 分组结构已被改动。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hook グループの構造が変更されました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hook 그룹 구조가 변경되었습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hook grubu yapısı değişti."
+          }
+        }
+      }
+    },
+    "Modified Tally hook was preserved: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally 的 hook 已被修改，已保留：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally 的 hook 已被修改，已保留：%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更された Tally の hook をそのまま残しました: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "수정된 Tally hook을 그대로 두었습니다: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değiştirilmiş Tally hook'u korundu: %@"
+          }
+        }
+      }
+    },
+    "Both providers need explicit absolute home paths.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude 與 Codex 都需要明確的絕對路徑帳號目錄。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude 和 Codex 都需要明确的绝对路径账号目录。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude と Codex の両方に、明示的な絶対パスのホームが必要です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude와 Codex 모두 명시적인 절대 경로 홈이 필요합니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Her iki sağlayıcı için de açık, mutlak ana dizin yolları gerekir."
+          }
+        }
+      }
+    },
+    "Invalid tools installation receipt.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具安裝紀錄無效。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工具安装记录无效。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ツールのインストール記録が無効です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "도구 설치 기록이 올바르지 않습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Araç kurulum kaydı geçersiz."
+          }
+        }
+      }
+    },
+    "Remove the previous tools installation before installing it again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新安裝前，請先移除先前的工具安裝。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新安装前，请先移除之前的工具安装。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再インストールする前に、以前のツールのインストールを削除してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 설치하기 전에 이전 도구 설치를 제거하세요."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeniden kurmadan önce önceki araç kurulumunu kaldırın."
+          }
+        }
+      }
+    },
+    "A different or unowned skill occupies %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "該位置已有不同或不屬於 Tally 的 skill：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该位置已有不同或不属于 Tally 的 skill：%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内容の異なる、または Tally のものではないスキルがすでにあります: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내용이 다르거나 Tally 소유가 아닌 스킬이 이미 있습니다: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Farklı veya sahibi olmayan bir beceri burada duruyor: %@"
+          }
+        }
+      }
+    },
+    "Claude and Codex cannot share the same native configuration file.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude 與 Codex 不能共用同一個原生設定檔。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude 和 Codex 不能共用同一个原生配置文件。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude と Codex は同じネイティブ設定ファイルを共有できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude와 Codex는 같은 기본 설정 파일을 공유할 수 없습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude ve Codex aynı yerel yapılandırma dosyasını paylaşamaz."
+          }
+        }
+      }
+    },
+    "Invalid native hooks object.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生 hooks 物件無效。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生 hooks 对象无效。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ネイティブの hooks オブジェクトが無効です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기본 hooks 객체가 올바르지 않습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yerel hooks nesnesi geçersiz."
+          }
+        }
+      }
+    },
+    "Invalid native hook event.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生 hook 事件無效。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原生 hook 事件无效。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ネイティブの hook イベントが無効です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "기본 hook 이벤트가 올바르지 않습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yerel hook olayı geçersiz."
+          }
+        }
+      }
+    },
+    "Installation target changed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安裝目標已被改動。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "安装目标已被改动。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インストールの対象が変更されました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설치 대상이 변경되었습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kurulum hedefi değişti."
+          }
+        }
+      }
+    },
+    "Requested tools configuration does not match the installation receipt. Inspect tools status before removing it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要求的工具設定與安裝紀錄不符。移除前請先檢查工具狀態。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求的工具配置与安装记录不符。移除前请先检查工具状态。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指定されたツールの設定がインストール記録と一致しません。削除する前にツールの状態を確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "요청한 도구 설정이 설치 기록과 일치하지 않습니다. 제거하기 전에 도구 상태를 확인하세요."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İstenen araç yapılandırması kurulum kaydıyla eşleşmiyor. Kaldırmadan önce araç durumunu inceleyin."
+          }
+        }
+      }
+    },
+    "Modified skill was preserved: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "skill 已被修改，已保留：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "skill 已被修改，已保留：%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更されたスキルをそのまま残しました: %@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "수정된 스킬을 그대로 두었습니다: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Değiştirilmiş beceri korundu: %@"
+          }
+        }
+      }
+    },
+    "Update this account": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新這個帳號"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新这个账号"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアカウントを更新"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 계정 업데이트"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu hesabı güncelle"
+          }
+        }
+      }
+    },
+    "Sign-in didn't finish": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登入未完成"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录未完成"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サインインが完了しませんでした"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로그인이 완료되지 않았습니다"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oturum açma tamamlanmadı"
+          }
+        }
+      }
+    },
+    "Signed in as a different account.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登入的是另一個帳號。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录的是另一个账号。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別のアカウントでサインインされました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다른 계정으로 로그인되었습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Farklı bir hesapla oturum açıldı."
+          }
+        }
+      }
+    },
+    "Tally could not confirm the sign-in. Sign in again to be sure.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally 無法確認登入結果。請再登入一次以確保無誤。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally 无法确认登录结果。请再登录一次以确保无误。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally はサインインを確認できませんでした。確実にするため、もう一度サインインしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally가 로그인을 확인하지 못했습니다. 확실히 하려면 다시 로그인하세요."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally oturum açmayı doğrulayamadı. Emin olmak için tekrar oturum açın."
+          }
+        }
+      }
+    },
+    "Not available in demo mode.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示範模式下無法使用。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "演示模式下无法使用。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デモモードでは使用できません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "데모 모드에서는 사용할 수 없습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo modunda kullanılamaz."
+          }
+        }
+      }
+    },
+    "Tally does not know how to sign this account in.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally 不知道如何登入此帳號。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally 不知道如何登录此账号。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally はこのアカウントのサインイン方法を把握していません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally가 이 계정의 로그인 방법을 알지 못합니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tally bu hesapta nasıl oturum açılacağını bilmiyor."
+          }
+        }
+      }
+    },
+    "A sign-in is already in progress for this account.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此帳號已有登入正在進行。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此账号已有登录正在进行。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このアカウントのサインインはすでに進行中です。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 계정의 로그인이 이미 진행 중입니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu hesap için bir oturum açma zaten sürüyor."
+          }
+        }
+      }
+    },
+    "Signed in a moment ago. You can sign in again in %d seconds.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剛剛已登入。%d 秒後可再次登入。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刚刚已登录。%d 秒后可再次登录。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先ほどサインインしました。%d 秒後に再度サインインできます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "방금 로그인했습니다. %d초 후에 다시 로그인할 수 있습니다."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Az önce oturum açıldı. %d saniye sonra tekrar oturum açabilirsiniz."
+          }
+        }
+      }
+    },
+    "Reading…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "讀取中…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取中…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込み中…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽는 중…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Okunuyor…"
+          }
+        }
+      }
+    },
+    "Waiting for a Claude read slot": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待 Claude 讀取名額"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等待 Claude 读取名额"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude の読み取り枠を待っています"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude 읽기 슬롯을 기다리는 중"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude okuma yuvası bekleniyor"
+          }
+        }
+      }
+    },
+    "Not available with demo data": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示範資料中無法使用"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "演示数据下不可用"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デモデータでは使えません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "데모 데이터에서는 사용할 수 없습니다"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo verilerinde kullanılamaz"
+          }
+        }
+      }
+    },
+    "More than one account matches this row": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有多個帳號符合這一列"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有多个账号匹配这一行"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この行に一致するアカウントが複数あります"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 행과 일치하는 계정이 여러 개입니다"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu satırla birden fazla hesap eşleşiyor"
           }
         }
       }

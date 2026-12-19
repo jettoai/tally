@@ -1,0 +1,32 @@
+{
+  "model": "opus",
+  "env": {
+    "A": "1",
+    "B": "a/b"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(ls:*)"
+    ],
+    "deny": []
+  },
+  "hooks": {
+    "UserPromptExpansion": [
+      {
+        "matcher": "tally",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "other",
+            "tool": "pick"
+          },
+          {
+            "type": "mcp_tool",
+            "server": "tally",
+            "tool": "elsewhere"
+          }
+        ]
+      }
+    ]
+  }
+}

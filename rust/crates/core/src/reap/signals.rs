@@ -89,15 +89,18 @@ fn g(p: &Path, a: &[&str]) -> git::CommandResult {
     git::run(p, a, Duration::from_secs(60))
 }
 
-/// Why a worktree or clone must stay, or None when nothing in it exists only here.
-pub fn tree_blocker(p: &Path, k: Kind) -> Option<&'static str> {
-    let st = g(p, &["status", "--porcelain"]);
-    if st.code != 0 {
-        return Some("git-error");
+/// Why a worktree or clone must stay, or None when nothing in it exists only here. Only "dirty"
+/// carries paths (`XY path`, from the same status read `tally worktree remove` uses).
+pub fn tree_blocker(p: &Path, k: Kind) -> Option<(&'static str, Vec<String>)> {
+    match git::status::changes(p) {
+        Err(_) => return Some(("git-error", vec![])),
+        Ok(c) if !c.is_empty() => return Some(("dirty", c.iter().map(|x| x.to_string()).collect())),
+        Ok(_) => {}
     }
-    if !st.out.trim().is_empty() {
-        return Some("dirty");
-    }
+    other_blocker(p, k).map(|why| (why, vec![]))
+}
+
+fn other_blocker(p: &Path, k: Kind) -> Option<&'static str> {
     let head = g(p, &["rev-parse", "HEAD"]);
     if head.code != 0 {
         return Some("git-error");

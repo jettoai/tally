@@ -206,9 +206,8 @@ let updaterDelegate = (try? String(contentsOfFile: "Tally/App/UpdaterDelegate.sw
 expect(updaterDelegate.contains("IdleInstall.busyCount(")
         && !updaterDelegate.contains("$0.state != .idle }.count"),
        "B-1395-5 the app counts busy sessions through busyCount, not the state word")
-let blockedArm = updaterDelegate.components(separatedBy: "case .blocked:").dropFirst().first ?? ""
-expect(blockedArm.prefix(300).contains("userWait(notificationType:"),
-       "B-1395-6 a blocked row is split on its notice type")
+expect(updaterDelegate.contains("noticeInstallActivity(state: record.supervised.rawValue, kind: record.noticeType)"),
+       "B-1395-6 a blocked row is split on its notice type, by Rust (notice.rs tests pin the rows)")
 expect(spaced(since: nil, busy: 0), "T-F3 never installed and nothing busy: the old rules decide")
 expect(!IdleInstall.shouldInstall(modalOpen: true, taskWindowOpen: false, pinnedPanelOpen: false,
                                   secondsSinceUserInput: 1_000, waiting: 60,

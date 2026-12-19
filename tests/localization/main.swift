@@ -52,9 +52,13 @@ check("Turkish exact reset date is day first", UsageFormat.absoluteBody(october)
 check("A past reset is not reported as successful", L("Reset passed, awaiting refresh") == "Yenilenme zamanı geçti, güncel veri bekleniyor")
 
 // B-3511: the reset slot's state and words. One state function, three renderers.
-check("Turkish single-unit reset caption (days)", UsageFormat.resetCompact(.countdown(now.addingTimeInterval(2 * 86_400 + 5_000)), now: now) == "2 g")
+check("Turkish single-unit reset caption (days)", UsageFormat.resetCompact(.countdown(now.addingTimeInterval(4 * 86_400 + 5_000)), now: now, hours: false) == "4 g")
+check("Turkish single-unit reset caption (hours under 72h)", UsageFormat.resetCompact(.countdown(now.addingTimeInterval(2 * 86_400 + 5_000)), now: now, hours: false) == "49 sa")
+check("Turkish reset caption with hours (days and hours)", UsageFormat.resetCompact(.countdown(now.addingTimeInterval(2 * 86_400 + 5_000)), now: now) == "2 g 1 sa")
 check("Turkish single-unit reset caption (hours)", UsageFormat.resetCompact(.countdown(now.addingTimeInterval(23 * 3_600 + 59 * 60)), now: now) == "23 sa")
 check("Turkish single-unit reset caption (minutes)", UsageFormat.resetCompact(.countdown(now.addingTimeInterval(59 * 60 + 30)), now: now) == "59 dk")
+
+check("Turkish packed reset caption", UsageFormat.resetCompact(.countdown(now.addingTimeInterval(4 * 86_400 + 17 * 3_600 + 600)), now: now, hours: false, packed: true) == "4g17sa")
 
 language("tr-TR")
 check("Regional Turkish resolves to Turkish", L("Language") == "Dil")
@@ -71,7 +75,26 @@ check("a reset ahead is a countdown", UsageFormat.resetState(metric(.weeklyAll, 
 check("an untouched session window is not started", UsageFormat.resetState(metric(.session, used: 0, resetsAt: nil), resetPassed: false) == .notStarted)
 check("a used session window without a reset says nothing", UsageFormat.resetState(metric(.session, used: 5, resetsAt: nil), resetPassed: false) == .absent)
 check("a weekly window without a reset says nothing", UsageFormat.resetState(metric(.weeklyAll, used: 0, resetsAt: nil), resetPassed: false) == .absent)
-check("caption: days only", UsageFormat.resetCompact(.countdown(future), now: now) == "4d")
+check("caption: days and hours", UsageFormat.resetCompact(.countdown(future), now: now) == "4d 17h")
+check("caption: one day 23 hours is not rounded to a day", UsageFormat.resetCompact(.countdown(now.addingTimeInterval(86_400 + 23 * 3_600 + 3_000)), now: now) == "1d 23h")
+check("caption: a whole day has no hours part", UsageFormat.resetCompact(.countdown(now.addingTimeInterval(2 * 86_400 + 600)), now: now) == "2d")
+check("caption: days only in a tight cell", UsageFormat.resetCompact(.countdown(future), now: now, hours: false) == "4d")
+func tight(_ s: TimeInterval) -> String { UsageFormat.resetCompact(.countdown(now.addingTimeInterval(s)), now: now, hours: false) }
+check("tight caption: 1d 23h reads 47h", tight(86_400 + 23 * 3_600 + 600) == "47h")
+check("tight caption: 2d 5h reads 53h", tight(2 * 86_400 + 5 * 3_600 + 600) == "53h")
+check("tight caption: 71h stays hours", tight(71 * 3_600 + 1_800) == "71h")
+check("tight caption: 72h turns to 3d", tight(72 * 3_600 + 60) == "3d")
+check("tight caption: 4d 17h reads 4d", tight(4 * 86_400 + 17 * 3_600) == "4d")
+func packed(_ s: TimeInterval) -> String { UsageFormat.resetCompact(.countdown(now.addingTimeInterval(s)), now: now, hours: false, packed: true) }
+check("packed caption: 4d 17h reads 4d17h", packed(4 * 86_400 + 17 * 3_600 + 600) == "4d17h")
+check("packed caption: 3d 5h reads 3d5h", packed(3 * 86_400 + 5 * 3_600 + 600) == "3d5h")
+check("packed caption: a whole day has no hours part", packed(72 * 3_600 + 60) == "3d")
+check("packed caption: 24h to 72h is days and hours", packed(25 * 3_600 + 600) == "1d1h" && packed(32 * 3_600 + 600) == "1d8h" && packed(57 * 3_600 + 600) == "2d9h" && packed(58 * 3_600 + 600) == "2d10h" && packed(71 * 3_600 + 1_800) == "2d23h")
+check("packed caption: 48h on the hour has no hours part", packed(48 * 3_600 + 60) == "2d")
+check("packed caption: under a day is the one-unit caption", packed(23 * 3_600 + 1_800) == "23h" && packed(17 * 3_600 + 1_800) == "17h" && packed(42 * 60 + 10) == "42m")
+check("packed caption: ten days and more fall back to days", packed(10 * 86_400 + 3 * 3_600) == "10d")
+check("packed caption: not asked for, 4d 17h still reads 4d", tight(4 * 86_400 + 17 * 3_600) == "4d")
+check("tight caption: under a day is unchanged", tight(17 * 3_600 + 1_800) == "17h" && tight(42 * 60 + 10) == "42m")
 check("caption: hours only", UsageFormat.resetCompact(.countdown(now.addingTimeInterval(17 * 3_600 + 1_800)), now: now) == "17h")
 check("caption: minutes only", UsageFormat.resetCompact(.countdown(now.addingTimeInterval(42 * 60 + 10)), now: now) == "42m")
 check("caption: a past instant floors at one minute", UsageFormat.resetCompact(.countdown(now.addingTimeInterval(-500)), now: now) == "1m")
@@ -81,6 +104,7 @@ check("sentence: countdown", UsageFormat.resetSentence(.countdown(future), now: 
 check("sentence: passed and not started", UsageFormat.resetSentence(.passed(nil)) == "Reset passed, awaiting refresh" && UsageFormat.resetSentence(.notStarted) == "5h starts on first use")
 check("sentence: absent is nil", UsageFormat.resetSentence(.absent) == nil)
 check("hover keeps the exact clock for a countdown", UsageFormat.resetHelp(.countdown(future), now: now) == UsageFormat.resetHover(future, now: now))
+check("hover carries the hours before the exact clock", UsageFormat.resetHover(future, now: now)?.hasPrefix("resets in 4d 17h \u{00B7} ") == true)
 check("hover explains a window that has not started", UsageFormat.resetHelp(.notStarted) == "5h starts on first use")
 
 // B-3511: a window from a provider this code has never heard of shows its reset with no display
@@ -107,7 +131,7 @@ check("resetState reads no label, id, model or provider", !stateBody.isEmpty
       && !["metric.label", "metric.modelName", "metric.id", "providerID"].contains { stateBody.contains($0) })
 let listRow = try String(contentsOf: appRoot.appendingPathComponent("Tally/Views/AccountListRowView.swift"), encoding: .utf8)
 check("the list row draws a cluster for every window the account reports",
-      listRow.contains("facts.orderedMetrics") && listRow.contains("meterCluster(metric, emphasized: soonestResets.contains(key))"))
+      listRow.contains("facts.orderedMetrics") && listRow.contains("meterCluster(metric, emphasized: soonestResets.contains(key), wideReset: cellWidth >= Self.wideResetCell)"))
 
 // The reserved column is built to hold the widest caption in English, and in Turkish after the
 // caption's 0.8 minimum scale. The width itself is read from the view's source (the view lives in
@@ -117,6 +141,15 @@ let rowSource = try String(contentsOf: URL(fileURLWithPath: CommandLine.argument
 let resetWidth = rowSource.components(separatedBy: "static let resetWidth: CGFloat = ").dropFirst().first
     .flatMap { Double($0.prefix(while: { $0.isNumber })) } ?? 0
 check("the reset column width is readable from the view", resetWidth > 0)
+let resetWidthWide = rowSource.components(separatedBy: "static let resetWidthWide: CGFloat = ").dropFirst().first
+    .flatMap { Double($0.prefix(while: { $0.isNumber })) } ?? 0
+check("the wide reset column width is readable from the view", resetWidthWide > 0)
+func constant(_ name: String) -> Double {
+    rowSource.components(separatedBy: "static let \(name): CGFloat = ").dropFirst().first
+        .flatMap { Double($0.prefix(while: { $0.isNumber })) } ?? 0
+}
+let resetWidthPacked = constant("resetWidthPacked")
+check("the packed reset column width is readable from the view", resetWidthPacked > 0)
 // The Detailed row draws the caption at 9.5pt (`ResetCaption`, `PanelStyle.font(9.5, ...)`), no longer
 // at the caption2 text style, so the column is measured at the size it is really drawn in.
 let captionSize: CGFloat = 9.5
@@ -126,11 +159,25 @@ let boldFont = NSFont.monospacedDigitSystemFont(ofSize: captionSize, weight: .se
 func widest(_ strings: [String], font: NSFont = captionFont) -> Double {
     Double(strings.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? .infinity)
 }
+check("the widest English captions with hours fit the wide reset column", widest(UsageFormat.resetCompactWideTemplates, font: boldFont) <= resetWidthWide)
 check("the widest English caption fits the reset column", widest(UsageFormat.resetCompactTemplates) <= resetWidth)
 check("the widest English caption fits the reset column in semibold", widest(UsageFormat.resetCompactTemplates, font: boldFont) <= resetWidth)
+check("the widest English packed caption fits the packed column after the 0.8 scale", widest(UsageFormat.resetCompactPackedTemplates, font: boldFont) * 0.8 <= resetWidthPacked)
+// The packed column's neighbour: the figure (12pt, 0.8 scale) and the 2pt gap share the cell with it.
+// (A spent window never packs: "Used up" leaves the 3 window cell 0.5pt and truncates on screen.)
+let figureFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: NSFont.Weight(0.35))
+func figureRoom(_ language: String) {
+    check("\(language): a 100% figure and the packed column fit the 60pt four window cell", widest(["100%"], font: figureFont) * 0.8 + 2 + resetWidthPacked <= 60)
+}
+figureRoom("en")
+language("tr")
+check("the widest Turkish packed caption fits the packed column after the 0.7 scale", widest(UsageFormat.resetCompactPackedTemplates, font: boldFont) * 0.7 <= resetWidthPacked)
+figureRoom("tr")
+for code in ["ja", "ko", "zh-Hans", "zh-Hant"] { language(code); figureRoom(code) }
 language("tr")
 check("the widest Turkish caption fits the reset column after the 0.8 scale", widest(UsageFormat.resetCompactTemplates) * 0.8 <= resetWidth)
 check("the widest Turkish caption fits the reset column in semibold after the 0.8 scale", widest(UsageFormat.resetCompactTemplates, font: boldFont) * 0.8 <= resetWidth)
+check("the widest Turkish caption with hours fits the wide reset column after the 0.8 scale", widest(UsageFormat.resetCompactWideTemplates, font: boldFont) * 0.8 <= resetWidthWide)
 check("Live switch back to Turkish invalidates the cached bundle", L("Language") == "Dil")
 
 // B-3511: which rows light, per column. `.countdown` alone competes; a column lights only when one of

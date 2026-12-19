@@ -35,14 +35,12 @@ import Foundation
 /// codebase that absorb a long silence rather than a typical one.
 let teardownIdleSeconds: TimeInterval = 600
 
-/// What the gate could learn about a worktree's sessions.
+/// Why the gate refused (the decision itself is worktree_guard.rs::activity_gate).
 enum WorktreeActivity: Equatable {
     /// At least one session is mid turn, mid tool call, or waiting on a subagent.
     case busy
-    /// Transcripts exist and every one of them is quiet.
-    case idle
     /// No transcript for this worktree in any account home, so there is no state to read. Kept
-    /// distinct from `idle` because "silent" and "invisible" must not be answered the same way:
+    /// distinct from a quiet worktree because "silent" and "invisible" must not be answered alike:
     /// the gate refuses this one rather than guessing about work it cannot see.
     case unknown
 }
@@ -65,36 +63,33 @@ func worktreeTranscriptFiles(slug: String, homes: [String]) -> [URL] {
     return files
 }
 
-/// Whether work is still happening in a worktree, decided per transcript by the supervisor's own
-/// quiet test. EVERY transcript in the worktree is checked, not just the newest: a worktree can
-/// hold several sessions, and the busy one is not always the one touched last (a turn blocked on a
+/// What the supervisor's quiet test says about each transcript of a worktree, one word per file
+/// ("quiet", "busy" or "unreadable") for `worktree_guard.rs::activity_of`, which turns them into
+/// busy, idle or unknown. EVERY transcript is observed, not just the newest: a worktree can hold
+/// several sessions, and the busy one is not always the one touched last (a turn blocked on a
 /// subagent writes nothing while a second, idle session ticks over beside it).
 ///
 /// `bar` is `teardownIdleSeconds`, this command's own quiet window: the quiet TEST is the
 /// supervisor's, the threshold is not (see the constant for why an irreversible deletion waits
 /// longer than a relaunch does).
 ///
-/// A transcript that cannot be READ makes the whole worktree `.unknown` rather than counting as
-/// quiet. `isQuiet` answers "quiet" for a file it cannot stat or open, which is the right way round
-/// for the supervisor (never hold up a relaunch over a file nobody can see) and exactly the wrong
-/// way round here, where the same answer closes live processes and deletes the conversation. So
-/// readability is established HERE, before the quiet test is asked anything, instead of by changing
-/// what `isQuiet` means for its other caller.
+/// A transcript that cannot be READ is reported as such rather than as quiet. `isQuiet` answers
+/// "quiet" for a file it cannot stat or open, which is the right way round for the supervisor (never
+/// hold up a relaunch over a file nobody can see) and exactly the wrong way round here, where the
+/// same answer closes live processes and deletes the conversation. So readability is established
+/// HERE, before the quiet test is asked anything, instead of by changing what `isQuiet` means for
+/// its other caller.
 ///
 /// `isBoundFileQuiet` rather than `isQuiet`: the files are already enumerated, so the fork
 /// discovery in front of `isQuiet` would re-scan this directory once per file.
-func worktreeActivity(slug: String, homes: [String],
-                      bar: TimeInterval = teardownIdleSeconds) -> WorktreeActivity {
-    let files = worktreeTranscriptFiles(slug: slug, homes: homes)
-    guard !files.isEmpty else { return .unknown }
-    var busy = false
-    for file in files {
-        guard transcriptIsReadable(file) else { return .unknown }
+func worktreeActivityObservations(slug: String, homes: [String],
+                                  bar: TimeInterval = teardownIdleSeconds) -> [String] {
+    worktreeTranscriptFiles(slug: slug, homes: homes).map { file in
+        guard transcriptIsReadable(file) else { return "unreadable" }
         var watcher = TranscriptWatcher(projectDir: file.deletingLastPathComponent(),
                                         file: file, since: .distantPast)
-        if !watcher.isBoundFileQuiet(bar) { busy = true }
+        return watcher.isBoundFileQuiet(bar) ? "quiet" : "busy"
     }
-    return busy ? .busy : .idle
 }
 
 /// Whether this transcript can actually be read: it must still be there to stat (a file listed a
@@ -109,16 +104,6 @@ private func transcriptIsReadable(_ file: URL) -> Bool {
 }
 
 // MARK: - The gate and what it says
-
-/// Whether teardown may proceed. `--force` always may. With no agent process running there is
-/// nothing in flight to protect, whatever the transcripts say: a session that exited a minute ago
-/// leaves a transcript still warm, and refusing to clean up after it would be the very false
-/// refusal that trains people to type --force. Otherwise only an idle worktree passes, and an
-/// unreadable one (`unknown`) does not.
-func worktreeRemovalAllowed(liveAgents: Int, activity: WorktreeActivity, force: Bool) -> Bool {
-    if force || liveAgents == 0 { return true }
-    return activity == .idle
-}
 
 /// "1 agent" / "3 agents", shared by every line below.
 private func agentPhrase(_ count: Int) -> String {

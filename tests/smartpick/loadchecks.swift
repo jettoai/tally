@@ -84,3 +84,95 @@ func runLoadMoveChecks() {
     check("M3 FS as the only comfortable target is still a target (no move turned into a wait)",
           capHandoffTarget([fs], primaryModel: nil, now: now)?.id == "FS")
 }
+
+// B-4937: the LAUNCH's load gate counts only WORKING sessions; a move of a live conversation keeps
+// counting every one. Fixture: the 2026-11-18T13:28Z `tally status` (albert3 at 8% of its week with
+// 4 sessions, 1 of them working, was passed over for albert4 at 97%). hyde sits under its own
+// reserve line and albert/albert2 are at 0%, so they leave the field either way and are left out.
+func runWorkingLoadChecks() {
+    let saved = (clearanceSessionCounter, workingSessionCounter)
+    defer { (clearanceSessionCounter, workingSessionCounter) = saved }
+    let a3 = account("claude:.claude6", weekly: (8, inHours(4.5)))
+    let fleet = [
+        account("claude:.claude2", weekly: (39, inHours(70.5))),
+        account("claude:.claude5", weekly: (23, inHours(79.52))),
+        a3,
+        account("claude:.claude7", weekly: (97, inHours(146.5))),
+        account("claude:.claude8", weekly: (34, inHours(75.52))),
+        account("claude:.claude9", weekly: (77, inHours(139.52))),
+    ]
+    let snapshot = Snapshot(version: 2, generatedAt: now, accounts: fleet)
+    let all: [String: Int] = ["claude:.claude7": 4, "claude:.claude8": 15, "claude:.claude5": 7,
+                              "claude:.claude9": 8, "claude:.claude2": 5, "claude:.claude6": 4]
+    let working: [String: Int] = ["claude:.claude8": 2, "claude:.claude5": 4, "claude:.claude2": 1,
+                                  "claude:.claude6": 1, "claude:.claude9": 1]
+    func launch() -> String? {
+        launchPick(providerID: "claude", in: snapshot, primaryModel: nil, quarantined: [], now: now)?.id
+    }
+    clearanceSessionCounter = { all[$0] ?? 0 }
+    workingSessionCounter = nil
+    check("W1 premise: counting every session, albert3 (4 on 8%) is passed over for albert4",
+          launch() == "claude:.claude7")
+    workingSessionCounter = { working[$0] ?? 0 }
+    check("W2 B-4937: counting working sessions only (1 of albert3's 4), albert3 wins the launch",
+          launch() == "claude:.claude6")
+    workingSessionCounter = { $0 == "claude:.claude6" ? 2 : 0 }
+    check("W3 …two working sessions is still the cap", launch() == "claude:.claude7")
+    workingSessionCounter = { _ in clearanceMaxSessions }
+    check("W4 the wiring's unknown (full) still keeps a launch off the thin account",
+          launch() == "claude:.claude7")
+    workingSessionCounter = { working[$0] ?? 0 }
+    check("W5 the cap handoff still counts every session: albert3 is not a target",
+          capHandoffTarget(fleet, primaryModel: nil, now: now)?.id == "claude:.claude7")
+    check("W6 best() without `launching` (the follow re-pick's fallback) counts every session",
+          best(providerID: "claude", in: snapshot, now: now)?.id == "claude:.claude7")
+    check("W7 …and with it counts working ones",
+          best(providerID: "claude", in: snapshot, now: now, launching: true)?.id == "claude:.claude6")
+    check("W8 the follow re-pick's challenger gate still counts every session",
+          incumbentSeededBest(providerID: "claude", in: snapshot, incumbentID: "claude:.claude7",
+                              primaryModel: nil, now: now)?.id == "claude:.claude7")
+}
+
+// B-4937: the CLEARANCE lane's cap counts WORKING sessions only, like the launch's load gate. Fixture:
+// the 2026-11-18 23:05 fleet shape, albert3 at 5% of its week resetting in 2.9 hours with 3 sessions
+// none of them working, against albert4 at 97%. A NEW conversation takes the clearance account; a
+// move of a live one never does.
+func runWorkingClearanceChecks() {
+    let saved = (clearanceSessionCounter, workingSessionCounter)
+    defer { (clearanceSessionCounter, workingSessionCounter) = saved }
+    let a3 = account("claude:.claude6", weekly: (5, inHours(2.9)))
+    let a4 = account("claude:.claude7", weekly: (97, inHours(146.5)))
+    let snapshot = Snapshot(version: 2, generatedAt: now, accounts: [a3, a4])
+    func fresh(_ empty: Bool) -> String? {
+        launchPick(providerID: "claude", in: snapshot, primaryModel: nil, quarantined: [],
+                   emptyConversation: empty, now: now)?.id
+    }
+    check("X0 premise: albert3 (5%, resets in 2.9 hours) is a clearance account",
+          isClearanceCandidate(a3, primaryModel: nil, now: now))
+    clearanceSessionCounter = { $0 == "claude:.claude6" ? 3 : 0 }
+    workingSessionCounter = nil
+    check("X1 premise: counting every session (3), an empty conversation skips albert3",
+          fresh(true) == "claude:.claude7")
+    workingSessionCounter = { _ in 0 }
+    check("X2 B-4937: 3 sessions, none working, the empty conversation takes albert3",
+          fresh(true) == "claude:.claude6")
+    workingSessionCounter = { $0 == "claude:.claude6" ? 1 : 0 }
+    check("X3 …one working is still under the cap", fresh(true) == "claude:.claude6")
+    workingSessionCounter = { $0 == "claude:.claude6" ? clearanceMaxSessions : 0 }
+    check("X4 …two working is the cap", fresh(true) == "claude:.claude7")
+    workingSessionCounter = { _ in clearanceMaxSessions }
+    check("X5 the wiring's unknown (full) takes no clearance account", fresh(true) == "claude:.claude7")
+    workingSessionCounter = nil
+    clearanceSessionCounter = nil
+    check("X6 neither counter wired: no clearance account", fresh(true) == "claude:.claude7")
+    clearanceSessionCounter = { _ in 0 }
+    check("X6b only the all-state counter wired: it is the fallback", fresh(true) == "claude:.claude6")
+    clearanceSessionCounter = { $0 == "claude:.claude6" ? 3 : 0 }
+    workingSessionCounter = { _ in 0 }
+    check("X7 the cap handoff (a live conversation) still counts every session",
+          capHandoffTarget([a3, a4], primaryModel: nil, now: now)?.id == "claude:.claude7")
+    check("X8 a resumed conversation is not an empty one: no clearance lane", fresh(false) == "claude:.claude7")
+    check("X9 the follow re-pick's challenger gate does not take albert3 either",
+          incumbentSeededBest(providerID: "claude", in: snapshot, incumbentID: "claude:.claude7",
+                              primaryModel: nil, now: now)?.id == "claude:.claude7")
+}

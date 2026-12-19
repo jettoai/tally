@@ -54,7 +54,7 @@ func runPickGraceChecks() {
     // cancellation rather than as a row nobody named: Escape, the ✕ and the deadline all write one.
     check("an empty answer object is a cancellation",
           decodePick(PickAnswer.self, from: Data("{}".utf8))?.isCancelled == true)
-    // AND THE PANEL HAS TO SURVIVE THE THING THAT USED TO KILL IT. Not answering on deactivation is
+    // AND THE PANEL HAS TO SURVIVE THE THING THAT USED TO KILL IT. Staying silent on deactivation is
     // only half of standing through it: a window that hides when its app resigns is off the screen
     // whether or not anybody answered for it, and a normal level is buried by whatever they
     // switched to.

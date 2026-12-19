@@ -83,6 +83,13 @@ private func runProjectSet(args: [String]) -> Int32 {
               "underscore, colon and dash only; nothing was changed")
         return 2
     }
+    // A claude effort is a closed list the child validates, so a typo stored here would be launched as
+    // `--effort hig` (B-5936). The model axis stays open. Codex effort names are not checked.
+    if providerID == "claude", let effort, !isClaudeEffortName(effort) {
+        warn("--effort value \"\(effort)\" is not a claude effort name (\(claudeEffortNames().joined(separator: ", "))); " +
+             "nothing was changed")
+        return 2
+    }
     // Same rule as the axes above: refused before the file is read. `--chrome` is Claude in Chrome's.
     var chrome: Bool?
     if chromeGiven {
@@ -100,7 +107,8 @@ private func runProjectSet(args: [String]) -> Int32 {
     let key = projectPolicyKey()
     guard var file = readProjectPoliciesForWrite() else { return 1 }
     var policy = file.policy(providerID, for: key)
-    if let model { policy.model = model }
+    // A Codex family word in any case is stored lowercase (`Sol` -> `sol`), same as the Settings field.
+    if let model { policy.model = providerID == "codex" ? normalizedCodexModelInput(model) : model }
     if let effort { policy.effort = effort }
     if let chrome { policy.chrome = chrome }
     var accountLabel: String?

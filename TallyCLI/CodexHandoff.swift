@@ -43,6 +43,9 @@ struct CodexHandoffPlan: Equatable {
     /// Set only for a move the supervisor started itself on a usage wall (CodexWall.swift); a plan
     /// from `tally account` leaves it nil, and the one kill-and-exec path treats both alike.
     var wall: CodexWallMove? = nil
+    /// The account the asker named, handed to the next image so the end of the child it starts can be
+    /// reported (CodexHandoffExit.swift). A wall move names its own (`wall.toID`).
+    var targetID: String = ""
 }
 
 /// Who the supervisor moved on its own, and what told it to: the words the terminal line and the
@@ -189,7 +192,7 @@ func serveCodexHandoff(pid: String, busy: String?, targetHome: (String) -> Strin
         if let other = codexHandoffOtherWriter(thread: thread, pid: pid, dir: dir) { answer(other); return nil }
         answer(codexHandoffQueued)
         return CodexHandoffPlan(threadID: thread, directory: directory, targetHome: home,
-                                spendReserve: request.spendReserve)
+                                spendReserve: request.spendReserve, targetID: request.accountID)
     }
     return nil
 }

@@ -70,10 +70,18 @@ final class CodexAutoRedeemStore {
 
     /// Record what a redeem came to (`CodexAutoRedeemLogic.settle`) and clear it from in flight.
     func endRedeem(_ outcome: CodexAppServerClient.RedeemOutcome?, usage: AccountUsage) {
+        let now = Date()
         saveState(CodexAutoRedeemLogic.settle(outcome: Self.name(outcome), usage: usage,
-                                              in: loadState(), now: Date()))
+                                              in: loadState(), now: now))
+        if ["redeemed", "alreadyUsed"].contains(Self.name(outcome)) { spends[usage.id, default: 0] += 1 }
         inFlight.remove(usage.id)
     }
+
+    /// How many times this account spent (or found spent) a credit through any control, this launch
+    /// only. A confirmation keeps the count from when it opened and compares for inequality, so the
+    /// system clock never decides whether it is stale: a count only ever goes up.
+    func spendCount(_ accountID: String) -> Int { spends[accountID] ?? 0 }
+    @ObservationIgnored private var spends: [String: Int] = [:]
 
     private static func name(_ outcome: CodexAppServerClient.RedeemOutcome?) -> String {
         switch outcome {

@@ -1,101 +1,136 @@
 <p align="right"><a href="README.md">English</a> · <b>繁體中文</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
 
-<p align="center">
-  <a href="https://github.com/jettoai/tally/releases/latest"><img src="assets/app-icon.svg" height="96" alt="Tally app icon"></a>
-</p>
-<h1 align="center">Tally</h1>
+<p align="center"><img src="assets/cover.png" width="100%" alt="Tally 從螢幕右側展開，九個示範工作階段中有一個待回覆。"></p>
 
-<h3 align="center">你付費的每個 Claude 與 Codex 訂閱，一眼看完。</h3>
-
-<p align="center">免費開源的 macOS 選單列 app。把每個帳號的 5 小時、每週與旗艦模型額度上限並排顯示，並讓每個新 session 從餘量最多的帳號開始。<br>唯讀，只用於你自己付費的訂閱。</p>
+<p align="center">哪個專案在等你回覆、Claude 和 Codex 還剩多少額度，滑到螢幕邊緣就能看見。</p>
 
 <p align="center">
-  <a href="https://github.com/jettoai/tally/releases/latest/download/Tally.dmg"><img alt="下載 macOS 版" src="assets/download-macos.svg" width="300"></a>
-  <br><sub><a href="#安裝">其他安裝方式</a> · <a href="https://github.com/jettoai/tally/releases">版本說明</a></sub>
+  <a href="https://github.com/jettoai/tally/releases/latest/download/Tally.dmg"><img src="assets/download-macos-zh-TW.svg" alt="下載 macOS 版" width="218"></a>
+  <br><sub>免費 · macOS 14 以上 · <a href="#安裝">安裝說明</a> · <a href="#headless">Rust CLI</a> · <a href="#agent">請 Agent 安裝</a> · <a href="https://github.com/jettoai/tally/releases">版本說明</a></sub>
 </p>
+
+## 一個專案一列，待回覆排最前面
+
+瀏海拖到螢幕上、下緣會變成橫排，貼到左、右側則變成直排。滑到用量環就能查看各帳號餘額，滑到終端機圖示就能並排看 Claude 和 Codex 的狀態。點一下工作階段就能回到對話。
 
 <p align="center">
-  <a href="https://github.com/jettoai/tally/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/jettoai/tally?style=flat-square&label=release&color=22c55e"></a>
-  <img alt="License" src="https://img.shields.io/badge/license-MIT-0ea5e9?style=flat-square">
-  <img alt="Read-only" src="https://img.shields.io/badge/usage_reads-read--only-6366f1?style=flat-square">
+  <img src="assets/readme/accounts.png" width="960" alt="四種停靠位置的示範畫面。左上從頂端往下展開，右上從底部往上展開，下排分別從左右兩側展開。">
 </p>
+
+<details>
+<summary>查看完整用量面板（示範資料）</summary>
 
 <p align="center">
-  <img src="assets/screenshot-list.png" alt="Tally 儀表板（示範資料）：Claude 區五個帳號、Codex 區四個帳號。每區開頭是該服務合池每週預算的圓環儀表（Claude 剩 58%、Codex 剩 43%）、照目前速度的預測（「約 4d 10h 後用光」「照這個速度撐得住」）與下一次回補；下方是帳號表：每個帳號一行，帶方案標籤，每個額度窗各一條 bar 與百分比（Claude 為工作階段、Fable 與每週，Codex 為每週），工作階段用完的帳號整列標紅，登入失效的帳號有警告三角形，Codex 行顯示額度重置存量數字，啟動器目前選擇的帳號有閃光智選標記；最下方的顧問卡說明你的節奏是否需要再多一個帳號" width="452">
+  <img src="assets/readme/usage.png" width="452" alt="查看完整用量面板（示範資料）">
 </p>
 
-## 一眼看完每個帳號
+</details>
 
-每個 Claude 與 Codex 登入各佔一行，帶著 5 小時、每週與旗艦模型額度窗；帳號池再把同一家的帳號合成一份總預算，並預測照你的節奏何時用光（「約 4d 10h 後用光」）。選單列不用打開任何東西就顯示同樣的池：每個服務（或每種方案）一個圓環，填滿的比例是每週還剩多少；在「設定」開啟後，圓環內多一圈較細的內環代表 5 小時額度。
+## 帳號可以手動選，也可以交給智選
 
-<p align="center">
-  <img src="assets/screenshot-menubar.png" alt="Tally 選單列 strip 的預設合池版面：三個圓環，五個 Claude 帳號合成一個，Codex 的 Pro 與 Team 方案各一個，每個圓環填到合池後每週剩餘的比例、中央是該服務的標記，右側的圓點表示有工作階段正在等你" width="92">
-</p>
-
-## 每個新 session 都從餘量最多的帳號開始
-
-`tally claude`（或 `tally codex`）會對照剩餘額度與重置時間來挑帳號。帳號撞到上限時，Tally 會在下一個帳號上續跑*同一段對話*；每次 `/clear` 都是一次免費搬家的機會。你或 AI agent 也可以從外面用 `tally session clear` 清空某個 session，新的空白視窗會直接開在餘量最多的帳號上。
+手動模式讓你指定帳號。智選會在啟動時，依剩餘額度和重置時間挑選帳號。Tally 透過官方 CLI 唯讀查詢你自己的付費訂閱用量。
 
 ```sh
-tally claude          # 現在就從最佳帳號啟動
-tally codex           # Codex 同樣適用
+ty claude
+ty codex
 ```
 
-## 所有 session 攤在同一塊看板上
+<a id="headless"></a>
 
-Tally 啟動的每段對話都會變成一張卡片：帳號、模型、context 大小，以及它是工作中、閒置，還是**卡住在等你**。有 session 在要求權限時，選單列的紅點會提醒你；每張卡片也顯示那個 session 佔了機器多少資源（CPU、記憶體、佔住的 port）。這些數字直接向 macOS 核心讀取，不另外開 `ps` 或 `top` 行程。
+## 不用開 App，也能用 Rust CLI
 
-<p align="center">
-  <img src="assets/screenshot-sessions.png" alt="Tally 的 session 看板（示範資料）：八張卡片，每段受監督的對話一張，各自寫著專案、帳號、模型與 effort、context 大小、最近活動與 port；其中一張以紅框標示為卡住，摘要列統計工作中、卡住、閒置與未回報的 session，每張卡片底部讀出該 session 的行程數、CPU 與記憶體" width="452">
-</p>
+在 Mac 裝好 [Tally](#cli-setup) 後，即使選單列 App 沒有執行，也能在終端機列出受管工作階段、檢查 Agent 整合、驗證本機 Hook 設定。
+
+```sh
+ty ls --json
+ty doctor --json
+ty hooks check
+```
+
+寫腳本時可直接讀取 `ty ls --json` 回傳的 `windows` 陣列。要讓 Claude Code 或 Codex 知道怎麼操作，執行 `ty --skill` 就能取得指令指南。
+
+目前 Rust CLI 隨 macOS 版 Tally.app 提供。需要最新額度或智選帳號時，請讓 App 在背景執行。
+
+## 打造自己的工作流程
+
+13 個工作階段共用一個 Claude 帳號。當額度剩 10%，讓自己的腳本提醒一次，所有對話都保持安靜。
+
+建立自己的腳本後，用以下內容建立 `~/.tally/hooks.json`；若檔案已存在，就把這個物件加入它的 `hooks` 陣列。 [設定教學與可執行範例](docs/local-hooks.md)
+
+```json
+{"hooks":[{"on":"account.low","provider":"claude","run":"~/.tally/hooks/notify"}]}
+```
+
+```sh
+ty hooks check
+ty hooks test account.low
+ty warning --threshold 10 --messages off
+```
+
+預覽不會執行腳本。確認信任腳本後，加上 `--run` 才會實際測試。
+
+### 所有接入方式
+
+| 你想要 | 使用 | 從這裡開始 |
+|---|---|---|
+| 在工作階段等待或額度偏低時執行自己的腳本 | `~/.tally/hooks.json` | [本機 Hook](docs/local-hooks.md) |
+| 把簽章事件推送到自己的 URL | `ty events sink set <url> --secret-stdin` | [等待事件](docs/session-wait-events.md) |
+| 在腳本中讀取額度和工作階段 | `ty status --json`、`ty ls --json`、`ty cost --json` | [狀態欄位](docs/status-state-observation.md) |
+| 用自己的檢查擋下啟動 | `ty prespawn set '<command>'` | `ty help prespawn` |
+| 準備每個新的 worktree | 你的 repo 中的 `.tally/worktree-setup.sh` | `ty help worktree` |
+| 讓你的代理使用 Tally | `ty --skill`、`/tally` 指令和 MCP 工具 | [Harness 指南](docs/harness.md) |
+
+### 只操作一個視窗
+
+用 `ty ls` 查看地址。`ty msg t7 "Ready?" --dry-run` 預覽傳訊，`ty restart t7` 要求重啟該 Claude 視窗，`ty switch t7 work` 要求切換帳號。請將 `t7` 與 `work` 換成你的地址和帳號。收到 `queued` 代表仍在排隊。
 
 ## 安裝
 
-把這段話貼給你的 AI，它會自己裝好 Tally 並跑出結果：
+打開 DMG，將 **Tally.app** 拖進「應用程式」後啟動。在「**設定 → 整合**」選擇要安裝的 CLI 和代理工具。 [更多安裝方式](#安裝選項)
+
+**Tally 的主指令是 `ty`**，名稱可用時會一併建立相容別名 `tally`。v0.85.151 以前的版本只附 `tally`。
+
+<a id="agent"></a>
+
+### 複製這段給 Claude Code 或 Codex
 
 ```text
-下載 https://github.com/jettoai/tally/releases/latest/download/Tally.dmg，
-把裡面的 Tally.app 複製到 /Applications 並啟動。若 macOS 擋下這個 app，
-先停下來告訴我從 Finder 開一次。接著若 /usr/local/bin 不存在就先建立，再用
-`ln -s /Applications/Tally.app/Contents/Helpers/tally /usr/local/bin/tally`
-把內附的 CLI 連到我的 PATH，先試不用密碼的做法。若需要我的密碼，不要自己硬做，
-直接把下面這一行給我貼：
-`sudo mkdir -p /usr/local/bin && sudo ln -s /Applications/Tally.app/Contents/Helpers/tally /usr/local/bin/tally`
-我貼完後，等約 10 秒再執行 `tally`，把結果給我看。
-若它顯示沒有任何帳號，告訴我先登入 Claude 或 Codex。
+請在這台 Mac 安裝 Tally 和代理整合。保留既有版本，不要覆蓋其他 ty 或 tally。
+若尚未安裝，只從 https://github.com/jettoai/tally/releases/latest/download/Tally.dmg 下載。
+用 macOS Gatekeeper 驗證 App，核對開發者 Jetto AI, LLC（87Z993GX39）後裝到 /Applications。
+驗證失敗、名稱衝突或需要授權時停下來告訴我。
+若有 /Applications/Tally.app/Contents/Helpers/ty，請用該完整路徑依序執行
+install --dry-run --json、install --json、doctor --json。若沒有，回報版本，跳過代理整合。
+分開回報 App、指令捷徑和代理整合的結果。登入和 Hook 核准由我處理。
 ```
 
-或自己安裝：
+<a id="cli-setup"></a>
+
+### 已裝新版 App，從終端機設定
+
+這一行會安裝 CLI 捷徑和 Claude Code、Codex 整合，不用開設定頁。請先確認 App 內附 `ty`。
 
 ```sh
-curl -fsSLO https://github.com/jettoai/tally/releases/latest/download/Tally.dmg && open Tally.dmg
+/Applications/Tally.app/Contents/Helpers/ty install
 ```
 
-也可以直接[下載 DMG](https://github.com/jettoai/tally/releases/latest/download/Tally.dmg)，把 **Tally.app** 拖進「應用程式」後啟動。它經過 Apple 公證，並在 app 內自動更新。接著在**設定 → 整合 → 全部安裝**一鍵加入 `tally` CLI、status line 訊號與 Claude Code skill。[更多安裝方式](#安裝選項)。
-
-## 釘選面板
-
-把儀表板釘成永遠置頂的毛玻璃面板，拖到哪都行。可選三種形態：單獨的圓環、帶標籤的窄條，或完整的浮動面板。在窄條上，指標移上去時會出現關閉鈕；按右鍵可選擇取消釘選、形態與方向。帳號卡片會以玻璃質感呈現在面板背景之上。
-
-<p align="center">
-  <img src="assets/screenshot-pinned.png" alt="釘選面板的三種形態並排（示範資料）：純圓環，一條窄窄的直排，每個帳號一個圓環；有字窄條，每個圓環後面接著每週百分比、距離重置的時間與帳號名稱；以及完整的浮動面板，有儀表板的各服務區、顧問卡與底部列，釘選鈕亮起" width="720">
-</p>
+用同一路徑執行 `doctor --json` 檢查安裝結果。捷徑加入 PATH 後，執行 `ty --skill` 可讀取代理操作指南。請在 Codex 用 `/hooks` 檢查權限，再開啟新對話。
 
 ## 看清 Token 花到哪裡
 
-每個專案的 Token 與牌價花費，資料讀自 CLI 自己的本機 transcript。沒有任何東西離開你的 Mac，`tally cost --json` 把同一份數字交給你的腳本。
+Tally 在 Mac 上讀取本機對話紀錄，依專案統計 Token 和牌價費用。第一次請先開啟 App 產生報表。關閉 App 後，`ty cost --json` 會讀取上次儲存的報表。
 
 <p align="center">
-  <img src="assets/screenshot-cost-tokens.png" alt="「成本」分頁的 Token 頁：所選區間的 Token 總計，附輸入、快取寫入、快取讀取與輸出，Claude 與 Codex 的拆分，以及一張專案表，其中一個專案展開成一整年的每日活動熱力圖" width="452">
+  <img src="assets/readme/tokens.png" width="452" alt="Tally · 看清 Token 花到哪裡 · tokens">
 </p>
 
 <details>
 <summary>花費頁</summary>
 
-花費頁（分頁預設打開的那頁）把這些 Token 換算成金額：依 Anthropic 牌價計算每個專案的 Claude 用量，總額再拆成輸入、快取寫入、快取讀取與輸出。Codex 的 Token 會計入，但沒有換算金額，因為 Tally 沒有一份可信的 Codex 價目表。跑 `tally cost --json` 就能讓腳本拿到同一份數字。
+花費頁（分頁預設打開的那頁）把這些 Token 換算成金額：依 Anthropic 牌價計算每個專案的 Claude 用量，總額再拆成輸入、快取寫入、快取讀取與輸出。Codex 的 Token 會計入，但沒有換算金額，因為 Tally 沒有一份可信的 Codex 價目表。跑 `ty cost --json` 就能讓腳本拿到同一份數字。
 
 <p align="center">
-  <img src="assets/screenshot-cost-spend.png" alt="「成本」分頁的花費頁：所選區間的總花費與 subagent 佔比，花費拆成輸入、快取寫入、快取讀取與輸出，以及一張專案表，列出每個專案的花費、佔比、Token 數、每百萬 Token 花費與跟前一期的變化" width="452">
+  <img src="assets/readme/spend.png" width="452" alt="Tally · 看清 Token 花到哪裡 · spend">
 </p>
 
 </details>
@@ -111,9 +146,6 @@ curl -fsSLO https://github.com/jettoai/tally/releases/latest/download/Tally.dmg 
 
 - **透過官方 CLI 取得用量。** 用量透過各家**官方 CLI** 讀取（`claude -p "/usage"` 與
   `codex app-server`），由官方客戶端向原廠驗證身分並管理憑證。帳號偵測會檢查登入屬性。
-  一個唯讀例外是 Claude 登入期限資料：Tally 會暫時讀取 Keychain 中的本機憑證文件，
-  若 Keychain 項目不存在，則讀取 `.credentials.json`，從中取得 `refreshTokenExpiresAt`。
-  這個讀取程序只會回傳日期；它不會記錄、持久保存或傳送 token，也不會刷新登入或修改憑證。
 - **唯讀，只有一個明確例外。** `claude auth login` 完成 OAuth 流程後就停手，所以 Tally
   幫你新建並登入的設定 home，第一次啟動時仍會撞見首次執行精靈：主題選擇，以及要求你登入
   剛剛才登入的那個帳號。所以在 Tally 自己驅動的一次登入之後（新增帳號，或從卡片續簽），
@@ -123,13 +155,13 @@ curl -fsSLO https://github.com/jettoai/tally/releases/latest/download/Tally.dmg 
   的 home 會原封不動、逐位元組保留。永不碰憑證，也永不掃描其他 home 去修補。
 - **一個選擇性啟用的 root 輔助程式，只做一件事。** 當 `fseventsd` 這類行程持續滿載，Tally 會在
   `~/.tally/logs/process-forensics/` 留一份取證檔。要擷取 root 行程的 `sample` 與 `fs_usage` 需要
-  root 權限，所以設定頁（或 `tally forensics setup`）可以一次性安裝一個輔助程式：由系統自己的密碼
+  root 權限，所以設定頁（或 `ty forensics setup`）可以一次性安裝一個輔助程式：由系統自己的密碼
   視窗執行，Tally 看不到密碼，只會寫入兩個 root 擁有的檔案：
   `/Library/PrivilegedHelperTools/ai.jetto.tally.forensics` 與 `/etc/sudoers.d/tally-forensics`。
   輔助程式只接收一個行程編號，只執行那兩個唯讀工具。你不設定就一直關閉，
-  `tally forensics remove`（或設定頁的「移除」按鈕）會把兩個檔案都拿掉。
+  `ty forensics remove`（或設定頁的「移除」按鈕）會把兩個檔案都拿掉。
 - **永遠只有一個輪詢者。** 只有選單列 app 會執行 CLI（預設每 1 分鐘，可放寬到 2／5／15 分鐘）。
-  `tally` 啟動器只讀本機快照（`~/.tally/snapshot.json`，只有百分比和路徑、絕無 token），
+  `ty` 啟動器只讀本機快照（`~/.tally/snapshot.json`，只有百分比和路徑、絕無 token），
   開十個終端也不多讀一次。
 - **只碰你自己的帳號。** 多帳號指的是*你自己*付費、在*你自己*機器上的訂閱。Tally 不代理、
   不共享、不轉售存取權；切換帳號只是用你本來就擁有的 config 目錄啟動官方 CLI。
@@ -138,19 +170,34 @@ curl -fsSLO https://github.com/jettoai/tally/releases/latest/download/Tally.dmg 
   錯誤堆疊、App 與 macOS 版本、Mac 機型、語系與時區，以及 Sentry 由連線推得的大致地區；
   絕不含 IP、帳號、用量數字或檔案內容。在同一處可隨時關閉。
 - **匿名使用統計，預設開啟。** Tally 啟動時與執行期間約每天一次，把隨機裝置碼、App 版本與版本別
-  （Tally 或 Tally Pro）送到 jetto.ai，用來計算安裝與使用人數。絕不送你的帳號、用量數字、專案名稱
+ 送到 jetto.ai，用來計算安裝與使用人數。絕不送你的帳號、用量數字、專案名稱
   或檔案內容。和任何網路請求一樣，伺服器會看到你的 IP 位址與標準的 User-Agent 標頭。在設定 > 關於
   關閉「傳送匿名使用統計」，之後就不再傳送任何東西。
-- **給整合用的小型 API。** 儀表板與腳本透過 `tally` CLI 與 Tally 溝通；沒有 socket 或伺服器可連。
-  - `tally status --json` 是讀取端：每個帳號剩餘的額度窗與重置時間，外加 `sessions`，
+- **給整合用的小型 API。** 儀表板與腳本透過 `ty` CLI 與 Tally 溝通；沒有 socket 或伺服器可連。
+  - `ty status --json` 是讀取端：每個帳號剩餘的額度窗與重置時間，外加 `sessions`，
     每個受監督的 session 一筆，帶有它的 `pid`、`project`、`state`、`model`、`effort` 與
     `taskList`（它寫入的任務清單）。報告帶有 `"version": 1`，而且只加不改：之後版本可能新增
     欄位，既有欄位永不消失或改變意義。
-  - `tally session send <text> --session <pid>` 會把一行文字打進該 session 並按下 Return；
-    `tally message claude|codex <text> --session <pid>` 則把訊息交給該 session 自己的傳輸通道，
-    不按任何鍵。
+  - 先用 `ty ls` 查地址。`ty msg t7 "好了嗎？"` 走原生通訊。只有需要在終端機輸入並按下 Return 時，才用 `ty submit t7 "好了嗎？"`。
 
 </details>
+
+### 日常 CLI 快速開始
+
+從這一版起，首次登入時會預先勾選「設定 AI 助理整合」。按「完成並設定」會安裝助理指南、收件提醒與 Codex 北極星 Hook，也可取消勾選，稍後到「設定 → 整合」啟用。請在 Codex 的 `/hooks` 檢查權限，再開啟新對話。
+
+同一套整合可用 `ty install`、`ty doctor`、`ty repair`、`ty uninstall` 管理。還沒有捷徑時可執行 `/Applications/Tally.app/Contents/Helpers/ty install`，加上 `--dry-run` 可先檢查。解除安裝會保留另行調整的專案規則、帳號與獨立安裝的工具。要連 App 一起移除，請用「設定 → 關於 → 解除安裝 Tally」。直接丟進垃圾桶會略過清理。
+
+要一併移除 Tally 加入個人與專案規則的內容，請用 `ty uninstall --all`。App 的解除安裝也包含這一步，無法核對安裝紀錄時會停止。
+
+App 不會修改 PATH 或覆蓋 Astral 的 `ty`。若 PATH 未選到 Tally 捷徑，確認連結指向已安裝的 Tally app 後可使用 `~/.local/bin/ty`。既有 `tally` 後端指令仍可使用。選用的原始碼腳本 `scripts/install-ty.sh` 需要 Cargo 與已安裝的後端，並自行管理捷徑及 `tally` 相容別名；app 不接管這種既有安裝。
+
+- `ty claude` 和 `ty cc` 啟動 Claude，`ty codex` 和 `ty cx` 啟動 Codex。
+- `ty ls` 列出 session，`ty read t7` 讀取 session。
+- `ty msg t7 'text' --dry-run` 預覽原生訊息。`ty message app/codex 'text'` 在帳號與 thread 可驗證時使用 Codex 原生佇列，Claude 目標使用原生 socket。沒有原生地址就停止，不會自動退回打字。送出不代表收到。
+- `ty submit t7 'text'` 輸入並按 Return。預設拒絕對話框。`--dry-run` 預覽，`--json` 輸出 JSON。`--if idle` 不可與 `--wait` 或 `--async` 併用；等待可用 `--timeout SECONDS`。`ty submit t7 'text' --async` 回傳 requestId，`ty wait <request-id> [--timeout SECONDS] [--json]` 只回報該請求證據；原生訊息沒有收件證據仍為 unconfirmed。斜線指令僅限 Claude，`/clear` 請用 `ty clear`。
+- `ty clear t7 --dry-run` 預覽智慧清除。視窗忙碌、有子代理執行或狀態不明時會拒絕清除。執行前須確認可能切換帳號或 provider，腳本可用 `--yes`。若預覽顯示 `receiverReady: false`，須先升級 supervisor。既有 session clear 保留，`ty send` 和 `ty type` 仍相容。
+- `ty --help` 顯示日常指令，`ty help <command>` 顯示單一指令的完整說明，`ty help --all` 列出後端指令。Zsh 載入 `compinit` 後執行 `source <(ty completion zsh)`，可補全指令與 session 地址。
 
 ## 功能
 
@@ -160,18 +207,8 @@ curl -fsSLO https://github.com/jettoai/tally/releases/latest/download/Tally.dmg 
 |---|---|
 | [儀表板](docs/features.zh-TW.md#儀表板) | 帳號池與預測、用量顧問、選單列 strip、可釘選的毛玻璃面板、卡片與清單密度、依專案的 Token 用量、重置時間、登入狀態、Codex 額度重置存量 |
 | [session 看板](docs/features.zh-TW.md#session-看板) | 每段對話一張卡片、卡住狀態、紅點、每個 session 的 CPU 與記憶體 |
-| [啟動控制平面](docs/features.zh-TW.md#啟動控制平面) | 智選、撞上限接手、`/clear` 時搬家、提早開窗、`tally type`、worktree、重載，以及 `tally` CLI（含 `tally status --json`）、status line、Claude Code skill、shell shim 與 harness 工具 |
+| [啟動控制平面](docs/features.zh-TW.md#啟動控制平面) | 智選、撞上限接手、`/clear` 時搬家、提早開窗、`ty type`、worktree、重載，以及 `ty` CLI（含 `ty status --json`）、status line、Claude Code skill、shell shim 與 harness 工具 |
 | [介面與細節](docs/features.zh-TW.md#介面與細節) | 六種 app 語言、原生 Swift、只有一個第三方依賴 |
-
-## 即將推出：Tally Pro 算力池
-
-這台 Mac 埋頭跑測試套件的時候，你其他的 Mac 與 Linux 主機都閒在一旁。Tally Pro 會自動把重活（完整測試套件、release 建置、訓練工作）送到你自己的其他機器上，再把輸出串流回來，讓你正在打字的這台 Mac 保持流暢。
-
-<p align="center">
-  <img src="assets/pro-compute-pool.svg" alt="示意圖：在你的 Mac 上啟動的一件重活，被送到算力池裡你自己的另一台機器（Mac Studio 跑 release 建置、帶 GPU 的 Linux 主機跑訓練、閒置的 MacBook 跑測試套件），輸出再串流回來" width="760">
-</p>
-
-<p align="center"><sub>Watch 這個 repo，上線時就會收到通知。</sub></p>
 
 ## 常見問題
 
@@ -189,7 +226,7 @@ Codex 安裝，每個帳號各佔一列顯示 5 小時、每週與旗艦模型�
 <summary>Tally 是 proxy 或帳號共享工具嗎？</summary>
 
 不是。Tally 不介在 Claude Code 與 Anthropic 之間，也不代理、不共享、不轉賣任何存取。它透過官方
-CLI 讀取每個帳號的用量，`tally claude` 則用餘量最多那個帳號的設定資料夾啟動官方 CLI。每個帳號
+CLI 讀取每個帳號的用量，`ty claude` 則用餘量最多那個帳號的設定資料夾啟動官方 CLI。每個帳號
 都是你自己付費訂閱、跑在你自己的 Mac 上。
 
 </details>
@@ -212,7 +249,7 @@ ccusage 與其他用量儀表再深一層：每一段執行中的 session 都是
 
 截至 2026 年 10 月，它們都是原生選單列儀表，其中幾個現在也能顯示多個帳號。Tally 多做的是：
 只透過官方 `claude` 與 `codex` CLI 讀取用量，所以不需要提供 session key 或瀏覽器 cookie；
-把每一家的帳號合成一個餘量池，並預測以你目前的速度何時用完；`tally claude` 依剩餘額度與重置
+把每一家的帳號合成一個餘量池，並預測以你目前的速度何時用完；`ty claude` 依剩餘額度與重置
 時間替每個新 session 選帳號，某個帳號撞到上限時，在下一個帳號接續同一段對話。CodexBar 涵蓋
 更多服務（Cursor、Copilot、Gemini 等），如果你是用同一個帳號跨多個 AI 工具，它可能更適合你。
 
@@ -231,7 +268,7 @@ ccusage 與其他用量儀表再深一層：每一段執行中的 session 都是
 <details>
 <summary>所有帳號都滿了會怎樣？</summary>
 
-不會有戲劇性後果：儀表照實顯示，`tally claude` 警告後直接裸啟動官方 CLI，
+不會有戲劇性後果：儀表照實顯示，`ty claude` 警告後直接裸啟動官方 CLI，
 自動接手則原地不動、不會空轉迴圈。
 
 </details>
@@ -266,12 +303,6 @@ tally 這個 binary 哪天不見了，也會直接 fallback 回執行你原本�
 從 [Releases](https://github.com/jettoai/tally/releases/latest) 下載最新的公證 DMG，
 把 **Tally.app** 拖進「應用程式」後啟動即可，之後的更新會在 app 內自動送達。
 
-要使用 `tally` CLI，把 app 內建的那份連結到 PATH。全新的 Mac 上 `/usr/local/bin` 可能不存在，所以需要管理員密碼：
-
-```sh
-sudo mkdir -p /usr/local/bin && sudo ln -s /Applications/Tally.app/Contents/Helpers/tally /usr/local/bin/tally
-```
-
 <details>
 <summary>或從原始碼建置</summary>
 
@@ -283,15 +314,9 @@ xcodebuild build -project Tally.xcodeproj -scheme Tally -configuration Release -
 xcodebuild build -project Tally.xcodeproj -scheme TallyCLI -configuration Release -destination 'platform=macOS'
 ```
 
-把 `Tally.app` 從 DerivedData 移到「應用程式」，並把 `tally` 放進 PATH：
-
-```sh
-ln -s <build-products>/tally /usr/local/bin/tally
-```
-
 </details>
 
-或者跳過符號連結：**設定 → 整合** 裡每一項都是一鍵安裝、一鍵乾淨移除，
+**設定 → 整合** 裡每一項都是一鍵安裝、一鍵乾淨移除，
 上方還有一個「全部安裝」開關管住整組：CLI 工具、shell shim（讓裸的 `claude` / `codex`
 也遵循你的策略）、status line 訊號、session 看板的通知 hook、subagent 計數 hook、額度警示
 hook，以及帶著 `/tally` 指令的 Claude Code skill。每一列 hook 都給同一個承諾：你原本註冊在那個事件上的東西照常執行，
@@ -299,13 +324,13 @@ hook，以及帶著 `/tally` 指令的 Claude Code skill。每一列 hook 都給
 「全部安裝」：那一項會在 config home 之間搬動對話，而一個意思是「全部打開」的按鍵，
 未必也代表那件事。
 
-shim 和 `tally claude` 的差別：裝了設定頁的 shim，而且 Claude 那列的「啟動帳號」沒有選「關閉」，直接打 `claude` 也會先幫你挑帳號。`tally claude`（也就是下面的 `c` 和 `cc`）多做兩件 shim 做不到的事：撞到用量上限時，對話自動接到別的帳號繼續，暫時沒有別的帳號有額度就停在原處、每 15 秒重試一次；`--continue` 照對話 id 接回 Tally 在這個目錄最後看著的那段對話，也就是最近一次用 `tally claude` 跑的那段；這個目錄沒有這筆紀錄、或那段對話已經不在時，才改接回目錄裡最新的一段，不管它是怎麼開的。
+shim 和 `ty claude` 的差別：裝了設定頁的 shim，而且 Claude 那列的「啟動帳號」沒有選「關閉」，直接打 `claude` 也會先幫你挑帳號。`ty claude`（也就是下面的 `c` 和 `cc`）多做兩件 shim 做不到的事：撞到用量上限時，對話自動接到別的帳號繼續，暫時沒有別的帳號有額度就停在原處、每 15 秒重試一次；`--continue` 照對話 id 接回 Tally 在這個目錄最後看著的那段對話，也就是最近一次用 `ty claude` 跑的那段；這個目錄沒有這筆紀錄、或那段對話已經不在時，才改接回目錄裡最新的一段，不管它是怎麼開的。
 
 可選的 shell 捷徑：
 
 ```sh
-alias c='tally claude'
-alias cc='tally claude --continue'
+alias c='ty claude'
+alias cc='ty claude --continue'
 ```
 
 ## 在地化

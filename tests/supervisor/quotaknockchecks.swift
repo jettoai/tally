@@ -109,7 +109,7 @@ func runQuotaKnockChecks() {
     // this station makes.
     var sendRefused = QuotaKnockState(forced: false)
     check("a knock the terminal refused is not a sentence anybody was told",
-          knock(&sendRefused, injection: .failed(ENXIO)) == nil
+          knock(&sendRefused, injection: .failed(ENXIO, .nothing)) == nil
               && ((try? String(contentsOf: log, encoding: .utf8)) ?? "")
               .contains("input=\(quotaKnockFailedOutcome)"))
 
@@ -273,12 +273,26 @@ func runQuotaKnockChecks() {
     // supervisor has no controlling terminal, and it will mean that again in two seconds.
     var refused = QuotaKnockState(forced: false)
     check("a refused write types nothing",
-          knock(&refused, injection: .failed(ENXIO)) == nil)
+          knock(&refused, injection: .failed(ENXIO, .nothing)) == nil)
     let refusal = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
     check("…and says so in the log with the errno that tells the two causes apart",
           refusal.contains("input=quota-knock-failed errno=\(ENXIO)"))
     check("…and the drought is not announced again over and over",
           knock(&refused, at: t0.addingTimeInterval(quotaKnockInterval)) == nil)
+    // B-5936: a refusal AFTER the first byte leaves part of the sentence in the composer, and the log line
+    // says so; one at the first byte keeps the line it always had. `.uncertain` carries it the same way.
+    var cut = QuotaKnockState(forced: false)
+    check("a write refused after its first byte is not a sentence anybody was told either",
+          knock(&cut, injection: .failed(EPERM, .partial)) == nil)
+    var uncertain = QuotaKnockState(forced: false)
+    check("…and an unconfirmed one is not either",
+          knock(&uncertain, injection: .uncertain(.partial)) == nil)
+    let knockLog = ((try? String(contentsOf: log, encoding: .utf8)) ?? "").components(separatedBy: "\n")
+    check("…the refused-after-first-byte line says wrote=partial, the first-byte one has no wrote= field",
+          knockLog.contains { $0.contains("input=quota-knock-failed wrote=partial errno=\(EPERM)") }
+              && knockLog.contains { $0.contains("input=quota-knock-failed errno=\(ENXIO)") && !$0.contains("wrote=") })
+    check("…and the unconfirmed one says wrote=partial beside input=unconfirmed-input",
+          knockLog.contains { $0.contains("input=unconfirmed-input wrote=partial ") })
 
     // MARK: - 56. The wiring, which no fixture above can reach
 
@@ -286,12 +300,12 @@ func runQuotaKnockChecks() {
     // source carries it - the technique the preventive station, the input gate and the self-update
     // fold all use. Everything above stays green with this feature never called at all, which is
     // the failure mode a registration check exists for.
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     check("the supervisor source is readable from the knock checks", !loop.isEmpty)
     check("the tick runs the knock", loop.contains("applyQuotaKnock("))
     if let input = loop.range(of: "let action = applySessionInput("),
        let start = loop.range(of: "applyQuotaKnock("),
-       let execution = loop.range(of: "\n            if let plan {") {
+       let execution = loop.range(of: "\n        if let plan {") {
         check("it speaks after the request station and before the child can go",
               input.lowerBound < start.lowerBound && start.lowerBound < execution.lowerBound)
         let call = String(loop[start.lowerBound ..< execution.lowerBound])
@@ -319,17 +333,17 @@ func runQuotaKnockChecks() {
     // itself. It does not back that at all - two accounts can key on the same drought, and then the
     // flag rides across the handoff - so the account half is asserted as behaviour in section 53b
     // and this one says only what it can see (codex review of c12a1df).
-    if let declaration = loop.range(of: "var quotaKnock = QuotaKnockState()"),
-       let childLoop = loop.range(of: "\n    while true {") {
+    if supervisorFile("Supervisor").contains("let quotaKnock = QuotaKnockState()"),
+       supervisorFile("SupervisorChild").contains("while true {") {
         check("the arm outlives the child, because the conversation does",
-              declaration.lowerBound < childLoop.lowerBound)
+              !supervisorFile("SupervisorChild").contains("QuotaKnockState()"))
     } else {
         check("the knock's state was found in the supervisor", false)
     }
     // And the identity that decides the re-arm is the one the snapshot answers with, not the one
     // the loop was launched holding: an account moved under this session is a different id there.
     if let start = loop.range(of: "applyQuotaKnock("),
-       let end = loop.range(of: "\n            if let plan {", range: start.upperBound ..< loop.endIndex) {
+       let end = loop.range(of: "\n        if let plan {", range: start.upperBound ..< loop.endIndex) {
         check("the knock is told which account this session is on right now",
               String(loop[start.lowerBound ..< end.lowerBound]).contains("account: account"))
     } else {

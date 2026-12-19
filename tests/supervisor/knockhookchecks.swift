@@ -35,7 +35,7 @@ func runKnockHookChecks() {
     func run(event: String = "PostToolUse", registered: String? = nil,
              environment: [String: String] = ["TALLY_SUPERVISOR_PID": supervisorPID],
              alive: Bool = true, session: String? = nil, watching: String? = conversation,
-             payload: [String: Any]? = nil,
+             payload: [String: Any]? = nil, quotaMessages: Bool = true,
              hostHealth: HostHealthReport? = nil) -> (code: Int32, out: [String]) {
         var printed: [String] = []
         let body = payload ?? ["hook_event_name": event,
@@ -45,7 +45,7 @@ func runKnockHookChecks() {
                                     ?? Data() },
                                 dir: state, alive: { _ in alive }, watching: { _ in watching },
                                 log: log, now: t0, hostHealth: { hostHealth },
-                                emit: { printed.append($0) })
+                                quotaMessages: { quotaMessages }, emit: { printed.append($0) })
         return (code, printed)
     }
     func file(_ message: String = sentence) {
@@ -80,6 +80,9 @@ func runKnockHookChecks() {
     // has to be silent and free.
     let empty = run()
     check("a run with nothing filed says nothing at all", empty.out.isEmpty && empty.code == 0)
+    file()
+    check("muting a previously filed quota warning consumes it silently",
+          run(quotaMessages: false).out.isEmpty && !stillFiled() && run().out.isEmpty)
 
     // MARK: - Whose sentence this is
 

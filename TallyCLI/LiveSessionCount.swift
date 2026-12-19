@@ -8,6 +8,12 @@ func wireClearanceSessionCounter() {
     clearanceSessionCounter = { id in
         sessionsOnLogin(id, in: loadSnapshot().0?.accounts ?? []) { liveSessionCount(onAccount: $0) }
     }
+    // A new conversation's gates (clearance cap, load gate) count only sessions that are working (B-4937).
+    workingSessionCounter = { id in
+        sessionsOnLogin(id, in: loadSnapshot().0?.accounts ?? []) { member in
+            liveWorkingSessionCounts().map { $0[member] ?? 0 }
+        }
+    }
 }
 
 /// How many LIVE supervisors have their child on `accountID` right now (`liveSessionCounts`, the

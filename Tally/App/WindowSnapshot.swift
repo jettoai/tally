@@ -164,7 +164,7 @@ enum WindowSnapshot {
     /// is drawn by `selfDrawn`); the launch quits right after, so nothing else ever sees the frame.
     @MainActor private static func growToContent() {
         for window in NSApp.windows where window.isVisible && window.styleMask.contains(.titled) {
-            guard let scroll = firstScrollView(in: window.contentView),
+            guard let scroll = tallestScrollView(in: window.contentView),
                   let content = scroll.documentView else { continue }
             // The titlebar strip as `SettingsWindowController.applyFixedSize` measures it: with a
             // full-size content view the scroll view spans the whole frame, so frame minus scroll
@@ -179,11 +179,17 @@ enum WindowSnapshot {
         }
     }
 
-    @MainActor private static func firstScrollView(in view: NSView?) -> NSScrollView? {
-        guard let view else { return nil }
-        if let scroll = view as? NSScrollView { return scroll }
-        for child in view.subviews { if let found = firstScrollView(in: child) { return found } }
-        return nil
+    // The sidebar and the detail pane each hold a scroll view, and the sidebar's is the short one:
+    // the tallest page in the window is the one the window must grow to.
+    @MainActor private static func tallestScrollView(in view: NSView?) -> NSScrollView? {
+        var scrolls: [NSScrollView] = []
+        func collect(_ view: NSView) {
+            if let scroll = view as? NSScrollView { scrolls.append(scroll) }
+            view.subviews.forEach(collect)
+        }
+        if let view { collect(view) }
+        return scrolls.filter { $0.documentView != nil }
+            .max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }
     }
 
     /// Every sampled pixel fully transparent. A grid rather than every pixel: a real window has

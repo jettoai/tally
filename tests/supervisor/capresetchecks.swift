@@ -177,9 +177,9 @@ func runCapResetChecks() {
         return #"{\#(ts)"isApiErrorMessage":true,\#(body)}"#
     }
     check("the cap's own timestamp is what the recovery is measured from",
-          watcherAfterScanning([capLine(60)]).capHitAt == launch.addingTimeInterval(60))
+          watcherAfterScanning([capLine(60)], witnessed: true).capHitAt == launch.addingTimeInterval(60))
     check("a cap event carrying no timestamp leaves the instant to the caller",
-          watcherAfterScanning([capLine(60, stamped: false)]).capHitAt == nil)
+          watcherAfterScanning([capLine(60, stamped: false)], witnessed: true).capHitAt == nil)
     check("and a transcript with no cap at all names no instant",
           watcherAfterScanning([]).capHitAt == nil)
 
@@ -227,7 +227,7 @@ func runCapResetChecks() {
     // observation itself moved to CapDetection.swift when Supervisor.swift hit its size cap, so the
     // assertions follow the code rather than the file it used to live in; the tick's own half is
     // that it still runs BEFORE any planner, which is the part only the loop can show.
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     let capSource = (try? String(contentsOfFile: "TallyCLI/CapDetection.swift",
                                  encoding: .utf8)) ?? ""
     check("the supervisor and cap sources are readable from the cap reset checks",

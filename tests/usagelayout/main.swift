@@ -337,5 +337,90 @@ if let lines = code("Tally/Views/PopoverCardGrid.swift") {
           has(lines, #"case nil: defaultAccountLayout"#))
 }
 
+// CODEX'S DEFAULT IS STORED AS A FAMILY (CodexModelFamily.swift): a concrete slug saved by an older
+// build becomes its family once, the project-level pins are not this store's to touch, and a second
+// pass changes nothing.
+func codexPolicy(_ model: String?) -> [String: LaunchPolicyStore.ProviderPolicy] {
+    var codex = LaunchPolicyStore.ProviderPolicy()
+    codex.model = model
+    codex.effort = "high"
+    var claude = LaunchPolicyStore.ProviderPolicy()
+    claude.model = "gpt-6.2-sol"   // not Codex's setting: left alone whatever it looks like
+    return ["codex": codex, "claude": claude]
+}
+let migrated = LaunchPolicyStore.migratingCodexModel(codexPolicy("gpt-6.2-sol"))
+check("a stored Codex slug becomes its family", migrated.changed && migrated.policies["codex"]?.model == "sol")
+check("the other launch axes survive the migration", migrated.policies["codex"]?.effort == "high")
+check("another provider's model is not migrated", migrated.policies["claude"]?.model == "gpt-6.2-sol")
+check("the migration is idempotent", !LaunchPolicyStore.migratingCodexModel(migrated.policies).changed)
+check("an older version of the same family migrates too", LaunchPolicyStore.migratingCodexModel(codexPolicy("gpt-5.6-astra")).policies["codex"]?.model == "astra")
+check("a custom id that is not gpt-<version>-<family> is kept",
+      !LaunchPolicyStore.migratingCodexModel(codexPolicy("o3")).changed
+          && !LaunchPolicyStore.migratingCodexModel(codexPolicy("gpt-reserve")).changed)
+check("no stored Codex model changes nothing", !LaunchPolicyStore.migratingCodexModel(codexPolicy(nil)).changed)
+
+// THE MIGRATION RUNS ON AN OLD FILE ONLY (B-6022): a slug the person picks in Settings today is a
+// pin and must survive a restart; only what a pre-version-2 build wrote becomes a family.
+let applied = LaunchPolicyStore.encodeState(.init(launch: codexPolicy("gpt-6.1-sol")))
+let reloaded = applied.flatMap { LaunchPolicyStore.decodeState($0) }
+check("a concrete version applied in Settings survives a reload",
+      reloaded?.policies["codex"]?.model == "gpt-6.1-sol" && reloaded?.changed == false)
+check("the file is written as version 2", applied.map { String(decoding: $0, as: UTF8.self).contains("\"version\" : 2") } == true)
+let legacy = Data(#"{"version":1,"launch":{"codex":{"mode":"auto","model":"gpt-5.6-sol"}}}"#.utf8)
+let upgraded = LaunchPolicyStore.decodeState(legacy)
+check("a version 1 file migrates its slug to the family and is rewritten",
+      upgraded?.policies["codex"]?.model == "sol" && upgraded?.changed == true)
+let upgradedAgain = upgraded.flatMap { LaunchPolicyStore.encodeState(.init(launch: $0.policies)) }
+    .flatMap { LaunchPolicyStore.decodeState($0) }
+check("…and what it wrote loads unchanged the second time",
+      upgradedAgain?.policies["codex"]?.model == "sol" && upgradedAgain?.changed == false)
+let unversioned = LaunchPolicyStore.decodeState(Data(#"{"launch":{"codex":{"mode":"auto","model":"gpt-5.6-sol"}}}"#.utf8))
+check("a file with no version key is read as version 1",
+      unversioned?.policies["codex"]?.model == "sol" && unversioned?.changed == true)
+
+// THE MIGRATION RECORD LIVES OUTSIDE state.json (B-6022 third round): any older build rewrites the whole
+// document with version 1, and a new build reading that must not turn a version the person picked back
+// into a family. The marker path is injected; nothing here touches the real ~/.tally.
+let pickedFile = String(decoding: applied ?? Data(), as: UTF8.self)
+let writtenByOlderBuild = Data(pickedFile.replacingOccurrences(of: "\"version\" : 2", with: "\"version\" : 1").utf8)
+check("the older build's write really is a version 1 file",
+      pickedFile.contains("\"version\" : 2") && String(decoding: writtenByOlderBuild, as: UTF8.self).contains("\"version\" : 1"))
+let markerDir = FileManager.default.temporaryDirectory.appendingPathComponent("usagelayout-marker-\(UUID().uuidString)")
+defer { try? FileManager.default.removeItem(at: markerDir) }
+let marker = markerDir.appendingPathComponent("codex-family-migrated")
+check("no marker yet", !LaunchPolicyStore.migrationRecorded(at: marker))
+let beforeRecord = LaunchPolicyStore.decodeState(legacy, migrationRecorded: LaunchPolicyStore.migrationRecorded(at: marker))
+check("a version 1 file with no marker migrates its slug to the family",
+      beforeRecord?.policies["codex"]?.model == "sol" && beforeRecord?.changed == true)
+LaunchPolicyStore.recordMigration(at: marker, unshipped: true)
+check("a build nobody installed records nothing", !LaunchPolicyStore.migrationRecorded(at: marker))
+LaunchPolicyStore.recordMigration(at: marker, unshipped: false)
+check("an installed build records the migration", LaunchPolicyStore.migrationRecorded(at: marker))
+let afterOlderWrite = LaunchPolicyStore.decodeState(writtenByOlderBuild, migrationRecorded: LaunchPolicyStore.migrationRecorded(at: marker))
+check("v2 write -> older build writes version 1 -> new build reads: `gpt-6.1-sol` stays",
+      afterOlderWrite?.policies["codex"]?.model == "gpt-6.1-sol" && afterOlderWrite?.changed == false)
+let afterLegacyWithMarker = LaunchPolicyStore.decodeState(legacy, migrationRecorded: true)
+check("once recorded, even a version 1 slug is a pick and is left alone",
+      afterLegacyWithMarker?.policies["codex"]?.model == "gpt-5.6-sol" && afterLegacyWithMarker?.changed == false)
+let markerStamp = try? FileManager.default.attributesOfItem(atPath: marker.path)[.modificationDate] as? Date
+LaunchPolicyStore.recordMigration(at: marker, unshipped: false)
+check("recording twice leaves the first record alone",
+      (try? FileManager.default.attributesOfItem(atPath: marker.path)[.modificationDate] as? Date) == markerStamp)
+
+// A CODEX FAMILY TYPED IN ANY CASE IS STORED LOWERCASE (Settings field; `tally project set` shares the function).
+MainActor.assumeIsolated {
+    for typed in ["Sol", " sol ", "SOL"] {
+        LaunchPolicyStore.shared.setLaunchPair("codex", model: typed, effort: nil)
+        check("setLaunchPair stores `\(typed)` as `sol`", LaunchPolicyStore.shared.policy("codex").model == "sol")
+    }
+    LaunchPolicyStore.shared.setLaunchPair("codex", model: "DeepSeek", effort: nil)
+    check("setLaunchPair keeps the case of an id of someone's own", LaunchPolicyStore.shared.policy("codex").model == "DeepSeek")
+    LaunchPolicyStore.shared.setLaunchPair("claude", model: "Sol", effort: nil)
+    check("…and normalizes only for Codex", LaunchPolicyStore.shared.policy("claude").model == "Sol")
+}
+
+check("the factory default is the family, not a version",
+      MainActor.assumeIsolated { LaunchPolicyStore.factoryDefault("codex").model == "sol" })
+
 print("\n\(passed) passed, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

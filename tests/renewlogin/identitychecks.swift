@@ -248,8 +248,8 @@ func identityChecks(expect: (Bool, String) -> Void, root: URL, storeSource: Stri
     // and a handed-off login that matches is the one that retires the account's session marks.
     if let body = functionBody(storeSource, from: "func renew(accountID: String,") {
         if let judged = body.range(of: "RenewalIdentity.confirm("),
-           let cooled = body.range(of: "cooldown.succeeded"),
-           let settled = body.range(of: "beginSettling(accountID)"),
+           let cooled = body.range(of: "noteRenewal(.succeeded("),
+           let settled = body.range(of: "beginSettling(accountID, attempt: attempt)"),
            let refused = body.range(of: "guard landing == .match else"),
            let retired = body.range(of: "retireSessions"),
            let onboarded = body.range(of: "markClaudeOnboardingComplete(providerID: providerID, home: home)") {
@@ -265,7 +265,15 @@ func identityChecks(expect: (Bool, String) -> Void, root: URL, storeSource: Stri
     } else {
         expect(false, "the store's renew(accountID:providerID:label:home:) is readable from the suite")
     }
-    if let body = functionBody(storeSource, from: "private func handOff(") {
+    if let body = functionBody(storeSource, from: "func handOff(") {
+        // A Codex landing has no identity to judge, so it must end the attempt itself: the success
+        // event is what clears `running`, and without it the button stays grey until a restart.
+        let ends = body.components(separatedBy: "noteRenewal(.succeeded(attempt: attempt").count - 1
+        expect(ends == 2
+                && body.range(of: "if case .mismatch = verdict { return }").map { claudeEnd in
+                    body.range(of: "noteRenewal(.succeeded(attempt: attempt", options: .backwards)!.lowerBound > claudeEnd.upperBound
+                } == true,
+               "terminal: a landed Codex credential sends the success event and starts the cooldown, not only Claude's")
         if let judged = body.range(of: "RenewalIdentity.confirm("),
            let retired = body.range(of: "retireSessions"),
            let refused = body.range(of: "announceUnmatched(") {
@@ -280,13 +288,13 @@ func identityChecks(expect: (Bool, String) -> Void, root: URL, storeSource: Stri
     }
     // A wrong login keeps the address the home was meant for (B-4530), so the next attempt asks for
     // that one: held on a mismatch, released only by a match, and read back from the held address.
-    expect(functionBody(storeSource, from: "private func announceUnmatched(").map {
-        guard let held = $0.range(of: "holdIdentity("), let refreshed = $0.range(of: "refresh(userInitiated: true)")
+    expect(functionBody(storeSource, from: "func announceUnmatched(").map {
+        guard let held = $0.range(of: "holdIdentity("), let refreshed = $0.range(of: "readRenewedAccount(")
         else { return false }
         return held.lowerBound < refreshed.lowerBound
-    } == true, "a mismatch holds the original address before the refresh that would read the wrong one")
+    } == true, "a mismatch holds the original address before the read that would read the wrong one")
     expect((functionBody(storeSource, from: "func renew(accountID: String,")?.contains("releaseIdentity(accountID: accountID)") ?? false)
-               && (functionBody(storeSource, from: "private func handOff(")?.contains("releaseIdentity(accountID: accountID)") ?? false),
+               && (functionBody(storeSource, from: "func handOff(")?.contains("releaseIdentity(accountID: accountID)") ?? false),
            "a landing that matches releases the held address on both paths")
     expect(storeSource.contains("LoginStatusStore.shared.expectedEmail(accountID)")
                && !storeSource.contains("remembered: LoginStatusStore.shared.rememberedEmail(accountID)"),

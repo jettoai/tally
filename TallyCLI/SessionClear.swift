@@ -129,20 +129,29 @@ func clearBoundaryPlan(_ moveTo: Snapshot.Account?, from: Snapshot.Account,
 struct SessionClearRequest: Equatable {
     /// A session named on the command line, or nil for the one this command runs in.
     var session: String?
+    /// `--composer-only`: refuse, with nothing typed and nothing reopened, when a dialog may be open
+    /// in front of the composer (`sessionInputComposerOnlyRefusal`, the same gate `send` uses).
+    var composerOnly = false
 }
 
 func sessionClearRequest(_ args: [String]) -> SessionClearRequest? {
     var session: String?
+    var composerOnly = false
     var index = args.startIndex
     while index < args.endIndex {
         let word = args[index]
         index += 1
+        if word == "--composer-only" {
+            guard !composerOnly else { return nil }
+            composerOnly = true
+            continue
+        }
         guard word == "--session" else { return nil }
         guard index < args.endIndex, session == nil else { return nil }
         session = args[index]
         index += 1
     }
-    return SessionClearRequest(session: session)
+    return SessionClearRequest(session: session, composerOnly: composerOnly)
 }
 
 /// `tally session clear [--session <pid>]`: close a session's context window, from inside it or from
@@ -157,12 +166,18 @@ func runSessionClear(args: [String]) -> Int32 {
         warn(sessionClearUsage)
         return 2
     }
-    return queueSessionLine(SessionSendIntent(text: windowClearCommand, session: request.session),
-                            requestIntent: sessionClearIntent)
+    var intent = SessionSendIntent(text: windowClearCommand, session: request.session,
+                                   composerOnly: request.composerOnly)
+    // The window is chosen the way `send` chooses it (SessionSendBridge.swift).
+    switch resolveSessionWindow(intent, marker: .trusted(liveSessionMarker()), sessions: liveSessionProjectCandidates()) {
+    case .addressed(let addressed, _): intent = addressed
+    case .refused(let refusal): return namedWindowRefusalExit(refusal)
+    }
+    return queueSessionLine(intent, requestIntent: sessionClearIntent)
 }
 
 let sessionClearUsage = """
-usage: tally session clear [--session <pid>]
+usage: tally session clear [--session <pid>] [--composer-only]
 
 Closes a session's context window: the same `/clear` a person would type, queued on the same terms
 as `tally session send` (queued is success, one line in flight per session, refusals are immediate),
@@ -182,12 +197,19 @@ When this project declares a default provider (`tally project set --provider <id
 than the session's own, the window is instead reopened as a fresh session of that provider. A Codex
 window, which has no clear of its own, is reopened as a fresh Codex session when Codex is the default.
 
+--composer-only is for a clear meant for the composer and never for a dialog: if, at the moment it
+would land, a permission request, a plan approval or an open question may be standing in front of
+the composer (or Claude Code's session registry cannot be read to rule one out), nothing is typed
+and the window is not reopened either, and the clear is refused. It exits \(sessionInputComposerOnlyExitCode)
+when refused that way within the wait; a session whose supervisor predates the flag is refused
+before anything is queued (exit 3).
+
 Use `tally session send "/clear"` for the plain act of typing those six characters, which is what an
 external caller usually wants: nothing about the account is decided there.
 
 Subagents do not hold it, and a clear that lands while they are running ends them, whichever ending
 it takes; the log records how many.
 
-Exit codes: 0 typed, or queued with nothing refusing it; 3 refused, and nothing was queued (the
-reason is printed); 4 that session has exited; 1 something went wrong.
+Exit codes: 0 typed, or queued with nothing refusing it; 3 \(sendExitLegend(verb: .clear)); 4 that session has exited; \(sessionInputComposerOnlyExitCode) refused by
+--composer-only; 1 something went wrong.
 """

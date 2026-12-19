@@ -90,40 +90,6 @@ enum SessionBoardGhosts {
         cards.filter { $0.strayProcesses > 0 }.count
     }
 
-    /// WHAT THE PAGE HAS TO DRAW, which is a different question from "is anybody running sessions".
-    ///
-    /// THE BOARD IS NOT THE ONLY THING ON THE BOARD ANY MORE. The page used to ask one question -
-    /// are there session rows - and answer an empty one with a single quiet line; every other case
-    /// was reached inside the branch that had rows. An unclaimed card holds no session, so the state
-    /// this whole package exists for - the last session closed and its dev server did not - fell
-    /// into the branch that draws the empty line, and the card, the counts and the controls with it.
-    /// The reading was drawn only while a session was there to make it unnecessary.
-    ///
-    /// AND IT IS THE CARDS THAT ARE COUNTED HERE, NOT WHAT IS STILL RUNNING IN THEM. This was asked
-    /// with the amber summary figure (`running`), which is zero for a card kept only for what this
-    /// app has already done about it. Under Connected such a card is not listed either, so a machine
-    /// whose whole reading was "Tally ended your dev server" answered `.nothing`: one quiet line,
-    /// and the filter control gone with it - leaving nobody a way back to All to see the card that
-    /// does exist (codex review of a54059c). The summary figure keeps its own question.
-    ///
-    /// - Parameter unclaimed: how many unclaimed CARDS this machine has, the ones kept for a record
-    ///   alone included.
-    static func board(sessions: Int, unclaimed: Int, seats: Int) -> BoardState {
-        if seats > 0 { return .cards }
-        return sessions == 0 && unclaimed == 0 ? .nothing : .nothingListed
-    }
-
-    /// The three things this page can be.
-    enum BoardState: Equatable {
-        /// No session and nothing left over anywhere: an ordinary answer, said in one line.
-        case nothing
-        /// Something for the summary to count, and nothing the filter lets through - a different
-        /// sentence, because the wrong one reads as the board having lost what the counts still say.
-        case nothingListed
-        /// Cards, of either kind.
-        case cards
-    }
-
     /// One seat on the board: a session's card, or a project's unclaimed one.
     ///
     /// THE SESSION IS AN INDEX RATHER THAN A ROW, which is what keeps this file free of the board's

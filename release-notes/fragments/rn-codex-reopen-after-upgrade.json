@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-codex-reopen-after-upgrade",
+  "items": [
+    { "id": "rn-codex-reopen-after-upgrade", "decision": "列出", "impact": "任務中斷", "kind": "修正",
+      "basis": "After Homebrew replaced the Codex executable, every open Codex window failed each command until it was reopened by hand.",
+      "title": "When Homebrew updates Codex, Tally reopens your idle Codex windows on their conversations so their commands work again." }
+  ]
+}

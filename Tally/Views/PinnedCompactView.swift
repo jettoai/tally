@@ -29,6 +29,9 @@ struct PinnedPanelRoot: View {
                               vertical: settings.pinnedAxis == .vertical,
                               onContentSize: onContentSize,
                               hostScreen: hostScreen, hostTopEdge: hostTopEdge)
+        case .edge:
+            // Drawn by its own window (`EdgeStripController`), never hosted here.
+            EmptyView()
         case .rings:
             // Its radius follows its ring.
             PinnedRingStrip(store: store, settings: settings,
@@ -46,24 +49,6 @@ struct PinnedPanelRoot: View {
     }
 }
 
-/// The numbers the two strips share. One inset, `edge`, between the strip's outer edge and the first
-/// and last thing in it, on all four sides of all four strips (rings or labeled, vertical or
-/// horizontal). The corner radius is that inset plus the ring's radius, which makes the strip's end
-/// concentric with the ring in it. The close button is not inside the strip: its centre sits on the
-/// corner arc at 45 degrees, half of it over the transparent triangle the rounding leaves in the window.
-enum PinnedStripMetrics {
-    static let edge: CGFloat = 8
-    static let closeDiameter: CGFloat = 8
-    /// Where the close button's top-left sits for a strip with this corner radius, so its centre is on
-    /// the arc at 45 degrees: the arc is `radius * (1 - 1/sqrt2)` in from the window's corner on both axes.
-    static func closeOrigin(radius: CGFloat) -> CGFloat {
-        radius * (1 - 1 / 2.0.squareRoot()) - closeDiameter / 2
-    }
-    static let waitingDotDiameter: CGFloat = 5
-    static let ringsRadius = edge + 14
-    static let labeledRadius = edge + 11
-}
-
 /// A transparent run of strip that still moves the panel when pressed: the margins and gaps of a
 /// strip that has no drag handle.
 struct PinnedDragGap: View {
@@ -75,6 +60,10 @@ struct PinnedDragGap: View {
     }
 }
 
+extension PinnedStripGeometry.Sides {
+    var insets: EdgeInsets { EdgeInsets(top: top, leading: leading, bottom: bottom, trailing: trailing) }
+}
+
 extension View {
     /// The close button, faded in on the top-left corner arc (`radius` is the strip's corner radius):
     /// it adds nothing to the size reported, and the strip does not move when it comes or goes. Put it
@@ -82,12 +71,31 @@ extension View {
     func pinnedCloseCorner(visible: Bool, radius: CGFloat) -> some View {
         overlay(alignment: .topLeading) {
             if visible {
-                PinnedCloseButton()
-                    .padding([.leading, .top], PinnedStripMetrics.closeOrigin(radius: radius))
+                let hit = PinnedStripGeometry.closeHitRect
+                PinnedCloseButton(radius: radius)
+                    .padding(.leading, hit.minX)
+                    .padding(.top, hit.minY)
                     .transition(.opacity)
             }
         }
         .animation(.easeOut(duration: 0.12), value: visible)
+    }
+
+    /// Lights a cell's highlight while the pointer is on it, except over the close button's hit area (the
+    /// button sits on the first cell's corner and wins there). Reads the pointer in the strip's own
+    /// coordinate space so it does not lean on how SwiftUI splits `onHover` between overlapping views.
+    func pinnedCellHover(_ lit: Binding<Bool>) -> some View {
+        onContinuousHover(coordinateSpace: .named(PinnedStripGeometry.space)) { phase in
+            let forced = PinnedCloseButton.cellsForcedLit
+            let next: Bool
+            switch phase {
+            case .active(let point):
+                next = forced || !PinnedStripGeometry.closeHitRect.contains(point)
+            case .ended:
+                next = forced
+            }
+            if lit.wrappedValue != next { lit.wrappedValue = next }
+        }
     }
 
     /// The "a session is waiting" dot, centred in the strip's end gap (bottom of a column, right of a
@@ -95,9 +103,9 @@ extension View {
     func pinnedWaitingDot(waiting: Bool, vertical: Bool) -> some View {
         overlay(alignment: vertical ? .bottom : .trailing) {
             if waiting {
-                let inset = (PinnedStripMetrics.edge - PinnedStripMetrics.waitingDotDiameter) / 2
+                let inset = (PinnedStripGeometry.edge - PinnedStripGeometry.waitingDotDiameter) / 2
                 Circle().fill(Color.primary)
-                    .frame(width: PinnedStripMetrics.waitingDotDiameter, height: PinnedStripMetrics.waitingDotDiameter)
+                    .frame(width: PinnedStripGeometry.waitingDotDiameter, height: PinnedStripGeometry.waitingDotDiameter)
                     .padding(vertical ? .bottom : .trailing, inset)
                     .allowsHitTesting(false)
             }
@@ -160,16 +168,6 @@ struct PinnedCompactView: View {
 
     @Environment(\.colorScheme) private var scheme
 
-    /// A cell's content (ring, figure, countdown) is 62 wide; the highlight reaches `cellPad` past it
-    /// and the gap to the strip's edge makes up the rest of `PinnedStripMetrics.edge`. The figures
-    /// are narrower than the 34 point column they sit in, so the far end of a row or column gives
-    /// `trailingTrim` back to keep the ink as far from that edge as from the near one.
-    private static let cellContentWidth: CGFloat = 62
-    private static let cellPad: CGFloat = 4
-    private static let trailingTrim: CGFloat = 1
-    /// The ring and the text sit this far inside their cell's box (measured: the first ink is 2.5 below
-    /// the box's top and above its bottom), so the gaps above and below take it off.
-    private static let inkInset: CGFloat = 2.5
     /// What the display allows, re-read when the panel moves or the displays change (the same
     /// mechanism as `PopoverRootView.screenCap`). Nil until the first read.
     @State private var screenCap: CGFloat?
@@ -179,7 +177,7 @@ struct PinnedCompactView: View {
     @State private var hovering = PinnedCloseButton.forcedVisible
 
     var body: some View {
-        let radius = PinnedStripMetrics.labeledRadius
+        let radius = PinnedStripGeometry.labeledRadius
         // Minute-grained countdowns: a 30s tick keeps "3:12" honest without a timer of our own.
         TimelineView(.periodic(from: .now, by: 30)) { timeline in
             strip(PinnedCompactCell.make(store.orderedAccounts, mode: settings.displayMode,
@@ -196,6 +194,7 @@ struct PinnedCompactView: View {
                 .strokeBorder(scheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.10),
                               lineWidth: 0.5)
                 .allowsHitTesting(false))
+        .coordinateSpace(.named(PinnedStripGeometry.space))
         .pinnedCloseCorner(visible: hovering, radius: radius)
         .onHover { hovering = $0 || PinnedCloseButton.forcedVisible }
         .background(sizeReporter)
@@ -231,31 +230,32 @@ struct PinnedCompactView: View {
     }
 
     private func strip(_ cells: [PinnedCompactCell]) -> some View {
-        let edge = PinnedStripMetrics.edge, gap = edge - Self.cellPad, endGap = gap - Self.inkInset
+        let l = PinnedStripGeometry.layout(.labeled, vertical: vertical)
+        let gap = l.outerGap, pad = l.cellPadding
         let items = ForEach(Array(cells.enumerated()), id: \.element.id) { index, cell in
-            if index > 0 { separator(sameProvider: cell.providerID == cells[index - 1].providerID) }
-            cellRow(cell, gap: gap, endGap: endGap)
+            if index > 0 { separator(sameProvider: cell.providerID == cells[index - 1].providerID, l) }
+            cellRow(cell, l)
         }
-        let width = Self.cellContentWidth + 2 * Self.cellPad + 2 * gap - Self.trailingTrim
+        let width = gap.leading + pad.leading + PinnedStripGeometry.labeledContentWidth + pad.trailing + gap.trailing
         return Group {
             if vertical {
                 // The accounts scroll once the column would outgrow the screen (a column that fits
                 // lays out exactly as a plain VStack would).
                 ScreenFitStack(maxHeight: screenCap
                                 ?? ScreenFitStack.maxHeight(on: hostScreen(), topEdge: hostTopEdge())) {
-                    PinnedDragGap(width: width, height: endGap)
+                    PinnedDragGap(width: width, height: gap.top)
                     ScrollView(.vertical) { VStack(spacing: 0) { items } }
                         .frame(width: width + scrollerGutter, alignment: .leading)
                         .screenFitFlexible()
-                    PinnedDragGap(width: width, height: endGap)
+                    PinnedDragGap(width: width, height: gap.bottom)
                 }
             } else {
-                let cap = (screenWidth ?? ScreenFitStack.maxWidth(on: hostScreen())) - 2 * gap + Self.trailingTrim
+                let cap = (screenWidth ?? ScreenFitStack.maxWidth(on: hostScreen())) - (gap.leading + gap.trailing)
                 HStack(spacing: 0) {
-                    PinnedDragGap(width: gap)
+                    PinnedDragGap(width: gap.leading)
                     ScrollView(.horizontal) { HStack(spacing: 0) { items } }
                         .frame(maxWidth: max(0, cap.rounded(.down)))
-                    PinnedDragGap(width: gap - Self.trailingTrim)
+                    PinnedDragGap(width: gap.trailing)
                 }
             }
         }
@@ -264,30 +264,30 @@ struct PinnedCompactView: View {
 
     /// One cell with the cross-axis gaps to the strip's edge on its two sides.
     @ViewBuilder
-    private func cellRow(_ cell: PinnedCompactCell, gap: CGFloat, endGap: CGFloat) -> some View {
-        let view = PinnedCompactCellView(cell: cell, padding: Self.cellPad)
+    private func cellRow(_ cell: PinnedCompactCell, _ l: PinnedStripGeometry.Layout) -> some View {
+        let view = PinnedCompactCellView(cell: cell, padding: l.cellPadding, radius: l.highlightRadius)
         if vertical {
-            HStack(spacing: 0) { PinnedDragGap(width: gap); view; PinnedDragGap(width: gap - Self.trailingTrim) }
+            HStack(spacing: 0) { PinnedDragGap(width: l.outerGap.leading); view; PinnedDragGap(width: l.outerGap.trailing) }
         } else {
-            VStack(spacing: 0) { PinnedDragGap(height: endGap); view; PinnedDragGap(height: endGap) }
+            VStack(spacing: 0) { PinnedDragGap(height: l.outerGap.top); view; PinnedDragGap(height: l.outerGap.bottom) }
         }
     }
 
     /// Tight between accounts of one provider, wider with a hairline between providers.
     @ViewBuilder
-    private func separator(sameProvider: Bool) -> some View {
+    private func separator(sameProvider: Bool, _ l: PinnedStripGeometry.Layout) -> some View {
         let hairline = Color.primary.opacity(0.12)
         if vertical {
             if sameProvider {
-                Color.clear.frame(height: 2).windowDragSurface()
+                Color.clear.frame(height: l.sameProviderSeparator).windowDragSurface()
             } else {
-                Color.clear.frame(height: 11).overlay(hairline.frame(width: 56, height: 0.5)).windowDragSurface()
+                Color.clear.frame(height: l.otherProviderSeparator).overlay(hairline.frame(width: 56, height: 0.5)).windowDragSurface()
             }
         } else {
             if sameProvider {
-                Color.clear.frame(width: 4).windowDragSurface()
+                Color.clear.frame(width: l.sameProviderSeparator).windowDragSurface()
             } else {
-                Color.clear.frame(width: 13).overlay(hairline.frame(width: 0.5, height: 18)).windowDragSurface()
+                Color.clear.frame(width: l.otherProviderSeparator).overlay(hairline.frame(width: 0.5, height: 18)).windowDragSurface()
             }
         }
     }
@@ -296,8 +296,9 @@ struct PinnedCompactView: View {
 /// One account: the double ring with the provider's mark, then the weekly figure over its countdown.
 private struct PinnedCompactCellView: View {
     let cell: PinnedCompactCell
-    let padding: CGFloat
-    @State private var hovering = false
+    let padding: PinnedStripGeometry.Sides
+    let radius: CGFloat
+    @State private var lit = PinnedCloseButton.cellsForcedLit
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
@@ -324,14 +325,14 @@ private struct PinnedCompactCellView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .frame(width: 62, alignment: .leading)
+                .frame(width: PinnedStripGeometry.labeledContentWidth, alignment: .leading)
         }
-        .padding(padding)
+        .padding(padding.insets)
         .help(cell.name)
-        .background(RoundedRectangle(cornerRadius: TallyMetrics.calloutRadius, style: .continuous)
-            .fill(Color.primary.opacity(hovering ? 0.08 : 0)))
+        .background(RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(Color.primary.opacity(lit ? 0.08 : 0)))
         .opacity(cell.ring.isFaded ? 0.4 : 1)
-        .onHover { hovering = $0 }
+        .pinnedCellHover($lit)
         // A press that travels moves the panel; a plain click does nothing yet (expanding a cell
         // is a later step), so the tap is empty and only the drag half of the intent is live.
         .windowDragOrTap {}
@@ -394,18 +395,46 @@ struct PinnedRing: View {
 
 /// The pinned strip's close button: an 8 point disc with an x, faded in while the pointer is over the
 /// strip. A press that travels moves the window (the usual grab behaviour); one that stays put unpins.
+/// `radius` is the corner radius of the strip it sits on, which fixes where the disc is.
 struct PinnedCloseButton: View {
+    let radius: CGFloat
     @Environment(\.colorScheme) private var scheme
+    @State private var hovered = false
 
     /// `-TallyPinnedHoverCapture YES` (demo or dev builds only): the strips draw with the pointer
     /// over them, so the button can be photographed without moving anybody's cursor.
     static let forcedVisible = (DemoUsage.isActive || BuildVariant.isDev)
         && CaptureLaunch.carries("TallyPinnedHoverCapture")
+    /// `-TallyPinnedCellHoverCapture YES`, same gate: every cell draws lit, so the highlight boxes can be measured.
+    static let cellsForcedLit = (DemoUsage.isActive || BuildVariant.isDev)
+        && CaptureLaunch.carries("TallyPinnedCellHoverCapture")
 
     var body: some View {
+        let hit = PinnedStripGeometry.closeHitRect
+        let disc = PinnedStripGeometry.closeVisualRect(radius: radius)
+        ZStack(alignment: .topLeading) {
+            PinnedCloseCornerFill(radius: radius, hit: hit)
+            discView
+                .frame(width: disc.width, height: disc.height)
+                .offset(x: disc.minX - hit.minX, y: disc.minY - hit.minY)
+        }
+        .frame(width: hit.width, height: hit.height, alignment: .topLeading)
+        .contentShape(Rectangle())
+        // The button sits over the first cell's corner and wins there; the disc darkens to say so.
+        .onHover { hovered = $0 }
+        .windowDragOrTap { StatusItemController.unpin() }
+        .help(L("Unpin window"))
+        .accessibilityLabel(L("Unpin window"))
+        .accessibilityAddTraits(.isButton)
+        // The press above is an AppKit overlay's mouse-up; assistive tech activates through this.
+        .accessibilityAction { StatusItemController.unpin() }
+    }
+
+    private var discView: some View {
         let dark = scheme == .dark
-        ZStack {
-            Circle().fill(dark ? Color(red: 0x3a / 255, green: 0x3a / 255, blue: 0x3c / 255) : Color(white: 0.92))
+        return ZStack {
+            Circle().fill(dark ? Color(white: hovered ? 0x4c / 255.0 : 0x3a / 255.0)
+                               : Color(white: hovered ? 0.84 : 0.92))
             Circle().strokeBorder(dark ? Color.white.opacity(0.18) : Color.black.opacity(0.12), lineWidth: 0.5)
             Path { path in
                 path.move(to: CGPoint(x: 0.8, y: 0.8))
@@ -417,12 +446,25 @@ struct PinnedCloseButton: View {
                     style: StrokeStyle(lineWidth: 1, lineCap: .round))
             .frame(width: 5, height: 5)
         }
-        .frame(width: PinnedStripMetrics.closeDiameter, height: PinnedStripMetrics.closeDiameter)
-        .windowDragOrTap { StatusItemController.unpin() }
-        .help(L("Unpin window"))
-        .accessibilityLabel(L("Unpin window"))
-        .accessibilityAddTraits(.isButton)
-        // The press above is an AppKit overlay's mouse-up; assistive tech activates through this.
-        .accessibilityAction { StatusItemController.unpin() }
+    }
+}
+
+/// The part of the close button's hit area that lies outside the strip's rounded corner: transparent
+/// window, which may let a press through to whatever is below. Painted at an alpha too low to see
+/// (0.02) so the window takes the press; only where the button is shown.
+private struct PinnedCloseCornerFill: View {
+    let radius: CGFloat
+    let hit: CGRect
+
+    var body: some View {
+        Path { path in
+            path.addRect(CGRect(origin: .zero, size: hit.size))
+            path.addPath(RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .path(in: CGRect(x: -hit.minX, y: -hit.minY, width: 4 * radius, height: 4 * radius)))
+        }
+        .fill(Color.black.opacity(0.02), style: FillStyle(eoFill: true))
+        .frame(width: hit.width, height: hit.height, alignment: .topLeading)
+        .clipped()
+        .allowsHitTesting(false)
     }
 }

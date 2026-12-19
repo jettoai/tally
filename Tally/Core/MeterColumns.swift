@@ -41,17 +41,15 @@ enum MeterColumns {
         Array(Set(rows.flatMap { $0 })).sorted()
     }
 
-    /// The same columns in the order the Detailed panel reads them: the 5-hour window, anything else,
-    /// the model-scoped windows with the flagship first, and the all-models weekly window last, so it
-    /// stands at one x on every card. Which window a column holds never changes (`block` and `keys`
-    /// are untouched); only where it stands.
+    /// Put the weekly allowance next to the account on every provider. The remaining
+    /// columns retain the flagship-first order within the same role.
     static func displayBlock(_ rows: [[MeterColumnKey]]) -> [MeterColumnKey] {
         func rank(_ key: MeterColumnKey) -> Int {
             switch key {
-            case .session: 0
-            case .other: 1
-            case .model: 2
-            case .weekly: 3
+            case .weekly: 0
+            case .model: 1
+            case .session: 2
+            case .other: 3
             }
         }
         return block(rows).sorted { (rank($0), $0) < (rank($1), $1) }

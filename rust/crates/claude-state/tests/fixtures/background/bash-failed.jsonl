@@ -1,0 +1,2 @@
+{"type":"user","timestamp":"2026-11-08T01:01:56.142Z","toolUseResult":{"backgroundTaskId":"br2uyt4a4"}}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-11-08T01:02:28.210Z","content":"<task-notification>\n<task-id>br2uyt4a4</task-id>\n<status>failed</status>\n<summary>Background command \"x\" failed with exit code 1</summary>\n</task-notification>"}

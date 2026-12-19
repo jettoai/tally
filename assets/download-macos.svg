@@ -1,7 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="300" height="56" viewBox="0 0 300 56" role="img" aria-label="Download for macOS">
+<svg xmlns="http://www.w3.org/2000/svg" width="254" height="54" viewBox="0 0 254 54" role="img" aria-label="Download for macOS">
   <title>Download for macOS</title>
-  <rect width="300" height="56" rx="12" fill="#16a34a"/>
-  <path d="M38 18 v14 M31 26 l7 7 l7 -7 M30 38 h16" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="60" y="30" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="600">Download for macOS</text>
-  <text x="60" y="46" fill="#dcfce7" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">macOS 14 or later · free</text>
+  <defs>
+    <linearGradient id="graphite" x2="0" y2="1">
+      <stop stop-color="#272d36"/><stop offset="1" stop-color="#101318"/>
+    </linearGradient>
+  </defs>
+  <rect x=".75" y=".75" width="252.5" height="52.5" rx="26.25" fill="url(#graphite)" stroke="#59606a" stroke-width="1.5"/>
+  <circle cx="28" cy="27" r="18" fill="#5ae7bd"/>
+  <path d="M28 17.5v13m-5.5-5.3 5.5 5.5 5.5-5.5M20 31v3a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 36 34v-3" fill="none" stroke="#0b2221" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="143.0" y="33" fill="#fafbfc" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Helvetica Neue,Arial,sans-serif" font-size="17" font-weight="600" letter-spacing="-.3">Download for macOS</text>
 </svg>

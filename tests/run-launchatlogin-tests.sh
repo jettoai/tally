@@ -22,13 +22,19 @@
 # leave it to the host's default. Exits non-zero on failure.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# AccountRevision.swift starts its number through the Rust core (eligibility::revision_seed), so the
+# harness links it the way the CLI does.
+export PATH="$HOME/.cargo/bin:$PATH"
+export MACOSX_DEPLOYMENT_TARGET=14.0
+cargo build --quiet --locked --manifest-path rust/Cargo.toml -p tally_ffi
+export PATH="$PWD/tests/bin:$PATH" # the swiftc shim: rebuilds only the sources that changed
 out=$(mktemp -d)/run
-swiftc -target "$(uname -m)-apple-macos14.0" -o "$out" tests/launchatlogin/main.swift \
+swiftc -target "$(uname -m)-apple-macos14.0" -import-objc-header rust/include/tally_uniffi.h -L rust/target/debug -ltally_ffi -o "$out" rust/generated/swift/tally_ffi.swift tests/launchatlogin/main.swift \
   tests/launchatlogin/launchatloginchecks.swift \
   Tally/Core/LaunchAtLoginState.swift Tally/Core/LaunchAtLoginService.swift \
   Tally/Core/LaunchAtLoginDefault.swift \
   Tally/Core/LoginItemPreview.swift Tally/Core/CaptureLaunch.swift \
-  Tally/Core/BuildVariant.swift Tally/Core/DemoUsage.swift Tally/Core/DemoManyAccounts.swift Tally/Core/LimitReset.swift Tally/Core/UsageSnapshot.swift \
+  Tally/Core/BuildVariant.swift Tally/Core/DemoUsage.swift Tally/Core/DemoManyAccounts.swift Tally/Core/LimitReset.swift Tally/Core/LimitResetPhrases.swift Tally/Core/AccountRevision.swift Tally/Core/UsageSnapshot.swift \
   Tally/Core/AppLocale.swift Tally/Core/FleetForecast.swift Tally/Core/UsageHistory.swift \
   Tally/Core/TokenStats/TokenTotals.swift \
   Tally/Providers/ProviderModels.swift TallyCLI/UsageAdvisor.swift \

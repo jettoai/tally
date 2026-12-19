@@ -1,0 +1,4 @@
+{
+  "note": "caf\u00e9 \/ 日本語 \ud83d\ude00",
+  "hooks": {"Notification": [{"hooks": [{"type": "command", "command": "/usr/local/bin/tally hook-notify claude"}, {"type": "command", "command": "echo \"hi\"\n"}]}]}
+}

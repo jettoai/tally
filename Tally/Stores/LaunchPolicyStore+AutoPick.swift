@@ -7,6 +7,17 @@ struct AutoPickDecision {
     let id: String
     let othersTied: Int
     let decidedBy: SmartPickDecider?
+    /// The best-scoring account the load gate held out although it outscored the pick (B-4937), for
+    /// the hover to say why it was passed over. nil when the gate dropped nobody who would have won.
+    var crowdedOut: AutoPickCrowdedOut? = nil
+}
+
+/// An account that outscored the pick but was kept out because it is thin and already working.
+struct AutoPickCrowdedOut: Equatable {
+    let label: String
+    /// Sessions working on it (the count the gate read), and what is left of its tightest window.
+    let workingSessions: Int
+    let remainingPercent: Int
 }
 
 extension LaunchPolicyStore {
@@ -26,7 +37,7 @@ extension LaunchPolicyStore {
     ///
     /// The badge applies the launcher's LOAD GATE too (jettoai/tally#4): a thin account already
     /// carrying `clearanceMaxSessions` live sessions is passed over while a sibling can take the
-    /// launch, counted from the same live-session read the clearance lane uses.
+    /// launch, counted from the same working-only read the clearance lane uses (B-4937).
     func autoPickID(providerID: String, accounts: [AccountUsage], launchable: Set<String>,
                     reserves: [String: Double] = [:], now: Date = Date()) -> String? {
         autoPickDecision(providerID: providerID, accounts: accounts, launchable: launchable,
@@ -57,32 +68,38 @@ extension LaunchPolicyStore {
     func autoPickDecision(providerID: String, accounts: [AccountUsage], launchable: Set<String>,
                           reserves: [String: Double] = [:], now: Date = Date()) -> AutoPickDecision? {
         autoPickDecision(providerID: providerID, accounts: accounts, launchable: launchable,
-                         reserves: reserves, occupancy: liveSessionsNow(now: now), now: now)
+                         reserves: reserves, occupancy: liveSessionsNow(now: now),
+                         workingOccupancy: liveWorkingNow, now: now)
     }
 
     func autoPickDecision(providerID: String, accounts: [AccountUsage], launchable: Set<String>,
                           reserves: [String: Double] = [:], occupancy: [String: Int]?,
+                          workingOccupancy: [String: Int]? = nil,
                           now: Date = Date()) -> AutoPickDecision? {
         autoPickDecision(providerID: providerID, accounts: accounts, launchable: launchable,
                          reserves: reserves,
                          quarantined: quarantinedNow(primaryModel: policy(providerID).model, now: now),
-                         occupancy: occupancy, now: now)
+                         occupancy: occupancy, workingOccupancy: workingOccupancy, now: now)
     }
 
+    /// `workingOccupancy` is the load gate's own count (B-4937): only working sessions. Not handed in
+    /// reads as `occupancy` (every session), the stricter way.
     func autoPickDecision(providerID: String, accounts: [AccountUsage], launchable: Set<String>,
                           reserves: [String: Double], quarantined: Set<String>,
-                          occupancy: [String: Int]?, now: Date) -> AutoPickDecision? {
+                          occupancy: [String: Int]?, workingOccupancy: [String: Int]? = nil,
+                          now: Date) -> AutoPickDecision? {
         autoPickDecision(providerID: providerID, accounts: accounts, launchable: launchable,
                          reserves: reserves, excluding: quarantined, clearance: true,
-                         occupancy: occupancy, now: now)
+                         occupancy: occupancy, workingOccupancy: workingOccupancy, now: now)
             ?? autoPickDecision(providerID: providerID, accounts: accounts, launchable: launchable,
                                 reserves: reserves, excluding: [], clearance: false,
-                                occupancy: occupancy, now: now)
+                                occupancy: occupancy, workingOccupancy: workingOccupancy, now: now)
     }
 
     private func autoPickDecision(providerID: String, accounts: [AccountUsage], launchable: Set<String>,
                                   reserves: [String: Double], excluding: Set<String>, clearance: Bool,
-                                  occupancy: [String: Int]?, now: Date) -> AutoPickDecision? {
+                                  occupancy: [String: Int]?, workingOccupancy: [String: Int]?,
+                                  now: Date) -> AutoPickDecision? {
         let primary = policy(providerID).model
         // The CLI's nearly-dry gate, from the file both targets compile (AccountComfort.swift):
         // the badge has to predict the launch, so the same accounts leave before the ordering.
@@ -110,29 +127,45 @@ extension LaunchPolicyStore {
         // The launcher's clearance lane comes first (`launchPick`, TallyCLI/AccountPick.swift).
         // Read: an account with no live session has no entry. Not read yet, or unknown: full.
         // A home signed into this account's login runs its sessions here too (#6).
-        let sessions: (AccountUsage) -> Int = { account in
-            guard let occupancy else { return clearanceMaxSessions }
+        // Both gates below are a NEW conversation's, so both count working sessions only (B-4937).
+        let workingCounts = workingOccupancy ?? occupancy
+        let working: (AccountUsage) -> Int = { account in
+            guard let workingCounts else { return clearanceMaxSessions }
             let members = [account.id] + accounts.filter { $0.sameAccountAs == account.id }.map(\.id)
-            return members.reduce(0) { $0 + (occupancy[$1] ?? 0) }
+            return members.reduce(0) { $0 + (workingCounts[$1] ?? 0) }
+        }
+        let score: (AccountUsage) -> Double = {
+            Self.smartScore($0, primaryModel: primary, reserve: reserves[$0.id] ?? 0, now: now)
         }
         let windows: (AccountUsage) -> [ComfortWindow] = {
             Self.comfortWindows($0, primaryModel: primary, reserve: reserves[$0.id] ?? 0, now: now)
         }
         if clearance, let clearance = clearancePick(above, now: now, windows: {
             Self.clearanceWindows($0, primaryModel: primary, reserve: reserves[$0.id] ?? 0, now: now)
-        }, sessions: sessions) {
+        }, sessions: working) {
             return AutoPickDecision(id: clearance.id, othersTied: 0, decidedBy: nil)
         }
         // The CLI's load gate, in the order `best` applies it (TallyCLI/AccountPick.swift, #4).
-        let candidates = preferringUncrowded(preferringComfortable(above, now: now, windows: windows),
-                                             now: now, windows: windows, sessions: sessions)
+        let comfortable = preferringComfortable(above, now: now, windows: windows)
+        let candidates = preferringUncrowded(comfortable, now: now, windows: windows, sessions: working)
         // The same last step as the launcher's `best` (AccountComfort.swift `smartPickLeader`): one
         // copy of the tie rule, so the badge cannot break a tie differently from the launch.
-        guard let result = smartPickLeader(candidates,
-            score: { Self.smartScore($0, primaryModel: primary, reserve: reserves[$0.id] ?? 0, now: now) },
+        guard let result = smartPickLeader(candidates, score: score,
             weeklyResetsAt: { $0.metrics.first { $0.kind == .weeklyAll }?.resetsAt },
             resetCredits: { $0.resetCreditsAvailable ?? 0 }) else { return nil }
+        // Who the gate held out although it outscored the pick: the hover says why they lost.
+        let kept = Set(candidates.map(\.id))
+        let leaderScore = score(result.leader)
+        let crowdedOut = comfortable.filter { !kept.contains($0.id) }
+            .map { ($0, score($0)) }
+            .filter { $0.1 > leaderScore }.max { $0.1 < $1.1 }
+            .map { account, _ in
+                AutoPickCrowdedOut(
+                    label: account.accountLabel, workingSessions: working(account),
+                    remainingPercent: Int((windows(account).map { effectiveRemaining($0, now: now) }.min()
+                        ?? 0).rounded()))
+            }
         return AutoPickDecision(id: result.leader.id, othersTied: result.othersTied,
-                                decidedBy: result.decidedBy)
+                                decidedBy: result.decidedBy, crowdedOut: crowdedOut)
     }
 }

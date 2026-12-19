@@ -13,11 +13,11 @@ import Observation
 final class UsageStore {
     static let shared = UsageStore()
 
-    private(set) var accounts: [AccountUsage] = []
+    var accounts: [AccountUsage] = []
     /// Every account that EXISTS on this machine (all providers, including disabled ones) - the
     /// Settings list renders from this, so a switched-off account stays visible and can be
     /// switched back on. Refreshed on every poll; discovery is local and cheap.
-    private(set) var discoveredAccounts: [ProviderAccount] = []
+    var discoveredAccounts: [ProviderAccount] = []  // written outside this file only by a pending removal's hold
     /// Whether a discovery pass has finished at least once this launch - a different question from
     /// whether it found anything, and the one a surface has to ask before it renders "no accounts"
     /// (AccountListState.swift). The pass lands at the END of a refresh round, behind every provider
@@ -53,11 +53,17 @@ final class UsageStore {
         advisorReadings = readings
     }
 
-    private let providers = ProviderCatalog.all
+    let providers = ProviderCatalog.all
+    /// One generation per account, so an answer asked for before the account changed is dropped
+    /// (UsageStore+AccountRows.swift); `readPhases` is what each row in the middle of one account's
+    /// read shows (UsageStore+RowOperations.swift), absent when idle.
+    let ledger = FfiAccountLedger()
+    var readPhases: [String: FfiReadPhase] = [:]
+    var readTraces: [String: AccountOperationTrace] = [:]  // see UsageStore+AccountRows.swift
     private var timer: DispatchSourceTimer?
     /// Held for the app's lifetime: the watcher tears its stream down when it is released.
     private var accountWatcher: AccountDirWatcher?
-    private var discoveryEpoch = 0  // bumped per adopt, so a background discovery landing late drops
+    var discoveryEpoch = 0  // bumped per adopt, so a background discovery landing late drops
 
     /// When the next automatic poll fires (main timer or an earlier failure retry) - drives the
     /// header's "updates in Xs" countdown.
@@ -105,7 +111,7 @@ final class UsageStore {
         guard epoch == discoveryEpoch else { return false }  // a newer adopt wins
         // A signed-out account is not discoverable, so the dormant ones are merged back in BEFORE
         // anything compares sets; otherwise every event would read as "an account disappeared".
-        let all = KnownAccountsStore.shared.reconcile(discovered: found).all
+        let all = withoutPendingRemovals(KnownAccountsStore.shared.reconcile(discovered: found).all)
         guard accountSetChanged(from: discoveredAccounts, to: all) else { return false }
         // Adopted here so Settings is right while a refresh is queued, and news is reported once.
         adoptDiscovered(all)
@@ -122,13 +128,17 @@ final class UsageStore {
     /// landed. Saying so here is what takes the chip down the moment the credential appears, rather
     /// than at the probe's own five-minute interval - the tail of the Terminal-handoff path, where
     /// Tally cannot see the login finish at all (codex review, 2026-08-03).
-    private func adoptDiscovered(_ accounts: [ProviderAccount]) {
+    func adoptDiscovered(_ accounts: [ProviderAccount]) {
+        let accounts = withoutPendingRemovals(accounts)  // a removal's grace period: it stays out of every list
         discoveryEpoch += 1
         let dormantBefore = Set(discoveredAccounts.filter(\.isDormant).map(\.id))
         noteArrivals(accounts)
+        SettingsStore.shared.restoreArchivedLabels(for: accounts)
+        // The first pass of a launch compares against an empty set, so every signed-out account would read as newly signed out.
+        if hasDiscovered { applyTransitions(from: discoveredAccounts, to: accounts) }
         discoveredAccounts = accounts
-        // Every route that produces a set passes through here, so this is the one place that can
-        // say the question has been asked - including when the answer is "none".
+        if hasDiscovered { publishNewSignOuts(accounts, dormantBefore: dormantBefore) }
+        // Every route that produces a set passes here: the one place to say "asked", even for "none".
         hasDiscovered = true
         guard !dormantBefore.isEmpty else { return }
         LoginStatusStore.shared.loginLanded(
@@ -186,31 +196,6 @@ final class UsageStore {
     var retryDelay: TimeInterval = 60
     var retryFireAt: Date?
 
-    /// Optimistically drop rows the user just switched off (an account or a whole provider) so
-    /// every surface reacts instantly; the refresh right behind converges the snapshot too.
-    func hideAccounts(where predicate: (AccountUsage) -> Bool) {
-        let filtered = accounts.filter { !predicate($0) }
-        guard filtered.count != accounts.count else { return }
-        accounts = filtered
-        onChange?()
-    }
-
-    /// Instantly restore the last-good rows of a just re-enabled provider, so Settings doesn't sit
-    /// on a blank group while the CLIs re-fetch (10-20s). The refresh right behind this call
-    /// overwrites them with live data.
-    func showCachedAccounts(providerID: String) {
-        let cached = lastGood.values.filter { usage in
-            usage.providerID == providerID
-                && SettingsStore.shared.isAccountEnabled(usage.id)
-                && !accounts.contains { $0.id == usage.id }
-        }
-        guard !cached.isEmpty else { return }
-        accounts = (accounts + cached).sorted {
-            ($0.providerID, $0.accountLabel) < ($1.providerID, $1.accountLabel)
-        }
-        onChange?()
-    }
-
     /// A refresh requested while one is in flight runs right after it (coalesced to one). Without
     /// this, rapidly re-enabling a provider lost its follow-up fetch: the in-flight refresh (started
     /// while the provider was still off) finished, wiped the provider's rows, and nothing re-fetched
@@ -255,12 +240,17 @@ final class UsageStore {
         // filtered back out at the commit (AccountRemovals.swift).
         let round = removals.beginRound()
         let epochAtStart = discoveryEpoch
+        // What each account's generation was when this round began: a read that comes home after the
+        // account signed out, signed in, was removed or switched off is void (UsageStore+AccountRows).
+        let startedUnder = ledger.snapshot()
+        let stamp = RenewLoginStore.shared.readStamp() // when this round began, for the renewal results it can clear
         onChange?()
 
         let enabled = SettingsStore.shared.enabledProviders
         var results: [AccountUsage] = []
         var allDiscovered: [ProviderAccount] = []
-        var launchHomes: [String: String] = [:]   // account id → CLI config home, for the snapshot
+        var launchFacts: [LaunchHomes.Captured] = []   // identity facts of every home, published once discovery is done
+        let launchTicket = launchGate.begin()          // numbered before any home is read: an older capture never overwrites a newer one
         var shared = SharedLoginRound()           // homes on another home's login (#6)
         var rounds: [ProbeCadence.ProviderRound] = []
         for provider in providers {
@@ -275,28 +265,29 @@ final class UsageStore {
             var active = found.filter { SettingsStore.shared.isAccountEnabled($0.id) }
             // Two homes on one Claude login are one account (#6, UsageStore+UnpolledRows.swift).
             if provider.id == ClaudeAccounts.providerID { (active, shared) = await splitSharedLogins(active) }
-            for account in active {
-                // The LAUNCHABLE home: this map is what the `tally` CLI picks and execs from, so a
-                // signed-out account must not reach it even if it kept a home to be renewed at.
-                if let home = account.launchableHome { launchHomes[account.id] = home }
-            }
+            // What the `tally` CLI picks and execs from is worked out once discovery is done
+            // (`publishLaunchHomes` below), from these facts.
+            launchFacts += await Task.detached(priority: .utility) { Self.captureLaunchFacts(found) }.value
             // Claude one probe at a time on its own cadence (a second beside a slow one), other
             // providers concurrently.
             rounds.append(.init(provider: provider, active: active,
                                 serial: provider.id == ClaudeAccounts.providerID))
         }
+        publishLaunchHomes(launchFacts, ticket: launchTicket)
         // Every provider at once, each row on screen the moment its probe returns (B-1745): Codex no
         // longer waits out the Claude accounts, and a slow Claude account holds only its own row:
         // the next one starts beside it once it is slow (`ProbeCadence.lanes`).
         results = await ProbeCadence.fetchRounds(rounds, previous: accounts, userInitiated: userInitiated,
-                                                 onResult: { [weak self] in await self?.landRow($0, round: round) })
+                                                 onResult: { [weak self] in
+                                                     await self?.landRow($0, round: round, startedUnder: startedUnder, stamp: stamp) })
+        // Answers that began under a generation the account has since left.
+        results.removeAll { !accepts($0.id, startedUnder: startedUnder) || isRereading($0.id) }
         // An account the user removed while this round was out fetching: its home went to the Trash
         // after the discovery above read it, so everything this round holds about it is an echo.
         let removed = removals.removedIDs(inRound: round)
         if !removed.isEmpty {
             allDiscovered.removeAll { removed.contains($0.id) }
             results.removeAll { removed.contains($0.id) }
-            launchHomes = launchHomes.filter { !removed.contains($0.key) }
             shared.homes.removeAll { removed.contains($0.account.id) }
         }
         // An account that signed OUT stops being discoverable at all - Claude's logout deletes the
@@ -304,7 +295,8 @@ final class UsageStore {
         // the exact moment the expiry alert is about it. The remembered accounts whose home is
         // still on disk come back here as dormant ones: listed, probed, renewable. A home that is
         // GONE is a removal instead, and is forgotten (KnownAccounts.swift).
-        let (known, dormant) = KnownAccountsStore.shared.reconcile(discovered: allDiscovered)
+        let (known, roundDormant) = KnownAccountsStore.shared.reconcile(discovered: allDiscovered)
+        let dormant = roundDormant.filter { accepts($0.id, startedUnder: startedUnder) && !isRemovalPending($0.id) } // an older pass must not undo a re-read sign-in
         // A discovery adopted MID-ROUND (a login just seen) is newer than this round's pass, which
         // listed Claude before polling it; adopting ours would drop that account again (B-1033).
         if discoveryEpoch == epochAtStart { adoptDiscovered(known) }
@@ -324,14 +316,16 @@ final class UsageStore {
         // and drop rows of providers disabled mid-flight.
         let enabledNow = SettingsStore.shared.enabledProviders
         // Dormant and shared-login homes get rows rather than fetches (UsageStore+UnpolledRows.swift).
-        for id in shared.kept.keys { lastGood[id] = nil; failureStreak[id] = nil }
+        // A signed-out account is a known state, not a failed read: no fold (it would show "retrying"
+        // or the old numbers for two rounds) and nothing held over from before the sign-out.
+        for id in Set(shared.kept.keys).union(dormantIDs) { lastGood[id] = nil; failureStreak[id] = nil }
         let merged = results.map { landedRows[$0.id] ?? applyLastGood($0) }
-            + dormantRows(dormant, enabledProviders: enabledNow).map(applyLastGood)
+            + dormantRows(dormant, enabledProviders: enabledNow)
             + sharedLoginRows(shared, enabledProviders: enabledNow)
         let carried = carriedAccountRows(previous: accounts, fetched: Set(merged.map(\.id)),
                                          known: Set(known.map(\.id)), enabledProviders: enabledNow)
         accounts = (merged + carried)
-            .filter { enabledNow.contains($0.providerID) && SettingsStore.shared.isAccountEnabled($0.id) }
+            .filter { enabledNow.contains($0.providerID) && SettingsStore.shared.isAccountEnabled($0.id) && !isRemovalPending($0.id) }
             .map { ProbeCadence.overlay($0, fact: readLiveRateFact(accountID: $0.id), now: Date()) }
             .sorted { ($0.providerID, $0.accountLabel) < ($1.providerID, $1.accountLabel) }
         persistLastGood(lastGood, known: known)
@@ -346,19 +340,13 @@ final class UsageStore {
         // Publish the non-secret snapshot the `tally` CLI reads to pick a launch account.
         // Publish DISPLAY labels (the user's nicknames, default names as fallback) so the CLI
         // side - status line, pick messages, tally status - speaks the same names as the panel.
-        let labeled = accounts.map { usage in
-            var copy = usage
-            copy.accountLabel = SettingsStore.shared.displayLabel(accountID: usage.id,
-                                                                  fallback: usage.accountLabel)
-            return copy
-        }
+        let labeled = displayLabeledAccounts
         // A build nobody installed never publishes: one poller owns the shared ~/.tally files, and
         // it is the installed release app. The dev variant is the obvious case; a locally built
         // Release is the one that hurt, because it wears the release bundle id and so wrote a second,
         // older set of numbers into the same snapshot the CLI picks accounts from (`isUnshipped`).
         if !BuildVariant.isUnshipped {
-            lastPublishedAccounts = labeled
-            lastLaunchHomes = launchHomes
+            notePublished(labeled)
             republishSnapshot()
             // Sample fresh results into the burn-rate history (change-only, off-main-queue).
             UsageHistory.shared.record(results)
@@ -376,7 +364,9 @@ final class UsageStore {
         // refresh rather than a timer). OUTSIDE the installed-app gate above because it keeps its
         // own, one clause wider: a dev build pointed at a stand-in CLI spends nothing and is how
         // the whole path gets reviewed (`EarlyStartStore.mayRun`).
-        EarlyStartStore.shared.evaluate(accounts: labeled, launchHomes: launchHomes)
+        EarlyStartStore.shared.evaluate(accounts: labeled, launchHomes: lastLaunchHomes) { id in
+            LoginStatusStore.shared.identities.claim(id).flatMap { accountLoginClaimDigest(uuid: $0.uuid, email: $0.email) }
+        }
         // And each account's weekly session-limit reset, re-read on the same cycle rather than per
         // redraw: supervisors write those records and this app only reads them (LimitResetStore).
         LimitResetStore.shared.refresh()
@@ -427,10 +417,14 @@ final class UsageStore {
     }
 
     /// Inputs of the last published snapshot, so a settings flip (display mode, status line
-    /// options) can rewrite ~/.tally/snapshot.json immediately WITHOUT refetching usage. Read by
-    /// the publishing half of the store (UsageStorePublishing.swift), written only here.
-    private(set) var lastPublishedAccounts: [AccountUsage] = []
-    private(set) var lastLaunchHomes: [String: String] = [:]
+    /// options) can rewrite ~/.tally/snapshot.json immediately WITHOUT refetching usage. Read and
+    /// written by the publishing half of the store (`notePublished`, UsageStorePublishing.swift).
+    var lastPublishedAccounts: [AccountUsage] = []
+    /// Whether this launch ever published a non-empty list: from then on an empty one is an answer
+    /// (the last account was removed) rather than "not looked yet" (`republishSnapshot`).
+    var publishedAccountsThisLaunch = false
+    var lastLaunchHomes: [String: String] = [:]  // written only by `publishLaunchHomes`, newest capture wins
+    var launchGate = LaunchHomes.Gate()
 
     /// Accounts the user removed, and the rounds that must not resurrect them (AccountRemovals).
     private var removals = AccountRemovals()
@@ -440,12 +434,13 @@ final class UsageStore {
     /// takes again, so a first fetch failing in the NEW account's home would otherwise show the
     /// previous account's numbers, publish them, and let smart pick route on them.
     func forgetAccount(_ accountID: String) {
+        invalidateAccount(accountID)
         lastGood[accountID] = nil
         persistLastGood(lastGood, known: nil)
         failureStreak[accountID] = nil
         arrivedThisLaunch.remove(accountID)
         lastPublishedAccounts.removeAll { $0.id == accountID }
-        lastLaunchHomes[accountID] = nil
+        lastLaunchHomes[accountID] = nil; launchGate.invalidate() // a capture out before the removal must not put it back
         removals.remove(accountID)
         LoginStatusStore.shared.forgetIdentity(accountID: accountID)
         hideAccounts { $0.id == accountID }
@@ -455,20 +450,22 @@ final class UsageStore {
     }
 
     /// Last successful snapshot per account, so a failed refresh can keep showing the numbers.
-    private var lastGood: [String: AccountUsage] = [:]
+    var lastGood: [String: AccountUsage] = [:]
     /// Consecutive failed polls per account, so a single transient failure doesn't flip the badge.
-    private var failureStreak: [String: Int] = [:]
+    var failureStreak: [String: Int] = [:]
     /// Rows this round already folded as their probes landed (`landRow`), which the commit reuses:
     /// folding one again would count a single failure twice.
     private var landedRows: [String: AccountUsage] = [:]
 
     /// One probe's row on screen the moment it returns (B-1745), every other row as it was. The
     /// snapshot the CLI reads still moves once a round, at the commit.
-    private func landRow(_ usage: AccountUsage, round: Int) {
+    private func landRow(_ usage: AccountUsage, round: Int, startedUnder: [String: UInt64], stamp: UInt64) {
         let settings = SettingsStore.shared
-        guard !removals.removedIDs(inRound: round).contains(usage.id),
+        guard !removals.removedIDs(inRound: round).contains(usage.id), !isRemovalPending(usage.id),
+              accepts(usage.id, startedUnder: startedUnder), !isRereading(usage.id),
               settings.enabledProviders.contains(usage.providerID), settings.isAccountEnabled(usage.id)
         else { return }
+        noteReadProof(usage, stamp: stamp)
         let row = applyLastGood(usage)
         landedRows[usage.id] = row
         accounts = ProbeCadence.landing(row, into: accounts, fact: readLiveRateFact(accountID: row.id),
@@ -484,7 +481,8 @@ final class UsageStore {
     ///
     /// The streak counters stay here because they are this store's state across rounds; the fold
     /// itself is a function of one round, which is what lets a suite assert it (tests/lastgood).
-    private func applyLastGood(_ usage: AccountUsage) -> AccountUsage {
+    func applyLastGood(_ usage: AccountUsage) -> AccountUsage {
+        if usage.noSubscription { lastGood[usage.id] = nil; failureStreak[usage.id] = nil; return usage }
         if usage.error == nil {
             failureStreak[usage.id] = 0
             let fresh = foldLastGood(usage, previous: nil, failureStreak: 0,

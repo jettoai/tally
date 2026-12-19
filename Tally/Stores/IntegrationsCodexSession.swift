@@ -14,7 +14,7 @@ extension IntegrationsStore {
             }
             return try CodexSessionHooks.receipt(root: codexSessionRoot) == nil
                 ? .notInstalled : .broken(L("Codex session status installation needs attention."))
-        } catch { return .broken(error.localizedDescription) }
+        } catch { return .broken(IntegrationsErrorText.codexHook(error)) }
     }
 
     func installCodexSessionHooks() {
@@ -26,7 +26,7 @@ extension IntegrationsStore {
         lastError = nil
         do {
             try CodexSessionHooks.install(homes: Self.codexSessionHomes(), root: Self.codexSessionRoot)
-        } catch { lastError = error.localizedDescription }
+        } catch { lastError = IntegrationsErrorText.codexHook(error) }
         // Keep a partial installation visible and removable after a failed write.
         if let receipt = try? CodexSessionHooks.receipt(root: Self.codexSessionRoot) {
             recordManifest(CodexSessionHooks.component,
@@ -41,7 +41,7 @@ extension IntegrationsStore {
         do {
             try CodexSessionHooks.remove(root: Self.codexSessionRoot)
             recordManifest(CodexSessionHooks.component, paths: nil)
-        } catch { lastError = error.localizedDescription }
+        } catch { lastError = IntegrationsErrorText.codexHook(error) }
         refresh()
     }
 }

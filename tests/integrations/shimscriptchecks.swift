@@ -402,9 +402,10 @@ func runShimScriptChecks(tmp: URL) throws {
     check("an older shim of ours is brought up to date at launch, not left behind a button",
           launch.contains("IntegrationsStore.shared.autoUpdateShims()"))
     check("…over a file that carries our header and no other",
-          shimSource.contains("script.contains(Self.shimHeader), !Self.shimIsCurrent(script)"))
+          shimSource.contains("guard Self.shimNeedsUpdate(at: shim.scriptURL) else { continue }")
+              && shimSource.contains("return shimScriptIsOurs(script) && !shimIsCurrent(script)"))
     check("…and never where nothing is installed, nor once the text is already current",
-          shimSource.contains("guard let script = try? String(contentsOf: shim.scriptURL,")
+          shimSource.contains("guard let script = try? receiptText(url) else { return false }")
               && !IntegrationsStore.shimIsCurrent("# tally-shim v3: an older one")
               && IntegrationsStore.shimIsCurrent(IntegrationsStore.shimScript(.claude)))
     check("…and never from a build nobody installed",

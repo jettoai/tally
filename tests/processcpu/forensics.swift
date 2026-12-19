@@ -152,6 +152,15 @@ func forensicsTests() {
         expect(rank([ln("stat64", "real", tid: 77, rest: "/tmp/x 0.000001   evil.1")]).map(\.name) == ["real"], "T28 a path that looks like an elapsed column does not move the name")
         let escaped = F.fsUsageWriters(seg([ln("stat64", "ev\u{1B}[31mil")])).map { F.writersSection($0) } ?? ""
         expect(!escaped.contains("\u{1B}") && escaped.contains("ev[31mil"), "T28 control characters in a name do not reach the file")
+        let short = F.fsUsageWriters(seg([ln("rename", "claude"), ln("rename", "claude", ts: "14:06:38.601320"), ln("stat64", "node", ts: "14:06:38.601320")])).map { F.writersSection($0) } ?? ""
+        expect(short.contains("window=0.14s of 10s") && short.contains("short_window=yes") && short.contains("lead, not a verdict")
+               && short.contains("estimate_for_10s=x71.3") && short.contains("claude changes 2 -> about 143"),
+               "T28 a 0.14 s window is labelled a lead with its scale and the top writer's estimate: \(short)")
+        let whole = F.fsUsageWriters(seg([ln("rename", "claude"), ln("rename", "claude", ts: "14:06:48.400000")])).map { F.writersSection($0) } ?? ""
+        expect(whole.contains("window=9.94s of 10s") && !whole.contains("short_window") && !whole.contains("estimate_for_10s"),
+               "T28 a window that covers the 10 s carries no lead label: \(whole)")
+        let single = F.fsUsageWriters(seg([ln("rename", "claude")])).map { F.writersSection($0) } ?? ""
+        expect(single.contains("short_window=yes") && single.contains("estimate_for_10s=n/a"), "T28 one line of data has no scale: \(single)")
         let midnight = F.fsUsageWriters(seg([ln("stat64", "a", ts: "23:59:59.900000"), ln("stat64", "a", ts: "00:00:00.100000")]))
         expect(abs((midnight?.span ?? 0) - 0.2) < 1e-6, "T28 the window crosses midnight: \(midnight?.span ?? -1)")
         let none = F.fsUsageWriters("=== fs_usage (machine-wide, 10 s) ===\n(no fs_usage output)\n")
@@ -181,8 +190,106 @@ func forensicsTests() {
         missing.privileged = { _ in .success("no segment here") }
         expect(F.compose(plan(), probes: missing).contains("== top writers (fs_usage) ==\nunavailable: no fs_usage section in the helper output\n"),
                "T28 helper output without a segment is written as unavailable")
-        expect(ProcessForensicsPrivilege.wrapperScript().contains("head -c \(F.fsUsageCap) \"$d/fs_usage.txt\""),
-               "T28 the cap in the ranking is the cap in the root script")
+    }
+    do {  // T29 the helper filters fs_usage before it caps it (B-5369): run the real script text against fakes
+        let P = ProcessForensicsPrivilege.self
+        let sampleTool = scratch.appendingPathComponent("fake-sample")
+        func put(_ text: String, _ url: URL, mode: Int = 0o644) {
+            FileManager.default.createFile(atPath: url.path, contents: Data(text.utf8), attributes: [.posixPermissions: mode])
+        }
+        try? FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        put("#!/bin/sh\nwhile [ $# -gt 0 ]; do if [ \"$1\" = \"-file\" ]; then shift; echo FAKE-SAMPLE-BODY > \"$1\"; fi; shift; done\n", sampleTool, mode: 0o755)
+        /// The helper script with `fsUsageBody` as the fs_usage tool, run as `sh helper.sh 1`; its stdout and exit code.
+        func runHelper(_ name: String, fsUsageBody: String) -> (code: Int32, out: String) {
+            let tool = scratch.appendingPathComponent("\(name)-fs_usage"), script = scratch.appendingPathComponent("\(name)-helper.sh")
+            put("#!/bin/sh\n" + fsUsageBody, tool, mode: 0o755)
+            put(P.wrapperScript(sample: sampleTool.path, fsUsage: tool.path), script)
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: "/bin/sh")
+            task.arguments = [script.path, "1"]
+            let pipe = Pipe()
+            task.standardOutput = pipe
+            task.standardError = FileHandle.nullDevice
+            task.standardInput = FileHandle.nullDevice
+            try! task.run()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            task.waitUntilExit()
+            return (task.terminationStatus, String(decoding: data, as: UTF8.self))
+        }
+        let logicSource = (try? String(contentsOfFile: "Tally/Core/ProcessForensicsLogic.swift", encoding: .utf8)) ?? ""
+        expect(!logicSource.isEmpty && !logicSource.contains("fsUsageChangeCalls: Set") && !logicSource.contains("fsUsageOpenCalls: Set")
+               && logicSource.contains("ProcessForensicsPrivilege.fsUsageChangeCalls") && logicSource.contains("ProcessForensicsPrivilege.fsUsageOpenCalls"),
+               "T29 the ranking reads the helper's call lists, it keeps no second copy")
+
+        // (b) 30 MB over 10 s: the old order (write all, then cut) kept 3.3 s of it; filtering first keeps all 10 s
+        let bulk = runHelper("bulk", fsUsageBody: #"""
+            /usr/bin/awk 'BEGIN { for (i = 0; i < 200000; i++) { s = 50798 + i * 10 / 200000; h = int(s / 3600); m = int((s - h * 3600) / 60); printf "%02d:%02d:%09.6f  %-18s/p/%0100d   0.000003   %s.1\n", h, m, s - h * 3600 - m * 60, (i % 50 ? "stat64" : "rename"), i, (i % 50 ? "bulk" : "top") } }'
+
+            """#)
+        let ranked = F.fsUsageWriters(bulk.out)
+        let section = ranked.map { F.writersSection($0) } ?? ""
+        expect(bulk.code == 0 && bulk.out.contains("=== sample 1 ===") && (ranked?.span ?? 0) >= 9.5 && ranked?.cut == false && ranked?.filtered == true
+               && ranked?.writers.first == FsUsageWriter(name: "top", changes: 4000, events: 4000) && !section.contains("short_window"),
+               "T29 30 MB of fs_usage over 10 s: the ranking covers the whole window, not cut, filtered: \(section.prefix(160).replacingOccurrences(of: "\n", with: " | "))")
+
+        // (d) every listed call, every flag shape: the filtered text ranks the same as the whole text
+        var lines: [String] = []
+        var made: [String: String] = [:]
+        func ln(_ call: String, _ why: String, rest: String = "/p/x", ts: String = "14:06:38.460972", gap: String = "  ") -> String {
+            let name = String(format: "n%04d", made.count)
+            made[name] = "\(call) \(why)"
+            return "\(ts)\(gap)\(call.padding(toLength: 18, withPad: " ", startingAt: 0))\(rest)   0.000003   \(name).1"
+        }
+        for call in P.fsUsageChangeCalls.sorted() { lines.append(ln(call, "change")) }
+        for call in P.fsUsageOpenCalls.sorted() {
+            for bits in 0..<8 {
+                for first in ["R", "_"] {
+                    let flags = first + (bits & 1 != 0 ? "W" : "_") + (bits & 2 != 0 ? "C" : "_") + "_" + (bits & 4 != 0 ? "T" : "_") + "______"
+                    lines.append(ln(call, "flags \(flags)", rest: "F=3        (\(flags))  /p"))
+                }
+            }
+            lines.append(ln(call, "no flag column", rest: "[  2]  /p"))
+            lines.append(ln(call, "nested parens first", rest: "F=3 (AB) (R_C______X___)  /p"))
+            lines.append(ln(call, "short group first", rest: "F=3 (R_W_) /p (______)"))
+            lines.append(ln(call, "path looks like flags", rest: "/p/(_W___) (R_________)"))
+        }
+        for call in P.fsUsageChangeCalls.union(P.fsUsageOpenCalls).sorted() { lines.append(ln(call + "x", "near name")) }
+        lines.append(ln("stat64", "other call")); lines.append(ln("WrData[A]", "other call")); lines.append(ln("write", "other call", rest: "F=14 B=0x4"))
+        lines.append(ln("rename", "wide gap", gap: "      "))
+        lines.append(ln("rename", "stamp touching call", gap: ""))
+        lines.append(ln("stat64", "NUL byte in a line the filter drops (grep must read it as text)", rest: "/p/\u{0}x"))
+        lines.append("14:06:38.4609  rename              /p/x   0.000003   n9998.1")   // 4 decimals: not a stamp
+        lines.append("14:06:38.470000  rename")                                          // a change call with no columns after it: unparsed
+        lines.append("fs_usage: DIAGNOSTIC-LINE")
+        lines.append(ln("unlink", "a name with spaces").replacingOccurrences(of: "n0", with: "Google Chrome Helper n0"))
+        let fixture = scratch.appendingPathComponent("fixture.txt")
+        FileManager.default.createFile(atPath: fixture.path, contents: Data((lines.joined(separator: "\n") + "\n").utf8))
+        let helped = runHelper("fixture", fsUsageBody: "/bin/cat '\(fixture.path)'\n")
+        let whole = F.fsUsageWriters("=== fs_usage (machine-wide, 10 s) ===\n" + lines.joined(separator: "\n") + "\n", limit: 1000)
+        let kept = F.fsUsageWriters(helped.out, limit: 1000)
+        func changes(_ s: FsUsageSummary?) -> [String: Int] { Dictionary(uniqueKeysWithValues: (s?.writers ?? []).filter { $0.changes > 0 }.map { ($0.name, $0.changes) }) }
+        let lost = Set(changes(whole).keys).symmetricDifference(Set(changes(kept).keys)).sorted().map { "\($0) \(made[$0] ?? "?")" }
+        expect(helped.code == 0 && !changes(whole).isEmpty && changes(whole) == changes(kept), "T29 every listed call and flag shape ranks the same after the helper's filter; differing: \(lost)")
+        expect((kept?.writers ?? []).allSatisfy { $0.events == $0.changes } && kept?.unparsed == whole?.unparsed && (kept?.lines ?? 0) < (whole?.lines ?? 0),
+               "T29 the filtered text holds change lines only (events == changes, unparsed kept, fewer lines): \(kept?.lines ?? -1) of \(whole?.lines ?? -1)")
+        expect(helped.out.contains("fs_usage: DIAGNOSTIC-LINE") && helped.out.contains("=== fs_usage (machine-wide, 10 s, change calls only) ==="),
+               "T29 a diagnostic line the tool printed still reaches the file, under the filtered title")
+
+        // (e) the ranking says when it was filtered
+        let titled = F.fsUsageWriters("=== fs_usage (machine-wide, 10 s, change calls only) ===\n" + ln("rename", "x") + "\n")
+        let plainTitle = F.fsUsageWriters("=== fs_usage (machine-wide, 10 s) ===\n" + ln("rename", "x") + "\n")
+        expect(titled?.filtered == true && titled.map { F.writersSection($0) }?.contains("filtered=yes") == true
+               && plainTitle?.filtered == false && plainTitle.map { F.writersSection($0) }?.contains("filtered=yes") == false,
+               "T29 only a filtered helper's text carries filtered=yes")
+
+        // (f) a complete filtered capture whose writes bunch into 0.1 s is not a short window; a cut one still is
+        let bunched = "=== fs_usage (machine-wide, 10 s, change calls only) ===\n" + ln("rename", "a") + "\n" + ln("rename", "b", ts: "14:06:38.560972")
+        let complete = F.fsUsageWriters(bunched + "\n").map { F.writersSection($0) } ?? ""
+        expect(complete.contains("cut=no") && complete.contains("filtered=yes") && !complete.contains("short_window") && !complete.contains("estimate_for_10s"),
+               "T29 a complete filtered capture with bunched writes carries no short-window label: \(complete)")
+        let cutText = F.fsUsageWriters(bunched).map { F.writersSection($0) } ?? ""
+        expect(cutText.contains("cut=yes") && cutText.contains("short_window=yes") && cutText.contains("estimate_for_10s="),
+               "T29 a filtered capture that was cut keeps the short-window label: \(cutText)")
     }
     do {  // T22 failures still leave a file
         let calls = Calls()

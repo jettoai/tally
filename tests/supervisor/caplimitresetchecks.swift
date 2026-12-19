@@ -11,9 +11,9 @@ import Foundation
 // slash command typed at a permission dialog. So every refusal below is asserted, not just the one
 // success.
 //
-// AND THE ONE THING NO FIXTURE HERE CAN PROVE, said plainly: no account on this machine is in
-// Anthropic's rollout for `/limit-reset` (`tengu_nifty_lemur` is false on all five), so nothing
-// here has ever seen the command run. What is asserted is the DECISION - which wall, which gates,
+// AND THE ONE THING NO FIXTURE HERE CAN PROVE, said plainly: since 2026-11-27 six logins here have
+// `tengu_nifty_lemur` on and none has `tengu_cedar_ember`, but nothing here has ever seen the
+// command answer. What is asserted is the DECISION - which wall, which gates,
 // what happens to a session while it waits and when the wait runs out - and the sentences those
 // decisions turn on are the product's own, read off its binary and pinned in tests/limitreset.
 //
@@ -84,65 +84,65 @@ func runCapLimitResetChecks() {
     // EVERY REFUSAL, one input at a time off a cell that passes, so a check that went green for the
     // wrong reason would have to be green about a different input as well.
     check("a 5-hour wall on an available reset with weekly headroom is allowed",
-          capLimitResetAllowed(scope: .session, enabled: true, state: .available,
+          capLimitResetAllowed(scope: .session, enabled: true, pathOpen: true, state: .available,
                                weeklyRemaining: 60, alreadyAttempted: false,
                                underReserve: false))
     check("a WEEKLY wall is refused: the reset explicitly does not clear that window",
-          !capLimitResetAllowed(scope: .weekly, enabled: true, state: .available,
+          !capLimitResetAllowed(scope: .weekly, enabled: true, pathOpen: true, state: .available,
                                 weeklyRemaining: 60, alreadyAttempted: false,
                                 underReserve: false))
     check("a model-tier wall is refused: it is a different window entirely",
-          !capLimitResetAllowed(scope: .model, enabled: true, state: .available,
+          !capLimitResetAllowed(scope: .model, enabled: true, pathOpen: true, state: .available,
                                 weeklyRemaining: 60, alreadyAttempted: false,
                                 underReserve: false))
     check("a wall this build could not name is refused rather than guessed at",
-          !capLimitResetAllowed(scope: nil, enabled: true, state: .available,
+          !capLimitResetAllowed(scope: nil, enabled: true, pathOpen: true, state: .available,
                                 weeklyRemaining: 60, alreadyAttempted: false,
                                 underReserve: false))
     check("the switch off refuses it",
-          !capLimitResetAllowed(scope: .session, enabled: false, state: .available,
+          !capLimitResetAllowed(scope: .session, enabled: false, pathOpen: true, state: .available,
                                 weeklyRemaining: 60, alreadyAttempted: false,
                                 underReserve: false))
     check("a reset already spent this week is refused",
-          !capLimitResetAllowed(scope: .session, enabled: true, state: .used,
+          !capLimitResetAllowed(scope: .session, enabled: true, pathOpen: true, state: .used,
                                 weeklyRemaining: 60, alreadyAttempted: false,
                                 underReserve: false))
     check("a login outside the rollout is refused",
-          !capLimitResetAllowed(scope: .session, enabled: true, state: .notEnabled,
+          !capLimitResetAllowed(scope: .session, enabled: true, pathOpen: true, state: .notEnabled,
                                 weeklyRemaining: 60, alreadyAttempted: false,
                                 underReserve: false))
     // THE ONE DELIBERATE EXCEPTION: `unknown` is what every account reads before anything has been
     // observed, so refusing it would mean the feature never fires at all.
     check("an account nothing has been observed about is still tried once",
-          capLimitResetAllowed(scope: .session, enabled: true, state: .unknown,
+          capLimitResetAllowed(scope: .session, enabled: true, pathOpen: true, state: .unknown,
                                weeklyRemaining: 60, alreadyAttempted: false,
                                underReserve: false))
     // A CLEARED SESSION WALL IS WORTH NOTHING BEHIND A WEEKLY ONE.
     check("an account with almost no week left is refused: a cleared 5h wall buys minutes",
-          !capLimitResetAllowed(scope: .session, enabled: true, state: .available,
+          !capLimitResetAllowed(scope: .session, enabled: true, pathOpen: true, state: .available,
                                 weeklyRemaining: capLimitResetWeeklyFloor - 1,
                                 alreadyAttempted: false,
                                 underReserve: false))
     check("…and the floor itself is allowed, so the boundary is not off by one",
-          capLimitResetAllowed(scope: .session, enabled: true, state: .available,
+          capLimitResetAllowed(scope: .session, enabled: true, pathOpen: true, state: .available,
                                weeklyRemaining: capLimitResetWeeklyFloor, alreadyAttempted: false,
                                underReserve: false))
     check("a snapshot that cannot say how much of the week is left refuses",
-          !capLimitResetAllowed(scope: .session, enabled: true, state: .available,
+          !capLimitResetAllowed(scope: .session, enabled: true, pathOpen: true, state: .available,
                                 weeklyRemaining: nil, alreadyAttempted: false,
                                 underReserve: false))
     check("and a wall already answered once is never answered twice",
-          !capLimitResetAllowed(scope: .session, enabled: true, state: .available,
+          !capLimitResetAllowed(scope: .session, enabled: true, pathOpen: true, state: .available,
                                 weeklyRemaining: 60, alreadyAttempted: true,
                                 underReserve: false))
 
     // B-1213: AN ACCOUNT UNDER ITS OWNER'S LINE IS NEVER RESET: the reset would only buy more of
     // the reserve.
     check("a wall on an account under its reserve is refused",
-          !capLimitResetAllowed(scope: .session, enabled: true, state: .available,
+          !capLimitResetAllowed(scope: .session, enabled: true, pathOpen: true, state: .available,
                                 weeklyRemaining: 80, alreadyAttempted: false, underReserve: true))
     check("…while the same wall above its line is allowed (guard the premise)",
-          capLimitResetAllowed(scope: .session, enabled: true, state: .available,
+          capLimitResetAllowed(scope: .session, enabled: true, pathOpen: true, state: .available,
                                weeklyRemaining: 80, alreadyAttempted: false, underReserve: false))
 
     // MARK: - 41a2. WHICH READING may answer that floor
@@ -192,11 +192,12 @@ func runCapLimitResetChecks() {
         var lines: [String] = []
         return capLimitResetHold(
             &state, pendingCap: &carried, accountID: "A", accountLabel: "Claude 2",
+            pid: "9601", childPID: 9701, path: { .open },
             resetState: { .available }, observed: nil,
             weeklyRemaining: { reading(row, problem: problem) },
             clearQuarantine: { _ in }, underReserve: false,
             settings: { LimitResetSettings(autoReset: true) },
-            now: wall.addingTimeInterval(1), announce: { lines.append($0) })
+            now: wall.addingTimeInterval(1), log: log, announce: { lines.append($0) })
     }
     check("a wall over a freshly read 60% week is held for",
           holdOnReading(account("A", weekly: 60, refreshed: polled)))
@@ -213,12 +214,14 @@ func runCapLimitResetChecks() {
     /// One tick of the hold station over a fixture world.
     func hold(_ state: inout CapLimitResetState, cap: inout PendingCapRecovery?,
               reset: LimitResetState = .available, weekly: Double? = 60, autoReset: Bool = true,
+              path: ClaudeLimitResetPath = .open, child: Int32 = 9701,
               observed: (outcome: LimitResetOutcome, at: Date)? = nil,
               now: Date = wall.addingTimeInterval(1),
               said: inout [String]) -> Bool {
         var lines = said
         let held = capLimitResetHold(&state, pendingCap: &cap, accountID: "A",
-                                     accountLabel: "Claude 2", resetState: { reset },
+                                     accountLabel: "Claude 2", pid: "9601", childPID: child,
+                                     path: { path }, resetState: { reset },
                                      observed: observed, weeklyRemaining: { weekly },
                                      clearQuarantine: { model in
                                          releaseQuarantine("A", model: model,
@@ -226,7 +229,7 @@ func runCapLimitResetChecks() {
                                                            dir: quarantineHome)
                                      }, underReserve: false,
                                      settings: { LimitResetSettings(autoReset: autoReset) },
-                                     now: now, announce: { lines.append($0) })
+                                     now: now, log: log, announce: { lines.append($0) })
         said = lines
         return held
     }
@@ -398,7 +401,7 @@ func runCapLimitResetChecks() {
         var lines = said
         let carried = cap ?? pending(.session)
         let answer = applyCapLimitReset(
-            &state, pendingCap: carried, pid: "9601", accountLabel: "Claude 2", holding: holding,
+            &state, pendingCap: carried, pid: "9601", childPID: 9701, accountLabel: "Claude 2", holding: holding,
             typedAlready: typedAlready, session: session, quiet: quiet, turnEnded: { turnEnded },
             keyboardIdle: keyboardIdle, relaunchPlanned: relaunchPlanned,
             draftSuspected: draftSuspected, waitingOnPerson: waitingOnPerson,
@@ -406,7 +409,7 @@ func runCapLimitResetChecks() {
             now: wall.addingTimeInterval(1), log: log, settingsURL: settingsFile,
             announce: { lines.append($0) },
             inject: { text, _ in
-                if refuse { return .failed(ENXIO) }
+                if refuse { return .failed(ENXIO, .nothing) }
                 written.append(text)
                 return .done
             })
@@ -582,7 +585,8 @@ func runCapLimitResetChecks() {
         let line = String(data: try! JSONSerialization.data(withJSONObject: event),
                           encoding: .utf8)!
         try? Data((line + "\n").utf8).write(to: file)
-        var watcher = TranscriptWatcher(projectDir: project, file: file, since: wall)
+        var watcher = TranscriptWatcher(projectDir: project, file: file, since: wall,
+                                        resumeID: file.deletingPathExtension().lastPathComponent)
         return watcher.sawCapHit() ? watcher.capHitScope : nil
     }
     check("a 5-hour wall reaches the loop as the session scope",
@@ -610,6 +614,155 @@ func runCapLimitResetChecks() {
         .replacingOccurrences(of: "\"session\"", with: "\"fortnightly\"")
     check("…while a wall named in a word this build does not know discards the record",
           decodePendingCap(tampered) == nil)
+
+    // MARK: - 41i. Stopping at 2.1.332's reset dialog (B-5647 c3)
+
+    check("a login whose command opens a dialog is refused even with every other gate open",
+          !capLimitResetAllowed(scope: .session, enabled: true, pathOpen: false, state: .available,
+                                weeklyRemaining: 60, alreadyAttempted: false, underReserve: false))
+    // THE PATH, read off the cached flags exactly as the supervisor reads them.
+    func path(_ json: String) -> ClaudeLimitResetPath {
+        claudeLimitResetPath(features: claudeCachedFeatures(inState: Data(json.utf8)))
+    }
+    check("cedar on is the dialog path, whatever nifty says",
+          path(#"{"cachedGrowthBookFeatures":{"tengu_nifty_lemur":{"enabled":true},"tengu_cedar_ember":{"enabled":true}}}"#) == .menu
+            && path(#"{"cachedGrowthBookFeatures":{"tengu_cedar_ember":{"enabled":true}}}"#) == .menu)
+    check("nifty on with no cedar key is the open path (every nifty login here today)",
+          path(#"{"cachedGrowthBookFeatures":{"tengu_nifty_lemur":{"enabled":true}}}"#) == .open)
+    check("nifty off, no flags, or an unreadable file is closed",
+          path(#"{"cachedGrowthBookFeatures":{"tengu_nifty_lemur":{"enabled":false}}}"#) == .closed
+            && path("{}") == .closed && path("not json") == .closed)
+    var closedState = CapLimitResetState()
+    var closedCap: PendingCapRecovery? = pending(.session)
+    let logBefore = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
+    check("a closed path holds nothing", !hold(&closedState, cap: &closedCap, path: .closed, said: &said))
+    check("…and logs nothing: there was no dialog to stop at",
+          ((try? String(contentsOf: log, encoding: .utf8)) ?? "") == logBefore)
+
+    /// Ticks of hold-then-type every 2s from the wall, against one log, counting what reached the
+    /// terminal. `dialog` is what the supervisor hands the writers (`dialogHeld`).
+    struct Run { var injects = 0; var holds: [Bool] = []; var suspected: [Bool] = [] }
+    func ticks(_ count: Int, from start: Int = 0, state: inout CapLimitResetState, cap: PendingCapRecovery,
+               path: @escaping () -> ClaudeLimitResetPath, child: Int32, replayLog: URL,
+               observed: (outcome: LimitResetOutcome, at: Date)? = nil, run: inout Run) {
+        for tick in start ..< start + count {
+            let now = wall.addingTimeInterval(1 + Double(tick) * 2)
+            var carried: PendingCapRecovery? = cap
+            let held = capLimitResetHold(&state, pendingCap: &carried, accountID: "A",
+                                         accountLabel: "Claude 2", pid: "9601", childPID: child,
+                                         path: path, resetState: { .unknown }, observed: observed,
+                                         weeklyRemaining: { 60 }, clearQuarantine: { _ in },
+                                         underReserve: false,
+                                         settings: { LimitResetSettings(autoReset: true, noticeShown: true) },
+                                         now: now, log: replayLog, announce: { _ in })
+            let dialog = capLimitResetMenuSuspected(state, childPID: child, observed: observed)
+            run.holds.append(held)
+            run.suspected.append(dialog)
+            _ = applyCapLimitReset(&state, pendingCap: carried, pid: "9601", childPID: child,
+                                   accountLabel: "Claude 2",
+                                   holding: held, typedAlready: false, session: .idle, quiet: .quiet,
+                                   turnEnded: { false }, keyboardIdle: true, relaunchPlanned: false,
+                                   draftSuspected: false, waitingOnPerson: dialog,
+                                   settings: { LimitResetSettings(autoReset: true, noticeShown: true) },
+                                   now: now, log: replayLog, settingsURL: settingsFile,
+                                   announce: { _ in },
+                                   inject: { _, _ in run.injects += 1; return .done })
+        }
+    }
+
+    // REPLAY A: the cached flags say cedar is on. Fifteen ticks (30s) of a fresh 5-hour wall.
+    let homeA = dir.appendingPathComponent("homeA")
+    try? FileManager.default.createDirectory(at: homeA, withIntermediateDirectories: true)
+    try? Data(#"{"cachedGrowthBookFeatures":{"tengu_nifty_lemur":{"enabled":true},"tengu_cedar_ember":{"enabled":true}}}"#.utf8)
+        .write(to: claudeStateFile(forConfigDir: homeA))
+    let logA = dir.appendingPathComponent("replayA.log")
+    var stateA = CapLimitResetState()
+    var runA = Run()
+    ticks(15, state: &stateA, cap: pending(.session),
+          path: { claudeLimitResetPath(features: (try? Data(contentsOf: claudeStateFile(forConfigDir: homeA)))
+                                        .flatMap(claudeCachedFeatures(inState:))) },
+          child: 9701, replayLog: logA, run: &runA)
+    let textA = (try? String(contentsOf: logA, encoding: .utf8)) ?? ""
+    print("REPLAY c3 A injects=\(runA.injects) holds=\(runA.holds)\n\(textA)")
+    check("replay A: a cedar login is never typed at (0 injects)", runA.injects == 0)
+    check("replay A: the stop is logged once as skipped-menu",
+          textA.components(separatedBy: "input=\(capLimitResetMenuSkippedOutcome) ").count - 1 == 1)
+    check("replay A: and no limit-reset line was logged as typed", !textA.contains("input=limit-reset "))
+    check("replay A: the handoff is never held", !runA.holds.contains(true))
+
+    // REPLAY B: the cache said open, the command opened a dialog anyway (cedar turned on since):
+    // one line typed, no answer ever, then ten more ticks past the wait.
+    let logB = dir.appendingPathComponent("replayB.log")
+    var stateB = CapLimitResetState()
+    var runB = Run()
+    let waitTicks = Int(capLimitResetAnswerWait / 2) + 2
+    ticks(waitTicks + 10, state: &stateB, cap: pending(.session), path: { .open }, child: 9701,
+          replayLog: logB, run: &runB)
+    let textB = (try? String(contentsOf: logB, encoding: .utf8)) ?? ""
+    print("REPLAY c3 B injects=\(runB.injects) suspected=\(runB.suspected)\n\(textB)")
+    check("replay B: exactly one line reached the terminal", runB.injects == 1)
+    check("replay B: the unanswered child is suspected of sitting on a dialog",
+          runB.suspected.last == true && stateB.unansweredChild == 9701)
+    check("replay B: every other automatic writer is held as at a dialog",
+          automaticSessionInputHold(state: .idle, quiet: .quiet, turnEnded: true, keyboardIdle: true,
+                                    relaunchPlanned: false,
+                                    dialogPossible: capLimitResetMenuSuspected(stateB, childPID: 9701,
+                                                                               observed: nil)) == .dialog)
+    var secondWall = stateB
+    var runB2 = Run()
+    ticks(3, from: waitTicks + 10, state: &secondWall, cap: pending(.session, at: wall.addingTimeInterval(40)),
+          path: { .open }, child: 9701, replayLog: logB, run: &runB2)
+    check("replay B: even a later wall types nothing into that child", runB2.injects == 0)
+    check("replay B: the handoff is not held once the wait ran out",
+          runB.holds.suffix(10).allSatisfy { !$0 })
+    check("replay B: a relaunched child is not suspected",
+          !capLimitResetMenuSuspected(stateB, childPID: 9702, observed: nil))
+    // #4 (review of cd4f34a): the dialog the line opened is open from the typed tick, not from the
+    // end of the answer wait. Tick n is wall+1+2n and the line is typed at tick 0, so cell 1 is
+    // +2s and cell 10 is +20s.
+    print("REPLAY #4 B suspected 2s=\(runB.suspected[1]) 20s=\(runB.suspected[10])")
+    check("replay B: from the typed line on, every tick reads a dialog (2s and 20s included)",
+          runB.suspected.first == false && runB.suspected.dropFirst().allSatisfy { $0 }
+            && runB.suspected[1] && runB.suspected[10])
+    check("replay B: and at 2s every other automatic writer is already held as at a dialog",
+          automaticSessionInputHold(state: .idle, quiet: .quiet, turnEnded: true, keyboardIdle: true,
+                                    relaunchPlanned: false, dialogPossible: runB.suspected[1]) == .dialog)
+    // #5: the child that took the line is the one suspected, even when another replaced it before
+    // the wait ran out.
+    var stateB5 = CapLimitResetState()
+    var runB5 = Run()
+    let logB5 = dir.appendingPathComponent("replayB5.log")
+    ticks(6, state: &stateB5, cap: pending(.session), path: { .open }, child: 9701,
+          replayLog: logB5, run: &runB5)
+    ticks(waitTicks + 4, from: 6, state: &stateB5, cap: pending(.session), path: { .open }, child: 9702,
+          replayLog: logB5, run: &runB5)
+    print("REPLAY #5 child=\(stateB5.unansweredChild.map(String.init) ?? "nil") 9702 dialog=\(capLimitResetMenuSuspected(stateB5, childPID: 9702, observed: nil))")
+    check("replay B5: a child that replaced the typed one during the wait is not suspected",
+          stateB5.unansweredChild == 9701 && runB5.injects == 1
+            && !capLimitResetMenuSuspected(stateB5, childPID: 9702, observed: nil)
+            && capLimitResetMenuSuspected(stateB5, childPID: 9701, observed: nil))
+    // AND EVERY WRITER IN THE SUPERVISOR READS THAT SAME ANSWER: a source lock, since the tick that
+    // wires it is the whole supervisor.
+    let supervisorSource = supervisorAllFiles()
+    check("the supervisor's writers all take dialogHeld (6 automatic, 1 composer-only)",
+          supervisorSource.components(separatedBy: "waitingOnPerson: dialogHeld").count - 1 == 6
+            && supervisorSource.components(separatedBy: "composerOnlyDialog: dialogHeld").count - 1 == 1)
+    check("…and dialogHeld is the board's reading, the unanswered reset line, OR a menu on screen",
+          supervisorSource.components(separatedBy: "board.dialogPossible").count - 1 == 1
+            && supervisorSource.contains("let dialogKnown = board.dialogPossible\n"
+                                         + "            || capLimitResetMenuSuspected(capLimitReset, childPID: childPID,")
+            && supervisorSource.contains("var dialogHeld: Bool { dialogKnown || screenMenu.holds }"))
+
+    // REPLAY C: somebody answered the dialog by hand (kept the reset).
+    let kept = limitResetSignal(inText: "Resets kept · run /limit-reset when you want one · first expires Dec 15 at 4pm (Asia/Taipei)")
+    let answered = kept.map { ($0, wall.addingTimeInterval(1 + Double(waitTicks + 12) * 2)) }
+    check("replay C: a later answer clears the suspicion",
+          answered != nil && !capLimitResetMenuSuspected(stateB, childPID: 9701, observed: answered))
+    check("replay C: and the record learns a reset is held",
+          kept.flatMap { limitResetFold(nil, outcome: $0, now: wall) }?.grantsHeld == true)
+
+    check("a 2.1.332 5-hour wall (synthesized from 2.1.332 strings) reaches the loop as the session scope",
+          scanned("You've hit your 5-hour limit · resets 9pm (Asia/Taipei)") == .session)
 
     try? FileManager.default.removeItem(at: dir)
 }

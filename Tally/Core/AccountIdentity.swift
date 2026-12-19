@@ -105,6 +105,15 @@ enum AccountIdentity {
     }
 }
 
+/// Who a config home was meant for while a login for it is open (a claim): the address and uuid the
+/// account was last known by. Opened when a person asks to sign the account in again, closed when a
+/// login matched, the other account was kept, or the account was removed; no timeout and no abandoned
+/// attempt ever closes it. Never a credential.
+struct LoginClaim: Codable, Equatable {
+    var email: String?
+    var uuid: String?
+}
+
 /// The remembered half, kept pure so the rules below can be tested without a defaults store.
 struct AccountIdentityMemory: Codable, Equatable {
     private var emails: [String: String] = [:]
@@ -114,17 +123,55 @@ struct AccountIdentityMemory: Codable, Equatable {
     /// would record that as the account's identity, so the next "Sign in again" would be asked for
     /// the wrong address and held to it.
     private var unresolved: [String: String] = [:]
+    /// Who each account's home was meant for while a login for it is open.
+    private var claims: [String: LoginClaim] = [:]
 
     init(emails: [String: String] = [:]) {
         self.emails = emails
     }
 
-    /// Decoded by hand so a memory stored before `unresolved` existed still loads.
+    /// Decoded by hand so a memory stored by an older build still loads. Its `launch` records (before
+    /// claims existed) become claims when they were open or refused; a hold with no record keeps its
+    /// address as the claim, because a refused login must still keep the home out.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         emails = try container.decode([String: String].self, forKey: .emails)
         unresolved = try container.decodeIfPresent([String: String].self, forKey: .unresolved) ?? [:]
+        claims = try container.decodeIfPresent([String: LoginClaim].self, forKey: .claims) ?? [:]
+        // Only a memory written before claims existed is converted; one that has `claims` is already whole.
+        guard !container.contains(.claims) else { return }
+        let legacy = try LegacyKeys.decode(from: decoder)
+        for (id, record) in legacy where record.state != "verified" && claims[id] == nil {
+            let claim = LoginClaim(email: record.expectedEmail, uuid: record.expectedUUID)
+            if claim.email != nil || claim.uuid != nil { claims[id] = claim }
+        }
+        for (id, email) in unresolved where claims[id] == nil { claims[id] = LoginClaim(email: email) }
     }
+
+    private enum LegacyKeys {
+        struct Record: Decodable { var state: String; var expectedEmail: String?; var expectedUUID: String? }
+        enum Key: String, CodingKey { case launch }
+        static func decode(from decoder: Decoder) throws -> [String: Record] {
+            try decoder.container(keyedBy: Key.self).decodeIfPresent([String: Record].self, forKey: .launch) ?? [:]
+        }
+    }
+
+    func claim(_ accountID: String) -> LoginClaim? { claims[accountID] }
+    func heldClaim(_ accountID: String) -> LoginClaim? { unresolved[accountID] == nil ? nil : claims[accountID] }
+    var openClaims: [String: LoginClaim] { claims }
+
+    /// Set only when none is open: a retry never replaces who the home was first meant for. Both
+    /// fields empty is no claim. Answers whether anything changed.
+    @discardableResult
+    mutating func openClaim(_ accountID: String, email: String?, uuid: String?) -> Bool {
+        let email = email.flatMap { $0.isEmpty ? nil : $0 }, uuid = uuid.flatMap { $0.isEmpty ? nil : $0 }
+        guard claims[accountID] == nil, email != nil || uuid != nil else { return false }
+        claims[accountID] = LoginClaim(email: email, uuid: uuid)
+        return true
+    }
+
+    @discardableResult
+    mutating func closeClaim(_ accountID: String) -> Bool { claims.removeValue(forKey: accountID) != nil }
 
     func email(_ accountID: String) -> String? { emails[accountID] }
 
@@ -152,15 +199,24 @@ struct AccountIdentityMemory: Codable, Equatable {
     /// Answers whether anything changed, so the caller can skip a write on the overwhelmingly
     /// common round where every account said the same thing it said last time.
     @discardableResult
-    mutating func remember(accountID: String, email: String?) -> Bool {
-        guard let email, !email.isEmpty else { return false }
-        // A reading that names the held address means the home is back to the account it was meant
-        // for, which settles the question on its own; any other answer is the wrong login's.
+    mutating func remember(accountID: String, email: String?, profile: LoginClaim? = nil) -> Bool {
+        guard var email, !email.isEmpty else { return false }
+        // A poll can carry a cached email. Only a fresh home reading can settle a held claim.
+        let claim = claims[accountID]
         var released = false
         if let held = unresolved[accountID] {
-            guard held.caseInsensitiveCompare(email) == .orderedSame else { return false }
+            let current = claim == nil ? LoginClaim(email: email) : profile
+            guard accountLoginClaimMatches(claimUuid: claim?.uuid, claimEmail: claim?.email ?? held,
+                                          uuid: current?.uuid, email: current?.email) == true
+            else { return false }
+            email = current?.email ?? held // a UUID match says who the home is; the probed address may be someone else's
             unresolved[accountID] = nil
+            claims[accountID] = nil
             released = true
+        } else if let claim,
+                  accountLoginClaimMatches(claimUuid: claim.uuid, claimEmail: claim.email,
+                                           uuid: nil, email: email) != true {
+            return false // a login is open: what the home says is not recorded as who this account is
         }
         guard emails[accountID] != email else { return released }
         emails[accountID] = email
@@ -173,7 +229,8 @@ struct AccountIdentityMemory: Codable, Equatable {
     @discardableResult
     mutating func forget(accountID: String) -> Bool {
         let held = unresolved.removeValue(forKey: accountID) != nil
-        return emails.removeValue(forKey: accountID) != nil || held
+        let claimed = claims.removeValue(forKey: accountID) != nil
+        return emails.removeValue(forKey: accountID) != nil || held || claimed
     }
 }
 

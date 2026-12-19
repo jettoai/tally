@@ -43,7 +43,7 @@ func headroom(_ account: Snapshot.Account, primaryModel: String? = nil) -> Doubl
 /// what the badge and the error are still here for.
 func eligible(_ account: Snapshot.Account, primaryModel: String? = nil) -> Bool {
     account.launchHome != nil && account.error == nil && !account.isStale
-        && account.lastRefreshFailed != true
+        && account.noSubscription != true && account.lastRefreshFailed != true
         && headroom(account, primaryModel: primaryModel) > 0
 }
 
@@ -97,26 +97,15 @@ enum AccountMatch: Equatable {
 /// because the last stores what the first would have launched: a name that resolves one way when it
 /// is written down and another way when it is used is a pin that lands somewhere nobody asked for.
 func accountMatching(_ name: String, provider: String, in snapshot: Snapshot?) -> AccountMatch {
-    let query = name.lowercased()
-    // The config-dir name is derived once per account: every stage below reads it.
-    let candidates = (snapshot?.accounts ?? []).compactMap {
-        account -> (account: Snapshot.Account, dir: String)? in
-        guard account.provider == provider, let home = account.launchHome else { return nil }
-        return (account, URL(fileURLWithPath: home).lastPathComponent.lowercased())
+    // The rule is Rust's (eligibility.rs `resolve_name`), run over the WHOLE roster so an exact hit
+    // on an account that cannot launch is judged before a sibling is. A surface that only needs a
+    // launchable account reads that refusal as "no match", as it always did; `--account` asks
+    // `accountResolving` itself and says the reason.
+    switch accountResolving(name, provider: provider, in: snapshot) {
+    case .one(let account): return .one(account)
+    case .several(let accounts): return .several(accounts)
+    case .refused, .none: return .none
     }
-    // Uniqueness is required even of an exact hit, and it is required ACROSS both names. Two
-    // accounts carrying the same label are indistinguishable by it; an account whose label is
-    // another's directory name is exactly as indistinguishable, in a way no ordering can break -
-    // whichever name is tried first wins, and both readings were exact. Filtering over the
-    // per-account rows above is also what deduplicates: an account matching on both of its own
-    // names is still one candidate, not two.
-    let exact = candidates.filter { $0.account.label.lowercased() == query || $0.dir == query }
-    if exact.count == 1 { return .one(exact[0].account) }
-    let hits = candidates.filter {
-        $0.account.label.lowercased().contains(query) || $0.dir.contains(query)
-    }
-    if hits.count == 1 { return .one(hits[0].account) }
-    return hits.isEmpty ? .none : .several(hits.map(\.account))
 }
 
 /// How every surface names the accounts an ambiguous query hit: the label, with the config-dir name
@@ -172,6 +161,9 @@ func pinnedAccountIsSignedOut(_ snapshot: Snapshot?, policy: LaunchPolicy) -> Bo
 /// status report - so a prediction cannot disagree with what launching does.
 func pinnedLaunchHome(_ snapshot: Snapshot?, policy: LaunchPolicy) -> String? {
     guard policy.mode == "manual" else { return nil }
+    // A withdrawal the app published (disabled, removing, no plan, signed out) cuts the pin whether
+    // or not the snapshot still lists its row: the policy's own home is the fallback it must not use.
+    if pinnedIneligibility(snapshot, policy: policy) != nil { return nil }
     if let home = snapshot?.accounts.first(where: { $0.id == policy.pinnedAccountID })?.launchHome {
         return home
     }
@@ -436,7 +428,7 @@ func pickField(providerID: String, in snapshot: Snapshot, primaryModel: String?,
 /// wall together. A fleet that is thin and crowded everywhere ranks exactly as before.
 func best(providerID: String, in snapshot: Snapshot, primaryModel: String? = nil,
           excluding: Set<String> = [], reserves: AccountReserves = .none,
-          now: Date = Date()) -> Snapshot.Account? {
+          now: Date = Date(), launching: Bool = false) -> Snapshot.Account? {
     // The nearly-dry gate runs first (AccountComfort.swift): a rate cannot tell "healthy" from
     // "1% left with a close reset", so accounts that are actually dry leave before the ordering.
     let eligibleAccounts = pickField(providerID: providerID, in: snapshot,
@@ -449,8 +441,9 @@ func best(providerID: String, in snapshot: Snapshot, primaryModel: String? = nil
                                             now: now)
     // The load gate (AccountComfort.swift, #4): a thin account already carrying two live
     // conversations takes no third while somebody else can. After the comfort gate, never before.
+    // `launching` (B-4937): a new conversation counts only the sessions that are working.
     let candidates = preferringUncrowded(comfortable, primaryModel: primaryModel,
-                                         reserves: reserves, now: now)
+                                         reserves: reserves, now: now, workingOnly: launching)
     return smartPickLeader(candidates,
         score: { smartScore($0, primaryModel: primaryModel, reserves: reserves, now: now) },
         weeklyResetsAt: { $0.weeklyResetsAt },
@@ -484,7 +477,7 @@ func launchPick(providerID: String, in snapshot: Snapshot, primaryModel: String?
         return clearance
     }
     return best(providerID: providerID, in: snapshot, primaryModel: primaryModel,
-         excluding: quarantined, reserves: reserves, now: now)
+         excluding: quarantined, reserves: reserves, now: now, launching: true)
         ?? best(providerID: providerID, in: snapshot, primaryModel: primaryModel,
-                reserves: reserves, now: now)
+                reserves: reserves, now: now, launching: true)
 }

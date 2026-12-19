@@ -1,0 +1,8 @@
+                                                                                              ctrl+g to edit in Cursor
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ /doctor /add-dir
+  /tally /release-notes
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  …/ownerfix-proj  main* | Opus 5.5 medium | ctx 0% | ⚠︎0/20                                                      11:02
+  ✦ Tally · acct ◉session · Opus 5.5 high | 7d █████░ 82% (4d5h)
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

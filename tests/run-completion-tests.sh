@@ -8,13 +8,18 @@
 # lines on stdout, these words at the cursor.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export PATH="$HOME/.cargo/bin:$PATH"
+export MACOSX_DEPLOYMENT_TARGET=14.0
+# CodexLaunchArgs.swift reads a launch through the Rust core (claude-state codex::launch_args), so the
+# harness links it the way the CLI does.
+cargo build --quiet --locked --manifest-path rust/Cargo.toml -p tally_ffi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 # The script itself, out of the constant the CLI prints it from.
-swiftc -o "$work/dump" tests/completion/main.swift \
-  TallyCLI/Completion.swift TallyCLI/OverlayCLI.swift TallyCLI/HarnessCompletion.swift TallyCLI/RepoCompletion.swift TallyCLI/CompletionData.swift TallyCLI/Snapshot.swift Tally/Core/ClaudeStableExecutable.swift TallyCLI/CodexLaunchArgs.swift TallyCLI/AccountPick.swift TallyCLI/AccountPick+Handoff.swift \
+swiftc -I rust/include -L rust/target/debug -o "$work/dump" rust/generated/swift/tally_ffi.swift tests/completion/main.swift \
+  TallyCLI/Completion.swift TallyCLI/OverlayCLI.swift TallyCLI/CLIHelpEntry.swift TallyCLI/HarnessCompletion.swift TallyCLI/RepoCompletion.swift TallyCLI/CompletionData.swift TallyCLI/Snapshot.swift TallyCLI/AccountRevocation.swift Tally/Core/ClaudeStatePath.swift Tally/Core/ClaudeStableExecutable.swift TallyCLI/CodexLaunchArgs.swift Tally/Core/CodexModelFamily.swift TallyCLI/AccountPick.swift TallyCLI/AccountPick+Handoff.swift \
   TallyCLI/AccountBinding.swift TallyCLI/AccountReserveReader.swift Tally/Core/AccountReserve.swift \
   TallyCLI/AccountComfort.swift TallyCLI/ProviderExecutable.swift TallyCLI/ResumePrompt.swift \
   Tally/Core/LaunchAxisNames.swift

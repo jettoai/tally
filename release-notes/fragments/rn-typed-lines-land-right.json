@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-typed-lines-land-right",
+  "items": [
+    { "id": "rn-typed-lines-land-right", "decision": "列出", "impact": "操作結果錯誤", "kind": "修正",
+      "basis": "A line Tally typed while a menu such as /model was open picked a row in it, which could change your default model; projects with such folder names showed no status and got no lines.",
+      "title": "Lines Tally types into a Claude window now wait until an open menu such as /model is closed. Projects whose folder names have spaces, underscores or non-Latin letters now show their status and receive those lines too.",
+      "rejudge": [{ "term": "Claude", "conclusion": "Kept: the change applies to this provider's windows or accounts only, so the reader needs the name to know which ones." }] }
+  ]
+}

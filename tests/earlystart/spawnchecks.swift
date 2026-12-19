@@ -82,6 +82,45 @@ func runSpawnChecks() {
         }
     }
 
+    // The home is already in the plan when a different login lands. Never spawn a process.
+    do {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let claim = accountLoginClaimDigest(uuid: "owner", email: "owner@example.test")
+        for name in [".claude", ".claude2"] {
+            let home = root.appendingPathComponent(name, isDirectory: true)
+            try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+            let file = claudeStateFile(forConfigDir: home)
+            let owner = Data(#"{"oauthAccount":{"accountUuid":"owner"}}"#.utf8)
+            try owner.write(to: file)
+            let plan = EarlyStartLogic.plan(candidates: [candidate(name, home: home.path)],
+                                           state: EarlyStartState(), quietHours: loud,
+                                           now: at("2026-08-24 09:00"), calendar: taipei)
+            let runner = FakeProcessRunner()
+            func send(_ claim: FfiLoginClaim?) {
+                for account in plan.start {
+                    guard let path = account.home else { continue }
+                    guard let invocation = EarlyStartCommand.checkedInvocation(
+                        home: path, claim: claim, directory: root) else { continue }
+                    runner.run(account, invocation)
+                }
+            }
+            send(claim)
+            try Data(#"{"oauthAccount":{"accountUuid":"other","emailAddress":"owner@example.test"}}"#.utf8).write(to: file)
+            send(claim)
+            expect(plan.start.count == 1 && runner.calls.count == 1,
+                   "Early Start refuses a changed UUID after planning \(name)")
+            send(nil)
+            try Data("{}".utf8).write(to: file)
+            send(claim)
+            try owner.write(to: file)
+            send(claim)
+            expect(runner.calls.count == 4, "no claim, unknown and restored owner can start \(name)")
+        }
+    } catch {
+        expect(false, "Early Start state fixture: \(error)")
+    }
+
     do {
         let now = at("2026-08-24 09:00")
         let userHome = URL(fileURLWithPath: "/Users/tester")
@@ -143,6 +182,12 @@ func runSpawnChecks() {
         let store = (try? String(contentsOfFile: "Tally/Stores/EarlyStartStore.swift",
                                  encoding: .utf8)) ?? ""
         expect(!store.isEmpty, "the store's source is readable from these checks")
+        let usage = (try? String(contentsOfFile: "Tally/Stores/UsageStore.swift", encoding: .utf8)) ?? ""
+        expect(usage.contains("LoginStatusStore.shared.identities.claim(id)")
+               && store.contains("let invocation = EarlyStartCommand.checkedInvocation(")
+               && store.contains("claim: await claim(account.accountID)")
+               && !store.contains("EarlyStartCommand.invocation("),
+               "the send worker checks the current claim before passing an invocation to the runner")
         expect(store.contains("private var started = false"),
                "the store starts out not ready")
         expect(store.components(separatedBy: "started = true").count - 1 == 1,

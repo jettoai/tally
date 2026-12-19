@@ -1,0 +1,171 @@
+{
+  "sourceLanguage": "en",
+  "version": "1.0",
+  "strings": {
+    "sleeping": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "睡眠中"
+          }
+        }
+      }
+    },
+    "Idle sleep": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閒置休眠"
+          }
+        }
+      }
+    },
+    "Sleep idle windows": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "讓閒置視窗休眠"
+          }
+        }
+      }
+    },
+    "Idle windows end their Claude Code and wait for Enter to resume.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閒置的視窗會結束其 Claude Code，停在原處等你按 Enter 接回。"
+          }
+        }
+      }
+    },
+    "Shadow: Tally only records what it would put to sleep.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "影子模式：Tally 只記錄會讓哪些視窗休眠，不會結束任何視窗。"
+          }
+        }
+      }
+    },
+    "A window with no conversation for the hours set below ends its Claude Code process and stays in its terminal pane. Press Enter in the pane to resume the same conversation. Windows with background work, an open dialog or an unsent draft never sleep. While this is off, Tally only writes what it would have done to ~/.tally/idle-sleep-shadow.log.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超過下方設定的小時數沒有對話的視窗，會結束其 Claude Code 行程並停在原本的終端機窗格。在窗格裡按 Enter 就能接回同一段對話。有背景工作、開著對話框或有未送出草稿的視窗不會休眠。關閉時，Tally 只把原本會做的事寫進 ~/.tally/idle-sleep-shadow.log。"
+          }
+        }
+      }
+    },
+    "Parallel lines": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分身線"
+          }
+        }
+      }
+    },
+    "Hours without a conversation before a worktree window sleeps.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分身線視窗沒有對話幾小時後休眠。"
+          }
+        }
+      }
+    },
+    "Main windows": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主窗"
+          }
+        }
+      }
+    },
+    "Hours without a conversation before a main checkout window sleeps.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主工作目錄的視窗沒有對話幾小時後休眠。"
+          }
+        }
+      }
+    },
+    "Keep the PM window awake": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保持 PM 視窗清醒"
+          }
+        }
+      }
+    },
+    "The window in your Claude home folder never sleeps.": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位於 Claude 家目錄的視窗不會休眠。"
+          }
+        }
+      }
+    },
+    "%lld h": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 小時"
+          }
+        }
+      }
+    },
+    "Sleeping": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "睡眠中"
+          }
+        }
+      }
+    },
+    "Press Enter to resume": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按 Enter 接回"
+          }
+        }
+      }
+    }
+  }
+}

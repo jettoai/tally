@@ -149,7 +149,7 @@ func runCodexInputChecks() {
             && readSessionInputResult(sessionKey: "101", dir: queue)?.outcome == "unconfirmed-input"
             && readSessionInputResult(sessionKey: "101", dir: queue)?.delivered == false)
         epoch += 1
-        injection = .uncertain
+        injection = .uncertain(.partial)
         try writeSessionInputRequest(SessionInputRequest(epoch: epoch, text: "partial"), sessionKey: "101", dir: queue)
         check("Codex partial write records uncertainty without delivery or replay", apply(observer).typed == nil
             && readSessionInputResult(sessionKey: "101", dir: queue)?.outcome == "unconfirmed-input"
@@ -211,14 +211,14 @@ func runCodexInputPTYFixture() -> Never {
     print("READY"); fflush(stdout)
     while !codexPTYGo && Date() < deadline { terminal.pump(timeout: 0.01) }
     guard codexPTYGo else { stop(14) }
-    guard terminal.submit("wrong", child: child, startedAt: generation - 1) == .failed(ENOTTY) else { stop(15) }
+    guard terminal.submit("wrong", child: child, startedAt: generation - 1, permit: unrequestedWritePermit()) == .failed(ENOTTY, .nothing) else { stop(15) }
     let cancelled = CommandLine.arguments.last! == "cancel"
     let cancellation = Date().addingTimeInterval(0.15)
     let result = terminal.submit(CommandLine.arguments.last!, child: child, startedAt: generation,
-        shouldContinue: { !cancelled || Date() < cancellation })
-    guard result == (cancelled ? .uncertain : .done) else { stop(16) }
+        shouldContinue: { !cancelled || Date() < cancellation }, permit: unrequestedWritePermit())
+    guard result == (cancelled ? .uncertain(.partial) : .done) else { stop(16) }
     if cancelled {
-        guard !terminal.canSend, terminal.submit("again", child: child, startedAt: generation) == .failed(ENOTTY) else { stop(18) }
+        guard !terminal.canSend, terminal.submit("again", child: child, startedAt: generation, permit: unrequestedWritePermit()) == .failed(ENOTTY, .nothing) else { stop(18) }
     }
     var status: Int32 = 0
     var ended: pid_t = 0

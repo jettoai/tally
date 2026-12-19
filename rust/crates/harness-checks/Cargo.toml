@@ -1,0 +1,16 @@
+[package]
+name = "tally_harness_checks"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+# Test-only crate: the harness CLI checks that used to be tests/harness/*checks.py, driven through the
+# swiftc-built binary named by TALLY_HARNESS_TEST_BINARY (tests/run-harness-tests.sh). hook_fixture is the
+# stand-in hook the checks register; it replaces the interpreter one-liners those checks used to shell out to.
+# Both dependencies are already in the workspace lock, so the lock gains only this package.
+[dependencies]
+serde_json = "1"
+
+[dev-dependencies]
+sha2 = "0.10"
+libc = "0.2"

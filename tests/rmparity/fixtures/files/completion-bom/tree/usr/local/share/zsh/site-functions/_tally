@@ -1,0 +1,3 @@
+﻿#compdef tally
+# tally-completion v3
+_tally() { :; }

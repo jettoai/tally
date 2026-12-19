@@ -105,6 +105,8 @@ struct ConversationCandidate: Equatable {
     /// one-shot `claude -p` run or an SDK session. Claude Code's own `--continue` skips those, and
     /// so must anything standing in for it.
     let interactive: Bool
+    /// Where the first and the last of its records that name a directory were written.
+    var cwds: [String] = []
 }
 
 /// What a launch does about the start mode.
@@ -151,8 +153,9 @@ enum ConversationStart: Equatable {
 ///
 /// The id breaks a tie, so two conversations stamped in the same instant give a stable answer rather
 /// than one that depends on the order the directory happened to be listed in.
-func conversationStart(recorded: String?, among candidates: [ConversationCandidate],
-                       live: Set<String>) -> ConversationStart {
+func conversationStart(recorded: String?, among all: [ConversationCandidate],
+                       live: Set<String>, here: String) -> ConversationStart {
+    let candidates = all.filter { $0.belongs(to: here) }   // before BOTH channels (B-5864)
     if let recorded, let match = candidates.first(where: { $0.id == recorded }) {
         if live.contains(match.id) { return .liveElsewhere }
         return match.resumable ? .resume(match.id) : .unstarted
@@ -183,7 +186,7 @@ func conversationStart(recorded: String?, among candidates: [ConversationCandida
 /// names is being written by another live session here. Taking it puts two writers on one
 /// transcript, the thing `live` is refused for below, so the flag is dropped and the launch opens a
 /// new conversation with a line saying why (owner ruling, 2026-09-26). A target that cannot be
-/// resolved is passed as typed: the miss leans toward what the user asked for.
+/// resolved is passed as typed (the miss leans to the user's ask), save for `unresolvedContinue`.
 ///
 /// `live` is passed in rather than read here, and it is the one input this cannot fetch for itself:
 /// finding it means reading the supervisors' state directory, which belongs to the caller's world
@@ -192,32 +195,57 @@ func conversationStart(recorded: String?, among candidates: [ConversationCandida
 func applyStartMode(_ args: [String], policy: LaunchPolicy, wantsNew: Bool, home: String,
                     live: Set<String>,
                     cwd: String = FileManager.default.currentDirectoryPath,
-                    recordDir: URL = lastConversationDir)
+                    recordDir: URL = lastConversationDir,
+                    pane: (_ cwd: String, _ resumable: [String], _ live: Set<String>) -> FfiPaneStart? = { _, _, _ in nil })
     -> (args: [String], note: String?, cleared: String?) {
     let dir = claudeProjectsDir(home: home)
         .appendingPathComponent(projectSlug(forCwd: cwd))
-    if let target = handTypedTarget(args, projectDir: dir, cwd: cwd, recordDir: recordDir),
-       live.contains(target) {
-        return (removingHandTypedSession(args),
-                "that conversation is running in another window - starting a new one", nil)
+    if let target = handTypedTarget(args, projectDir: dir, cwd: cwd, recordDir: recordDir) {
+        // `tally attach --recover` reopens THAT conversation or nothing (terminal-host recovery.rs).
+        switch terminalHostResumeConflict(liveElsewhere: live.contains(target),
+                                          strict: ProcessInfo.processInfo.environment["TALLY_STRICT_RESUME"] != nil,
+                                          fromPane: false) {
+        case "refuse":
+            warn("that conversation is running in another window - not starting a new one")
+            exit(1)
+        case "fresh":
+            return (removingHandTypedSession(args),
+                    "that conversation is running in another window - starting a new one", nil)
+        default: break
+        }
     }
-    let options = optionsOnly(args)
-    if options.contains(where: { $0 == "--continue" || $0 == "-c" }),
-       !options.contains(where: { ["-p", "--print", "--resume", "-r"].contains($0) }) {
+    let reading = resumeSelectors(args)
+    if reading.continues, !reading.print, !reading.picked {
         // A fork writes a new file, so a conversation another session is writing is still its parent.
-        let forking = options.contains("--fork-session")
+        let forking = reading.fork
+        let candidates = conversationCandidates(in: dir)
         guard case .resume(let id) = conversationStart(
             recorded: readLastConversation(cwd: cwd, dir: recordDir),
-            among: conversationCandidates(in: dir), live: forking ? [] : live)
-        else { return (args, nil, nil) }
+            among: candidates, live: forking ? [] : live, here: cwd)
+        else { return unresolvedContinue(args, among: candidates, here: cwd) }
         return (injectingOptions(removingHandTypedSession(args), ["--resume", id]), nil, nil)
     }
     guard policy.startMode == "continue", !wantsNew,
-          !options.contains(where: { sessionFlags.contains($0) })
+          !reading.continues, !reading.print, !reading.picked
     else { return (args, nil, nil) }
+    let candidates = conversationCandidates(in: dir)
+    // A herdr Core pane gets ITS OWN conversation back, by the pane's record and never by this
+    // directory's pointer, which another pane in the same directory may have overwritten: only a pane
+    // with no record at all (`.unbound`) falls through to the pointer. A conversation a live window
+    // writes is never taken, supervised or not, except by a fork, which only reads it and writes a
+    // new file (Rust says `held`, the sentence is the lock's).
+    if let start = pane(cwd, candidates.filter { $0.belongs(to: cwd) && $0.resumable }.map(\.id), live) {
+        switch start.kind {
+        case "resume": return (injectingOptions(args, ["--resume", start.conversation]), nil, nil)
+        case "declined": return (args, nil, nil)   // the reason was said when it was declined
+        case "held":
+            warn("that conversation is running in another window - not starting a new one (--new opens one)")
+            exit(1)
+        default: break   // unbound
+        }
+    }
     let recorded = readLastConversation(cwd: cwd, dir: recordDir)
-    switch conversationStart(recorded: recorded, among: conversationCandidates(in: dir),
-                             live: live) {
+    switch conversationStart(recorded: recorded, among: candidates, live: live, here: cwd) {
     case .resume(let id):
         return (injectingOptions(args, ["--resume", id]), nil, nil)
     case .none:
@@ -238,12 +266,36 @@ func applyStartMode(_ args: [String], policy: LaunchPolicy, wantsNew: Bool, home
 /// unshared Codex home that finds nothing there opens a new conversation wherever it lands.
 /// `finish` runs once, against the home of the account the launch actually lands on: Codex's
 /// startup update menu is read from that home's own version.json, not the ranked pick's.
+///
+/// A CLAUDE LAUNCH THAT RESUMES A CONVERSATION GOES BACK TO THE ACCOUNT THAT HAD IT when `original`
+/// names one (B-5936, `conversationOriginAccount`): landing it elsewhere is what makes Claude Code
+/// stop on "This session belongs to another account". It sticks there until a /clear or the wall.
 func settleLaunch(providerID: String, pick: (_ emptyConversation: Bool) -> Snapshot.Account?,
                   startArgs: (_ home: String) -> [String],
+                  pinned: (_ conversation: String) -> ConversationPinChoice? = { _ in nil },
+                  original: (_ conversation: String) -> Snapshot.Account? = { _ in nil },
                   finish: (_ args: [String], _ home: String) -> [String] = { args, _ in args })
     -> (account: Snapshot.Account, args: [String])? {
     guard let ranked = pick(false) else { return nil }
     let args = startArgs(ranked.launchHome!)
+    if providerID == "claude", let id = typedResumeValue(args), isTranscriptSessionID(id) {
+        // The account the person moved this conversation to outranks the one it was last watched
+        // on (ConversationPin.swift), and a pin that cannot be honoured stops the launch.
+        switch pinned(id) {
+        case .account(let row)?:
+            return (row, finish(args, row.launchHome!))
+        case .refusal(let text)?:
+            warn(text)
+            return nil
+        case .dropped(let text)?:
+            warn(text)
+        case nil:
+            break
+        }
+        if let home = original(id), let launchHome = home.launchHome {
+            return (home, finish(args, launchHome))
+        }
+    }
     let account = opensNewConversation(args, providerID: providerID) ? pick(true) ?? ranked : ranked
     return (account, finish(args, account.launchHome!))
 }
@@ -253,7 +305,8 @@ func settleLaunch(providerID: String, pick: (_ emptyConversation: Bool) -> Snaps
 func opensNewConversation(_ args: [String], providerID: String) -> Bool {
     let options = optionsOnly(args)
     if providerID == "codex" { return !["resume", "fork"].contains(codexFirstPositional(options) ?? "") }
-    return !options.contains(where: { ["--resume", "-r", "--continue", "-c"].contains($0) })
+    let reading = resumeSelectors(args)
+    return !(reading.continues || reading.picked)
 }
 
 /// The conversation a hand-typed `--resume <id>` / `-r <id>` or `--continue` / `-c` names, or nil
@@ -264,15 +317,15 @@ func opensNewConversation(_ args: [String], providerID: String) -> Bool {
 /// question is which conversation, not whether it is free). A print run and `--fork-session` are
 /// not asked about: the first is not an interactive session and the second writes a new file.
 func handTypedTarget(_ args: [String], projectDir: URL, cwd: String, recordDir: URL) -> String? {
-    let options = optionsOnly(args)
-    if options.contains(where: { ["-p", "--print", "--fork-session"].contains($0) }) { return nil }
-    if let id = flagValue(args, "--resume") ?? flagValue(args, "-r") {
-        return id.hasPrefix("-") ? nil : id   // a bare `--resume` opens the picker
-    }
-    guard options.contains("--continue") || options.contains("-c") else { return nil }
+    let reading = resumeSelectors(args)
+    if reading.print || reading.fork { return nil }
+    // A bare `--resume` opens the picker: no conversation to name, and never the `--continue` one.
+    if opensResumePicker(args) { return nil }
+    if let id = typedResumeValue(args) { return id }
+    guard reading.continues else { return nil }
     if case .resume(let id) = conversationStart(
         recorded: readLastConversation(cwd: cwd, dir: recordDir),
-        among: conversationCandidates(in: projectDir), live: []) { return id }
+        among: conversationCandidates(in: projectDir), live: [], here: cwd) { return id }
     return nil
 }
 
@@ -353,9 +406,11 @@ func conversationCandidate(at url: URL, scan: Int = conversationScanBytes,
     let tail = transcriptRankingTail(of: url, bytes: scan, limit: limit) ?? ""
     let headLines = head.split(separator: "\n")
     let tailLines = tail.split(separator: "\n")
+    let cwds = [headLines.lazy.compactMap(lineCwd).first,
+                tailLines.reversed().lazy.compactMap(lineCwd).first].compactMap { $0 }
     return ConversationCandidate(id: id, lastEventAt: newestEventTime(tailLines),
                                  resumable: carriesTurn(headLines) || clearedToEmpty(tailLines),
-                                 interactive: isInteractiveConversation(headLines))
+                                 interactive: isInteractiveConversation(headLines), cwds: cwds)
 }
 
 /// The newest event timestamp in a block of transcript lines.

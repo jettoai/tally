@@ -124,20 +124,43 @@ func transcriptWatchedElsewhere(_ id: String, excluding sessionKey: String,
 /// re-derived from scratch by the first scan that does run, exactly as before.
 @discardableResult
 func adoptRequestedTranscript(_ id: String?, watcher: inout TranscriptWatcher, sessionKey: String,
-                              dir: URL = supervisorStateDir) -> Bool {
+                              dir: URL = supervisorStateDir, requestedAt: Date? = nil) -> Bool {
     guard let id, isTranscriptSessionID(id) else { return false }
+    // A resume BY NAME has no id of its own to hold the answer to: the file is whatever Claude Code
+    // wrote under the name, which only a prompt typed in this very child can say. So this door takes a
+    // full session id and a request written since THIS child began, nothing older (the previous
+    // child's prompt names the previous child's conversation).
+    if watcher.resumedByName, !watcher.boundByEvidence {
+        guard terminalHostIsSessionUuid(id: id), let requestedAt, requestedAt >= watcher.since else { return false }
+    }
     // Bound first if nothing is: a request can land on the very first tick, and refusing here would
     // put this fix a poll behind for no reason. Already-bound is the normal path and costs nothing.
     if watcher.file == nil { watcher.locateFile() }
-    guard let bound = watcher.file,
-          bound.deletingPathExtension().lastPathComponent != id else { return false }
+    // A picker nobody has chosen from has no file to be bound to, and that is not a reason to refuse
+    // a request that NAMES one: the checks below are what make it trustworthy (jettoai/tally#30).
+    guard watcher.file != nil || watcher.awaitsWitness else { return false }
+    let bound = watcher.file
+    if bound?.deletingPathExtension().lastPathComponent == id {
+        // A picker window observed on the file the request names (its mtime guess) has that guess
+        // CONFIRMED by a witness: the request comes from the prompt typed in this window, and nobody
+        // else claims the file. That is evidence, so it becomes the key (`resumeID`); nothing else moves.
+        // Any window, not only a picker: a move held for want of a witness (c11) is let go by one, and an
+        // ordinary window whose guess was right has no other way to get one without a status line.
+        guard !watcher.boundByEvidence,
+              !transcriptWatchedElsewhere(id, excluding: sessionKey, dir: dir) else { return false }
+        watcher.resumeID = id
+        watcher.movedEvidence = "request"
+        return true
+    }
     let url = watcher.projectDir.appendingPathComponent("\(id).jsonl")
     // Fresh URLs for the same reason every other stat here builds one: resource values are cached
     // per instance, and these are read once per tick while a request is pending.
     guard let values = try? URL(fileURLWithPath: url.path)
         .resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey]),
         let created = values.creationDate, let modified = values.contentModificationDate,
-        created >= watcher.since.addingTimeInterval(-5) else { return false }
+        // A picker CHOSE a conversation that may be hours old, and so did a resume by name, so its birth
+        // says nothing about this child; what does is that it was written since the child launched.
+        (watcher.awaitsWitness ? modified : created) >= watcher.since.addingTimeInterval(-5) else { return false }
     // IS THE ORIGIN A FACT AT ALL? Asked once, because the two refusals that rest on it fail
     // TOGETHER and for one reason: both read the bound file as though this child had written it.
     //
@@ -174,7 +197,7 @@ func adoptRequestedTranscript(_ id: String?, watcher: inout TranscriptWatcher, s
     // the whole tick down - and neither request is consumed on a stand-down, so the next tick did
     // exactly the same thing. Two commands that never happen, for ever, which is the very shape of
     // the defect this file exists to fix.
-    if originIsFact {
+    if originIsFact, let bound {
         let live = (try? URL(fileURLWithPath: bound.path)
             .resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
         guard modified > live ?? .distantPast else { return false }
@@ -207,11 +230,29 @@ func adoptRequestedTranscript(_ id: String?, watcher: inout TranscriptWatcher, s
     // guess cannot keep it anywhere safer - it can only freeze it there. If the guess happened to be
     // right, this question never arises: the request names the file already bound, and the first
     // guard returns.
-    if originIsFact {
-        let marker = watcher.launchKey(boundTo: bound.deletingPathExtension().lastPathComponent)
-        guard watcher.forkEvidence(url, id: id, launchedWith: marker) != .sibling else { return false }
+    if originIsFact, let bound {
+        // No vouched launch key (`launchKey`) means no sibling verdict can be reached: skipped, as
+        // for a guessed origin, rather than computed against an id nobody vouched for.
+        if let marker = watcher.launchKey(boundTo: bound.deletingPathExtension().lastPathComponent) {
+            guard watcher.forkEvidence(url, id: id, launchedWith: marker) != .sibling else { return false }
+        }
     }
-    watcher.moveTo(url)
+    watcher.moveTo(url, evidence: "request")
     watcher.hasUnresolvedFork = false
     return true
+}
+
+/// The same adoption the two request stations make, one station EARLIER: before the tick's cap scan,
+/// for the requests neither has served yet. A cap line in a file nobody vouched for is left unread
+/// (`TranscriptWatcher.capWithheld`), and a prompt typed in this window is the witness that lets the
+/// scan read it on THIS tick rather than the next - while a manual switch landing in the same tick
+/// would otherwise spend a `since` the cap event was then filtered by. Idempotent: the stations that
+/// follow ask again and find the file already bound.
+func adoptPendingRequestTranscripts(watcher: inout TranscriptWatcher, sessionKey: String,
+                                    requests: [(epoch: Int, transcriptID: String?, served: Int)],
+                                    dir: URL = supervisorStateDir) {
+    for (epoch, id, served) in requests where epoch > served {
+        adoptRequestedTranscript(id, watcher: &watcher, sessionKey: sessionKey, dir: dir,
+                                 requestedAt: Date(timeIntervalSince1970: Double(epoch) / 1000))
+    }
 }

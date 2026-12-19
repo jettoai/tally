@@ -1,0 +1,1 @@
+{"mcpServers": {"tally": {"type":"stdio","command":"/usr/local/bin/my-tally-fork","args":["serve"],"env":{"K":"v"}}, "tally": {"type":"stdio","command":"/Applications/Tally.app/Contents/MacOS/tally","args":["mcp-serve"],"env":{}}}}

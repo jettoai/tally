@@ -275,6 +275,11 @@ check("a session with no socket carries no key at all",
       inventory(inventoried).last?["messagingSocket"] == nil)
 check("an unavailable transcript UUID carries no key",
       inventory(inventoried).last?["transcriptSessionID"] == nil)
+let codexRows = inventory(parse(encodeStatusReport(statusReport(snapshot, policies: [:], sessions: [.init(transcriptSessionID: "t-1", home: "/Users/u/.codex", provider: "codex"), .init(provider: "codex")], now: now))))
+check("B-6070: a Codex address is home plus transcriptSessionID, and an unaddressed row carries neither key; no Claude row has a home",
+      codexRows.first?["home"] as? String == "/Users/u/.codex" && codexRows.first?["transcriptSessionID"] as? String == "t-1"
+          && codexRows.last.map { $0["home"] == nil && $0["transcriptSessionID"] == nil } == true
+          && inventory(inventoried).allSatisfy { $0["home"] == nil })
 // The two project fields are not one field twice: a parallel line reports its own checkout AND the
 // repository every line of it shares, which is what lets a caller address the LINE rather than the
 // trunk (a worktree keeps its own inbox).
@@ -490,6 +495,6 @@ check("status text: not supported prints nothing", suffix["claude:d"] == "")
 check("status text: an old snapshot keeps the banked count",
       snapshot.accounts.first { $0.id == "codex:.codex" }.map { resetStatusSuffix($0) }
           == " · 3 resets banked")
-resetPassedStatusChecks(); capWeightStatusChecks(); machineStatusChecks(); clearanceMarkerChecks(); sharedLoginStatusChecks()
+resetPassedStatusChecks(); capWeightStatusChecks(); machineStatusChecks(); clearanceMarkerChecks(); sharedLoginStatusChecks(); sleepingStatusChecks()
 print(failed == 0 ? "ALL \(passed) PASS" : "\(failed) FAILED")
 exit(failed == 0 ? 0 : 1)

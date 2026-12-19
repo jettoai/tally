@@ -85,3 +85,103 @@ func capHandoffTarget(_ eligibleAccounts: [Snapshot.Account], primaryModel: Stri
         .max { smartScore($0, primaryModel: primaryModel, reserves: reserves, now: now)
             < smartScore($1, primaryModel: primaryModel, reserves: reserves, now: now) }
 }
+
+/// The account a CAP handoff moves to. Prefers a sibling with a full runway (every counted window
+/// above the running-low line the knock uses, `runwayPercent`, which `quotaKnockPercent` is), and only when none has one falls
+/// back to the shared chooser and its nearly-dry gate. A cap handoff already costs a restart;
+/// landing on an account its own knock calls running low three seconds later buys the next wall and
+/// the next restart (2026-09-26: moved to 7% weekly while a 100% sibling was idle).
+/// When nobody is even nearly-dry comfortable, the thin field is spent down rather than waited on
+/// (`capLastResortPick`): a session sitting on "no account with quota to spare" while `tally claude`
+/// launches fine wastes every sibling's remainder (B-5634, 2026-10-05).
+/// Cap only: rebalance, turn boundary and window repick keep `capHandoffTarget` as it is.
+func capHandoffPick(_ candidates: [Snapshot.Account], primaryModel: String?,
+                    reserves: AccountReserves, now: Date) -> Snapshot.Account? {
+    let roomy = requiringRunway(candidates, floor: runwayPercent, primaryModel: primaryModel,
+                                reserves: reserves, now: now)
+    return capHandoffTarget(roomy, primaryModel: primaryModel, reserves: reserves, now: now)
+        ?? capHandoffTarget(candidates, primaryModel: primaryModel, reserves: reserves, now: now)
+        ?? capLastResortPick(candidates, primaryModel: primaryModel, reserves: reserves, now: now)
+}
+
+/// The cap's last tier: every candidate is thin, so the session will drain whichever it lands on and
+/// cap again onto the next. In that sequence the order decides waste, and earliest weekly reset
+/// first loses the least (a remainder that resets before it is reached is gone). Ties fall to
+/// `smartScore`, the launch ranking, which already weighs every counted window by hours to reset.
+///
+/// Two filters: the reserve, never dropped here (a launch may spend into one, a move may not,
+/// B-1213); and the 5h window, which must be above the nearly-dry line (a refill inside the grace
+/// counts as full). A 5h window at 2% would cap the session within minutes for a restart's cost, so
+/// it is skipped and comes back once that window resets. `candidates` are already `eligible`, so
+/// any account with a window at 0 is not here: an empty answer means wait.
+func capLastResortPick(_ candidates: [Snapshot.Account], primaryModel: String?,
+                       reserves: AccountReserves, now: Date) -> Snapshot.Account? {
+    let pool = aboveReserve(candidates, primaryModel: primaryModel, reserves: reserves, now: now)
+        .filter { account in
+            account.sessionRemaining.map {
+                effectiveRemaining(ComfortWindow(remaining: $0, resetsAt: account.sessionResetsAt),
+                                   now: now) > nearlyDryPercent
+            } ?? true
+        }
+    func key(_ account: Snapshot.Account) -> (Date, Double) {
+        (account.weeklyResetsAt ?? .distantFuture,
+         -smartScore(account, primaryModel: primaryModel, now: now))
+    }
+    return pool.min { key($0) < key($1) }
+}
+
+/// What to do about a pending cap this tick, given the live launch policy and account picture.
+/// Pure so the priority order (observe-only > pinned > fuse > stale snapshot > no target > handoff)
+/// is testable without spawning a child.
+///
+/// `steering` leads because it is the only answer that is not about this cap: a fleet set to
+/// observe only has said Tally may not choose an account, and the cap is a reason to move rather
+/// than a licence to (AutoSteering.swift). The session then behaves exactly as `--no-handoff`
+/// leaves it - capped, supervised, waiting for the user - which is what "a dashboard, nothing more"
+/// promises.
+enum CapAction: Equatable {
+    case handoff          // fuse has room, a fresh snapshot, and an eligible sibling: move now
+    case waitSteeringOff  // the fleet is set to observe only: Tally may not pick an account at all
+    case waitPinned       // a pin naming another account that cannot take this session yet
+    case waitFuse         // too many recent handoffs: cool down before burning another login
+    case waitStale        // snapshot too old to trust a target pick
+    case waitNoTarget     // no other account worth moving to right now
+
+    /// The waiting-state note shown to the user (state-change-only); nil for `.handoff`.
+    var waitingNote: String? {
+        switch self {
+        case .handoff: return nil
+        // The one wait that will not lift by itself, so the sentence names the two things that end
+        // it rather than describing a situation: this is the mode saying Tally never picks an
+        // account (AutoSteering.swift), and the session stays exactly where `--no-handoff` would
+        // have left it.
+        case .waitSteeringOff:
+            return "staying put (launches are set to observe only; move it with `tally account`)"
+        case .waitPinned:
+            return "staying put (pinned in Tally; the pinned account cannot take this session yet)"
+        case .waitFuse: return "too many handoffs recently, cooling down before another"
+        case .waitStale: return "waiting for a fresh snapshot before handing off"
+        // Since the handoff started requiring a comfortable target, the usual reason is not that
+        // there is no sibling but that every sibling is nearly dry too, so the note names quota
+        // rather than eligibility: "no other account" would read as a lie to someone looking at a
+        // second account in the panel, and hide that the wait ends when quota returns.
+        case .waitNoTarget: return "no account with quota to spare, waiting for one to free up"
+        }
+    }
+}
+
+func capRecoveryAction(steering: Bool, mode: String, fuseAllows: Bool, snapshotStale: Bool,
+                       hasTarget: Bool) -> CapAction {
+    if !steering { return .waitSteeringOff }
+    if mode == "manual" { return .waitPinned }
+    if !fuseAllows { return .waitFuse }
+    if snapshotStale { return .waitStale }
+    if !hasTarget { return .waitNoTarget }
+    return .handoff
+}
+
+/// How often a blocked cap recovery re-attempts the handoff. The poll loop already ticks every 2s,
+/// but the recovery attempt re-reads the snapshot and re-scores, so it backs off to avoid churn;
+/// short enough that a sibling freeing up (snapshots refresh far slower than this) is adopted
+/// promptly, which is the whole point of not giving up.
+let capRetryBackoff: TimeInterval = 15

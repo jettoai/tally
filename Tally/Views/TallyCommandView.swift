@@ -43,7 +43,7 @@ struct TallyCommandView: View {
     private func subtitle(_ screen: TallyCommandScreen) -> Text {
         switch screen {
         case .confirm, .installing:
-            return HintText.withCode(L("After this, any Terminal window can run `tally claude`."), size: 13.5)
+            return HintText.withCode(confirmLine, size: 13.5)
         case .done:
             return Text(L("Open Terminal in the folder you work in and run:"))
         case .failed(.cancelled):
@@ -54,6 +54,25 @@ struct TallyCommandView: View {
             return Text(L("Integrations are managed by the installed release app."))
         case .failed(.other):
             return Text(L("Tally could not add the command."))
+        }
+    }
+
+    private var confirmLine: String {
+        switch store.copy {
+        case .claude: return L("After this, any Terminal window can run `tally claude`.")
+        case .codex: return L("After this, any Terminal window can run `tally codex`.")
+        case .both: return L("After this, any Terminal window can run `tally claude` and `tally codex`.")
+        }
+    }
+
+    private var doneLine: String {
+        switch store.copy {
+        case .claude:
+            return L("It starts Claude Code on whichever account has the most room left. Plain `claude` still works as before.")
+        case .codex:
+            return L("It starts Codex on whichever account has the most room left. Plain `codex` still works as before.")
+        case .both:
+            return L("Each one starts on whichever account has the most room left. Plain `claude` and `codex` still work as before.")
         }
     }
 
@@ -79,15 +98,19 @@ struct TallyCommandView: View {
             .modifier(CommandCardStyle())
             .padding(.top, 26)
         case .done:
-            HStack(spacing: 12) {
-                Text(verbatim: TallyCommandStore.runCommand).font(.system(size: 14, design: .monospaced))
-                Spacer(minLength: 0)
-                Button(L("Copy")) { store.copyCommand() }.controlSize(.regular)
+            VStack(spacing: 12) {
+                ForEach(store.copy.commands, id: \.self) { command in
+                    HStack(spacing: 12) {
+                        Text(verbatim: command).font(.system(size: 14, design: .monospaced))
+                        Spacer(minLength: 0)
+                        Button(L("Copy")) { store.copyCommand(command) }.controlSize(.regular)
+                    }
+                }
             }
             .padding(.horizontal, 16).padding(.vertical, 14)
             .modifier(CommandCardStyle())
             .padding(.top, 22)
-            HintText.withCode(L("It starts Claude Code on whichever account has the most room left. Plain `claude` still works as before."), size: 12.5)
+            HintText.withCode(doneLine, size: 12.5)
                 .font(.system(size: 12.5)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)

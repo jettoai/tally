@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The Settings window's Display pane: what the numbers mean (used vs left, what a menu-bar segment
 /// sums), how the panel lays them out, and the General rows that decide what you read and how fresh
-/// it is. Five titled groups of at most five rows each (B-2526). Split out of SettingsView.swift at
+/// it is. Split out of SettingsView.swift at
 /// the repo's 500-line cap, along the seam the window already uses - one file per pane.
 extension SettingsView {
     // MARK: Display
@@ -11,11 +11,13 @@ extension SettingsView {
     /// file, and `private` in Swift is file-scoped.
     var displayPane: some View {
         SettingsPage(title: L("Display"), subtitle: L("What the menu bar, panel and pinned window show.")) {
+            pinnedSection
+            WaitReminderSettings()
             generalSection
             menuBarSection
-            pinnedSection
             panelSection
             insightsSection
+            alertsSection
         }
     }
 
@@ -45,16 +47,11 @@ extension SettingsView {
         }
     }
 
-    /// Three tiles and a direction row under the group's title, in no card: the compact styles are the
-    /// menu-bar strip moved onto the desktop, so this sits right after the menu bar group. The sentence
-    /// under the title is the whole explanation; the full sentence stays in its hover.
+    /// Keep the four previews and the selected style's controls in view together.
     private var pinnedSection: some View {
-        PageSection(title: L("Pinned window"), icon: Image(systemName: "pin"),
-                    note: Text(L("Show it in full or as a compact strip like the menu bar.")),
-                    card: false) {
+        PageSection(title: L("Pinned window"), icon: Image(systemName: "pin"), card: false) {
             PinnedStylePicker(style: $settings.pinnedStyle, axis: $settings.pinnedAxis)
         }
-        .tallyTooltip(L("When the panel is pinned, show it in full or as a compact strip like the menu bar."))
     }
 
     private var panelSection: some View {
@@ -89,7 +86,11 @@ extension SettingsView {
                               subtitle: L("A one-line verdict per provider: at your pace, do you need another account?"),
                               icon: "lightbulb",
                               isOn: $settings.showAdvisor)
-            SettingsDivider()
+        }
+    }
+
+    private var alertsSection: some View {
+        SettingsSection(L("System alerts"), symbol: "bell") {
             SettingsToggleRow(title: L("CPU alert"),
                               subtitle: L("Notify when CPU stays above 90% for 30 seconds, naming the project behind it."),
                               icon: "cpu",
@@ -170,6 +171,29 @@ extension SettingsView {
         case "ko": return "한국어"
         case "tr": return "Türkçe"
         default: return code
+        }
+    }
+}
+
+private struct WaitReminderSettings: View {
+    @AppStorage(WaitReminderPreferences.previewKey) private var preview = true
+    @AppStorage(WaitReminderPreferences.systemKey) private var system = true
+
+    var body: some View {
+        SettingsSection(L("Reply reminders"), symbol: "bubble.left.and.bubble.right") {
+            SettingsToggleRow(title: L("Edge strip reminders"),
+                              subtitle: L("Show questions and approvals for 5 seconds. The red dot stays until you respond."),
+                              icon: "rectangle.topthird.inset.filled", isOn: $preview)
+            SettingsDivider()
+            SettingsToggleRow(title: L("macOS notifications"),
+                              subtitle: L("Notify me if a question or approval is still waiting after 30 seconds."),
+                              icon: "bell", isOn: $system)
+        }
+        .onChange(of: preview) { _, enabled in
+            if !enabled { EdgeStripController.shared.silenceWaits() }
+        }
+        .onChange(of: system) { _, enabled in
+            if !enabled { Task { await SessionWaitNotifierLoop.removeWaitNotifications() } }
         }
     }
 }

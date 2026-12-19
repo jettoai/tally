@@ -11,6 +11,17 @@ crate-type = ["staticlib", "rlib"]
 [dependencies]
 tally_core = { path = "../core" }
 tally_sys = { path = "../sys" }
+# The per-window Claude state judge (window-state packs B and C); src/uniffi_claudestate.rs is its Swift surface.
+claude-state = { path = "../claude-state" }
+# Short window addresses and the shared send resolver; src/uniffi_sessionsend.rs is its Swift surface.
+tally_session_send = { path = "../session-send" }
+# One private tmux server per --keep-running window and `tally attach`; src/uniffi_terminalhost.rs is its Swift surface.
+tally_terminal_host = { path = "../terminal-host" }
+# The machine-wide agent census; src/uniffi_agent_census.rs is its Swift surface.
+tally_agent_census = { path = "../agent-census" }
+# The ownership-dialog screen reader; src/uniffi_ownerdialog.rs is its Swift surface.
+tally_owner_dialog = { path = "../owner-dialog" }
+serde_json = "1"
 # Bindings for the token statistics API (src/tokenstats.rs). Pinned exactly: the generated Swift
 # (rust/generated/swift) checks the scaffolding's API checksums, so both sides must be one version.
 uniffi = "=0.32.2"
@@ -18,3 +29,9 @@ uniffi = "=0.32.2"
 [features]
 # Test-only: tests/run-ctxrust-tests.sh builds its own copy with it.
 panic-probe = ["tally_core/panic-probe"]
+# Only for tests/ownerparity/run.sh (OWNER_PARITY_MUTANT=char|sigma|noedge): builds the reader wrong on purpose.
+owner-mutant-char = ["tally_owner_dialog/mutant-char"]
+owner-mutant-sigma = ["tally_owner_dialog/mutant-sigma"]
+owner-mutant-noedge = ["tally_owner_dialog/mutant-noedge"]
+# Test-only: tests/run-supervisor-tests.sh builds its own copy; `send_test_clock` is nil without it.
+test-clock = ["tally_session_send/test-clock"]

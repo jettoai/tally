@@ -67,8 +67,9 @@ let quotaKnockSteps: [Double] = [quotaKnockPercent, nearlyDryPercent, 0]
 ///
 /// At or under, the rule every threshold in this repo follows, which is what makes zero a rung
 /// rather than an unreachable one: a spent window reports exactly 0.
-func quotaKnockStep(_ remaining: Double) -> Double? {
-    quotaKnockSteps.last { remaining <= $0 }
+func quotaKnockStep(_ remaining: Double, threshold: Int = 15) -> Double? {
+    let steps = [Double(threshold), nearlyDryPercent, 0].filter { $0 <= Double(threshold) }
+    return steps.last { remaining <= $0 }
 }
 
 /// How often the reading behind this is taken at all.
@@ -151,6 +152,21 @@ struct QuotaKnockState: Equatable {
     /// handed from a spent account to a sibling could arrive carrying a `fired` flag that named
     /// nobody, and the new account's warning would be swallowed for the life of its drought - the
     /// one moment this feature exists for (codex review of c12a1df).
+    private var eventAccount: String?
+    private var eventCycle: String?
+    private var eventReported = false
+
+    mutating func shouldReportEvent(account: String, cycle: String?, remaining: Double, threshold: Int) -> Bool {
+        if account != eventAccount || !quotaKnockSameCycle(eventCycle, cycle) || remaining > quotaKnockRearmPercent {
+            eventReported = false
+        }
+        eventAccount = account
+        eventCycle = cycle
+        guard remaining <= Double(threshold), !eventReported else { return false }
+        eventReported = true
+        return true
+    }
+
     private(set) var accountID: String?
     /// The drought the flag below belongs to, keyed as the rebalance keys its claim.
     private(set) var cycleKey: String?
@@ -222,13 +238,13 @@ struct QuotaKnockState: Equatable {
     /// told about (`quotaKnockSteps`). One reading of the same rung says nothing however many times
     /// it is taken, which is the "advisory rather than nag" property the Bool had; a reading a rung
     /// deeper says something, which is the property it did not.
-    mutating func observe(account: String, cycle: String?, remaining: Double, now: Date) -> Bool {
+    mutating func observe(account: String, cycle: String?, remaining: Double, now: Date, threshold: Int = 15) -> Bool {
         noteChecked(now: now)
         if account != accountID || !quotaKnockSameCycle(cycleKey, cycle) { announced = nil }
         accountID = account
         cycleKey = cycle
         if remaining > quotaKnockRearmPercent { announced = nil }
-        guard let step = quotaKnockStep(remaining), announced.map({ step < $0 }) ?? true else {
+        guard let step = quotaKnockStep(remaining, threshold: threshold), announced.map({ step < $0 }) ?? true else {
             owed = nil
             return false
         }
@@ -315,7 +331,7 @@ private func quotaKnockSessionsClause(_ sessions: Int) -> String {
 ///    not something to reason about, only something to measure.
 func quotaKnockMessage(account: Snapshot.Account, alternative: Snapshot.Account?, sessions: Int,
                        primaryModel: String?, limit: Int, step: Double? = nil,
-                       now: Date = Date()) -> String? {
+                       handoffAllowed: Bool = true, statusOnly: Bool = false, now: Date = Date()) -> String? {
     guard let binding = bindingWindow(account, primaryModel: primaryModel, now: now) else {
         return nil
     }
@@ -327,6 +343,7 @@ func quotaKnockMessage(account: Snapshot.Account, alternative: Snapshot.Account?
     let head = "[tally] account \(quotaKnockName(account)) is "
         + (atTheWall ? "out of quota: " : "running low: ")
         + windowReason(binding, now: now) + quotaKnockSessionsClause(sessions) + "."
+    if statusOnly { return keystrokeClipped(head, bytes: limit) }
     // Nothing comfortable anywhere is a different instruction, and it is the honest one: moving to
     // an equally spent account buys minutes and costs a restart, which is the same answer
     // `capHandoffTarget` gives by returning nothing.
@@ -338,9 +355,12 @@ func quotaKnockMessage(account: Snapshot.Account, alternative: Snapshot.Account?
     // clause names the same account, and the reason behind the pick is detail a session about to
     // hit a wall cannot spend bytes on.
     let advice: String
-    if let alternative, atTheWall {
-        advice = " Run `tally account \(quotaKnockCommandName(quotaKnockName(alternative)))`"
-            + " to move this session."
+    // `handoffAllowed` is false when the supervisor may not steer accounts (observe only): it would
+    // cancel the request, so the sentence falls through to the plain advice instead of a dead command.
+    if alternative != nil, atTheWall, handoffAllowed {
+        // The command carries no account name: Tally picks the target when it moves the session,
+        // and a named move would pin it and bypass the reserve and quarantine rules (B-5936).
+        advice = " Run `tally account --handoff` to move this session."
     } else if alternative == nil {
         advice = " No account has headroom; consider pausing until the reset."
     } else {
@@ -353,19 +373,4 @@ func quotaKnockMessage(account: Snapshot.Account, alternative: Snapshot.Account?
     }
     return [full, short].compactMap { $0 }.first { $0.utf8.count <= limit }
         ?? keystrokeClipped(short, bytes: limit)
-}
-
-/// An account name as a shell ARGUMENT rather than as prose: quoted when it carries a space, which
-/// the labels on this fleet do ("Claude 2").
-///
-/// The one place the sentence asks to be executed rather than read, so it is the one place the
-/// difference matters: `tally account Claude 2` is two arguments and resolves nothing.
-///
-/// THE RESIDUAL, which this shares with the "best alternative" clause it replaces: a label longer
-/// than `quotaKnockLabelBytes` arrives here already clipped, and a clipped name is not one
-/// `tally account` matches. Nothing here can undo that - the budget is what keeps the line inside
-/// the channel - and the reader is left with a name that reads right and a command that says which
-/// verb they want.
-private func quotaKnockCommandName(_ name: String) -> String {
-    name.contains(" ") ? "\"\(name)\"" : name
 }

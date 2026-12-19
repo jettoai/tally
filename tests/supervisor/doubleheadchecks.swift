@@ -116,10 +116,10 @@ func runDoubleHeadChecks() {
     try! Data("{}\n".utf8).write(to: bindDir.appendingPathComponent("\(ourConversation).jsonl"))
     guarded.locateFile()
     check("...and binds its own the moment it exists", guarded.transcriptSessionID == ourConversation)
-    let supervisorSource = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let supervisorSource = supervisorAllFiles()
     check("the supervisor hands its watcher the live set without its own conversation",
           supervisorSource.contains(
-              "isForeign: { liveConversations(in: cwd, excluding: supervisorPID).contains($0) })"))
+              "isForeign: { [self] in liveConversations(in: cwd, excluding: supervisorPID).contains($0) })"))
 
     // MARK: - 47b. Which processes a handoff takes down with the child
 
@@ -311,8 +311,7 @@ func runDoubleHeadChecks() {
     // above states what the flag does, and nothing but the source says the handoff still passes it.
     // Losing the argument would silently restore the sweep on every same-account relaunch, and no
     // assertion over values could tell.
-    let handoffLoop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift",
-                                   encoding: .utf8)) ?? ""
+    let handoffLoop = supervisorAllFiles()
     check("and the handoff asks for the detached sweep only when the account moves",
           handoffLoop.contains("endChildTree(&child, sweepDetached: !sameAccount)"))
 

@@ -34,9 +34,18 @@ enum SessionLookup: Equatable {
 /// directory. The environment wins whenever it is present, and that is the whole design: it names
 /// the session the command was actually run in, while the directory can only ever name candidates.
 func sessionLookup(envPid: String?, here: [String]) -> SessionLookup {
-    if let envPid { return .session(envPid) }
-    if here.count == 1, let only = here.first { return .session(only) }
-    return here.isEmpty ? .none : .ambiguous(here)
+    switch sendSessionLookup(marker: envPid, here: here) {
+    case .session(let key): return .session(key)
+    case .nobody: return .none
+    case .ambiguous(let pids): return .ambiguous(pids)
+    }
+}
+
+/// The session a control verb (`tally switch`, `tally model`) acts on: this surface's evidence, the Rust crate's
+/// decision, and the refusal it words (rust/crates/session-send/src/control.rs) when there is none.
+func controlSession(_ verb: FfiControlVerb, marker: SessionMarkerTrust, here: [String]) -> FfiControlTarget {
+    let evidence = marker.evidence(here: here)
+    return sendControlSession(verb: verb, marker: evidence.marker, here: evidence.candidates)
 }
 
 /// How far a surface may trust the session marker it is holding. THE ONE RULE for "which session
@@ -101,20 +110,31 @@ enum SessionMarkerTrust: Equatable {
                  published: (String) -> String? = {
                      readSessionContext(pid: $0)?.transcriptSessionID
                  },
-                 childOf: (String) -> Int? = { readSupervisorChild(pid: $0) })
+                 childOf: (String) -> Int? = { readSupervisorChild(pid: $0) },
+                 live: () -> [String] = { liveSupervisorPids().map(String.init) })
         -> SessionLookup {
+        let found = evidence(here: here, published: published, childOf: childOf, live: live)
+        return sessionLookup(envPid: found.marker, here: found.candidates)
+    }
+
+    /// The marker this surface may use and the candidates it may choose among: what `resolve` decides from.
+    func evidence(here: [String],
+                  published: (String) -> String? = {
+                      readSessionContext(pid: $0)?.transcriptSessionID
+                  },
+                  childOf: (String) -> Int? = { readSupervisorChild(pid: $0) },
+                  live: () -> [String] = { liveSupervisorPids().map(String.init) })
+        -> (marker: String?, candidates: [String]) {
         switch self {
         case .trusted(let marker):
-            return sessionLookup(envPid: marker, here: here)
+            return (marker, here)
         case .corroborated(let origin):
             /// What a narrowed candidate set comes to, with the marker allowed to choose INSIDE it
             /// and nowhere else. A marker that is not among the candidates is DROPPED rather than
             /// argued with: what remains is the same directory-only answer a shell outside every
             /// session gets, refusals included.
-            func decide(_ candidates: [String]) -> SessionLookup {
-                sessionLookup(envPid: origin.marker.flatMap {
-                    candidates.contains($0) ? $0 : nil
-                }, here: candidates)
+            func decide(_ candidates: [String]) -> (marker: String?, candidates: [String]) {
+                (origin.marker.flatMap { candidates.contains($0) ? $0 : nil }, candidates)
             }
             // STAGED NARROWING, strongest witness first. Process ancestry cannot go stale under the
             // session and cannot be shared by two of them; the conversation id can do neither of
@@ -122,7 +142,19 @@ enum SessionMarkerTrust: Equatable {
             // marker only ever chooses INSIDE what they leave. Each stage passes on what it could
             // not rule out, so a directory holding one new-build and one old-build supervisor is
             // narrowed by whichever witness can actually speak for them.
-            let running = sessionsRunning(origin.claudeCodePID, among: here, published: childOf)
+            //
+            // THE DIRECTORY ONLY NAMES CANDIDATES, and the process witness must not be shut out by
+            // it: Claude Code's working directory drifts into subdirectories (a head window that
+            // `cd`s into its handoff folder), where `here` is empty and the supervisor whose own
+            // child sent this prompt never got to speak (B-5874). So the candidates also include the
+            // live supervisor whose child IS this prompt's Claude Code, found by the same DIRECT
+            // parent match `sessionsRunning` makes. A `claude` started from a shell inside another
+            // session has that shell, not a supervisor, as its parent, so it adds nobody.
+            let childMatches = origin.claudeCodePID.map { cc in
+                live().filter { !here.contains($0) && childOf($0) == Int(cc) }
+            } ?? []
+            let candidates = here + childMatches
+            let running = sessionsRunning(origin.claudeCodePID, among: candidates, published: childOf)
             // A POSITIVE reading ends it. The conversation id is the weaker witness of the two and
             // it goes stale (a `/clear` rebinds the transcript while the published document still
             // names the old one), so letting it filter a set the process witness has already named
@@ -268,9 +300,79 @@ func currentSessionLookup(cwd: String = FileManager.default.currentDirectoryPath
     guard case .session(let key) = marker.resolve(
         here: supervisorsInDirectory(cwd, dir: dir),
         published: { readSessionContext(pid: $0, dir: dir)?.transcriptSessionID },
-        childOf: { readSupervisorChild(pid: $0, dir: dir) })
+        childOf: { readSupervisorChild(pid: $0, dir: dir) },
+        live: { liveSupervisorPids(dir: dir).map(String.init) })
     else { return nil }
     // Only a marker the resolution ACTUALLY used describes this process; one that was dropped for
     // want of corroboration says nothing about where this command is running.
     return (key, marker.value == key)
+}
+
+// MARK: - Which session `--session` may name
+
+/// How many times `namedSession` has looked a pid up in this process: a window the resolver chose is
+/// never looked up by pid, and a suite asserts that by reading this.
+nonisolated(unsafe) var namedSessionLookups = 0
+
+/// What a pid on the command line turns out to be.
+enum NamedSession: Equatable {
+    /// A supervisor of this machine's, addressed by its pid.
+    case session(String)
+    /// A live monitored Codex supervisor that cannot prove a direct terminal target. It is named
+    /// separately so a legacy registration gets a restart-required refusal rather than falling
+    /// through to the generic "not supervised" message.
+    case monitoringOnly(String)
+    /// Nothing is running under that pid (or it is not a pid at all).
+    case notRunning
+    /// Something is running there, and it is not one of ours.
+    case notSupervised
+}
+
+/// Which session `--session <pid>` names, if any.
+///
+/// LIVENESS IS NOT ENOUGH, which is what this exists to fix. `kill(pid, 0)` says a process is there
+/// and nothing about what it is, so `--session <any live pid>` would write a request file addressed
+/// to a stranger: it is never read, the command waits out its 150 seconds, and a document holding
+/// the text meant for a conversation sits in a shared directory until something sweeps it. The
+/// answer costs a directory listing (codex review of 18b3174).
+///
+/// THE REGISTRY IS THE FACT SOURCE, not a new test of our own: a supervisor writes a presence entry
+/// under its own pid at startup (`markSupervisorLive`) and keeps it until it exits, which is the
+/// same roster `tally reload` counts and `tally status --json` reports its sessions from. A second
+/// notion of "is that one of ours" would be free to disagree with those.
+///
+/// A SUPERVISOR TOO OLD TO REGISTER is refused here, and that is the right answer rather than a
+/// casualty: registration predates this command by many releases, so a supervisor without an entry
+/// is one that could never have read the request either.
+///
+/// The bar is higher than the one the environment marker passes, on purpose. That marker is
+/// evidence of DESCENT - this process was started inside that session - while a pid typed on a
+/// command line is evidence of nothing at all.
+///
+/// EITHER HALF OF A SESSION ANSWERS TO ITS NAME, and that is not a convenience. A session is two
+/// processes - the supervisor and the Claude Code under it - and the one a caller has in hand is
+/// almost always the CHILD: `tally status --json` publishes that pid and no other (`sessions[].pid`
+/// is documented as "the Claude Code process itself, not the Tally supervising it"), which is where
+/// every agent and script is told to look. Accepting only the supervisor made the documented route
+/// fail with "not a session this machine supervises" about a session that is plainly running, so a
+/// child pid is resolved to the supervisor that owns it - proved through the same reader the switch
+/// uses, which checks both that the file names that pid and that the process is really its child.
+func namedSession(_ named: String, dir: URL = supervisorStateDir) -> NamedSession {
+    namedSessionLookups += 1
+    guard let pid = pid_t(named), supervisorAlive(pid) else { return .notRunning }
+    let key = String(pid)
+    if SessionMonitoring.isMarked(pid: key, dir: dir),
+       !SessionMonitoring.supportsDirectSend(pid: key, dir: dir) {
+        return .monitoringOnly(key)
+    }
+    let supervisors = liveSupervisorPids(dir: dir)
+    // Normalised through the pid, so `--session 0123` addresses the same file `--session 123` does
+    // rather than writing a request nobody will ever read.
+    if supervisors.contains(pid) { return .session(String(pid)) }
+    if let owner = supervisors.first(where: {
+        readSupervisorChild(pid: String($0), dir: dir) == Int(pid)
+    }) {
+        return .session(String(owner))
+    }
+    return .notSupervised
 }

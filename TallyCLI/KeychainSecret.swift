@@ -134,6 +134,9 @@ func keychainSecret(service: String, account: String) -> Data? {
     process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
     process.arguments = ["find-generic-password", "-s", service, "-a", account, "-w"]
     let output = Pipe()
+    let reader = output.fileHandleForReading
+    // Closed here, not left to dealloc: a caller with no autorelease pool (the supervisor) never frees it.
+    defer { try? reader.close() }
     process.standardOutput = output
     process.standardError = FileHandle.nullDevice
     process.standardInput = FileHandle.nullDevice

@@ -295,6 +295,10 @@ func runReloadChecks() {
     check("a registered supervisor is not counted twice", !legacy.contains(105))
     check("this process and its ancestors are excluded", !legacy.contains(106))
     check("so the probe reports exactly the two", legacy.count == 2)
+    check("the keeper above a registered supervisor is not a second session",
+          legacySupervisorPids([proc(107, "tally", age: 7200), proc(108, "tally", age: 7200, ppid: 107),
+                                proc(1008, "2.1.220", age: 7100, ppid: 108)],
+                               excluding: [108], now: probeNow).isEmpty)
     check("the age floor is inclusive at its edge",
           legacySupervisorPids([proc(200, "tally", age: legacySupervisorMinAge),
                                 proc(2000, "2.1.220", age: 1, ppid: 200)],

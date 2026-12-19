@@ -5,14 +5,13 @@ import SwiftUI
 /// every usage window as a small bar plus its percentage and reset on a fixed block of meter cells
 /// on the right. Roughly a fifth of a card's height, which is the whole point: past half a dozen
 /// accounts the card grid outgrows the display and the panel becomes a scroll rather than a glance.
-/// An account at its limit lies on a faint red band with a red edge bar, so it is found without
-/// reading.
+/// An account at its limit carries a red edge bar, so it is found without reading.
 ///
 /// It hides words, never facts. Every window a card shows is here (the same `showAllModels` filter
 /// decides), every state a card can be in has a mark here, and the words the card spells out (the
 /// window's name, the exact reset time, what the pin does) move into hover tooltips rather than
 /// disappearing (B-650: the row never gets a second line). The reset countdown sits on the line
-/// itself, one unit wide (B-3511).
+/// itself, one unit wide (B-3511), two packed units ("4d17h") past 72h (B-5021).
 struct AccountListRowView: View {
     let usage: AccountUsage
     @Bindable var settings: SettingsStore
@@ -42,6 +41,8 @@ struct AccountListRowView: View {
     private var isHovering: Bool { pointerInside || DemoUsage.hoveredAccountID == usage.id }
     @State private var redeemBusy = false
     @State private var redeemOutcome: CodexAppServerClient.RedeemOutcome?
+    /// The window this row is drawn in, which is where its confirmation sheet attaches.
+    @State private var hostWindow = HostWindowBox()
 
     /// The card's own answers, shared rather than re-derived (see `AccountFacts`).
     var facts: AccountFacts { AccountFacts(usage: usage, settings: settings) }
@@ -63,20 +64,25 @@ struct AccountListRowView: View {
     /// The reset countdown column: one unit ("29d", "23h", "59m") at 9.5pt (21pt at the widest,
     /// semibold), a fixed width so a minute tick never moves the figure beside it.
     nonisolated static let resetWidth: CGFloat = 22
-    /// The badge slot, reserved whether or not this row has a badge, so the pin circles stay in one
-    /// column instead of stepping left and right with the smart pick.
-    static let badgeWidth: CGFloat = 11
-    /// The pin circle's cell, the gap between the badge and it, and so the launch slot: badge cell
-    /// (its 3pt lead included), gap, circle.
-    nonisolated static let launchSlotGap: CGFloat = 2
+    /// The same column for a cell with room for two units ("29d 23h", 40.4pt semibold at the widest).
+    nonisolated static let resetWidthWide: CGFloat = 41
+    /// A tight cell past 72h packs days and hours ("9d23h" semibold 31.3pt, 25.1pt at the 0.8 scale;
+    /// Turkish "9g23sa" 36.3pt, 25.4pt at the 0.7 scale the packed caption may take). Spent windows
+    /// keep the one-unit caption because "Used up" would truncate beside the packed column.
+    nonisolated static let resetWidthPacked: CGFloat = 26
+    /// The least cell that takes `resetWidthWide` beside the figure (the 1 and 2 window cells are
+    /// 100pt or more; the 3 and 4 window cells, 68 and 60, keep the one-unit caption).
+    nonisolated static let wideResetCell: CGFloat = 80
+    /// The pin circle's cell, which is the whole launch slot: the badge is not in it, it follows the
+    /// plan pill and takes room only on the row that carries one.
     nonisolated static let launchSlotWidth: CGFloat = PanelMetrics.launchSlotWidth
-    static let pinWidth: CGFloat = launchSlotWidth - 3 - badgeWidth - launchSlotGap
-    /// The least a name keeps before the plan pill is given up.
+    /// The least a name keeps before the plan label moves below it.
     nonisolated static let nameFloor: CGFloat = PanelMetrics.nameFloor
 
     /// Each of this row's windows by the column it belongs in, and the columns it lays them on.
     private var ownKeys: [MeterColumnKey] { facts.meterKeys }
     private var columnKeys: [MeterColumnKey] { meterColumns.isEmpty ? MeterColumns.displayBlock([ownKeys]) : meterColumns }
+    private var cellWidth: CGFloat { meterCellWidth ?? PanelStyle.meterCellWidth(columns: columnKeys.count) }
 
     var body: some View {
         HStack(spacing: Self.meterGap) {
@@ -85,33 +91,28 @@ struct AccountListRowView: View {
                 renewingTail
             } else if facts.isHardError {
                 errorTail
+            } else if facts.isRereading {
+                readingTail
             } else {
                 // The meters take a fixed block (`PanelStyle.meterBlockWidth`), the same on the
                 // card's column titles, so a window keeps one x down the card. The identity takes
                 // whatever is left: a long nickname truncates rather than pushing a meter off the row.
                 MeterSlots(columns: columnKeys.count, gap: Self.meterGap) {
                     ForEach(Array(zip(facts.orderedMetrics, ownKeys)), id: \.0.id) { metric, key in
-                        meterCluster(metric, emphasized: soonestResets.contains(key))
+                        meterCluster(metric, emphasized: soonestResets.contains(key), wideReset: cellWidth >= Self.wideResetCell)
                             .layoutValue(key: MeterColumn.self, value: columnKeys.firstIndex(of: key))
                     }
                 }
-                .frame(width: PanelStyle.meterBlockWidth(
-                    columns: columnKeys.count, cell: meterCellWidth ?? PanelStyle.meterCellWidth(columns: columnKeys.count)))
-                .anchorPreference(key: PanelHintTargetKey.self, value: .bounds) { [usage.id: $0] }
+                .frame(width: PanelStyle.meterBlockWidth(columns: columnKeys.count, cell: cellWidth))
             }
         }
         .padding(.horizontal, PanelStyle.rowInsetH)
         .frame(height: PanelStyle.rowHeight)
         .font(.caption2)
         .lineLimit(1)
-        .background {
-            if isAtLimit {
-                RoundedRectangle(cornerRadius: PanelStyle.rowRadius, style: .continuous).fill(PanelStyle.hotRow)
-            }
-        }
         .overlay(alignment: .leading) {
             if isAtLimit {
-                // Inside the wash's rounded end rather than on its edge.
+                // Inset from the row's rounded edge rather than on it.
                 UnevenRoundedRectangle(bottomTrailingRadius: 3, topTrailingRadius: 3, style: .continuous)
                     .fill(MetricSeverity.exhausted.color)
                     .frame(width: PanelStyle.wallBarWidth)
@@ -149,6 +150,9 @@ struct AccountListRowView: View {
     private var identityColumn: some View {
         HStack(spacing: 0) {
             identity
+            // The smart pick (or the manual pin) follows the name and its pill, so it reads as part
+            // of the account rather than as a mark floating at the end of the column.
+            if hasLaunchSlot { badgeSlot }
             // The usage marks are drawn on every row, the one that never loaded included: the
             // stale mark needs `isStale`, which a never-loaded row does not have
             // (`AccountFacts.isHardError`), and the reset mark is not a reading, so an account
@@ -172,11 +176,18 @@ struct AccountListRowView: View {
     /// config home), because two accounts that answer with one address are exactly as
     /// indistinguishable here as they are on a card.
     private var identity: some View {
-        // The name truncates first (down to `nameFloor`); the plan pill is given up only when even
-        // that floor and the pill do not fit side by side, as with a fourth meter column.
+        // The name truncates first (down to `nameFloor`); the plan moves below when even
+        // that floor and the plan do not fit side by side, as with a fourth meter column.
         ViewThatFits(in: .horizontal) {
             identityLine(showsPlan: usage.planName != nil)
-            identityLine(showsPlan: false)
+            if let plan = usage.planName {
+                VStack(alignment: .leading, spacing: 0) {
+                    identityLine(showsPlan: false)
+                    PlanBadge(text: plan, providerID: usage.providerID).minimumScaleFactor(0.85)
+                }
+            } else {
+                identityLine(showsPlan: false)
+            }
         }
         .accessibilityElement(children: .combine)
         .tallyTooltip(facts.identityEmail, detail: facts.identityDetail,
@@ -190,7 +201,7 @@ struct AccountListRowView: View {
             }
             TruncatingName(floor: Self.nameFloor) {
                 Text(facts.label)
-                    .font(PanelStyle.font(12.5, 600))
+                    .font(PanelStyle.font(12.5, 500))
                     .foregroundStyle(PanelStyle.text)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -253,7 +264,31 @@ struct AccountListRowView: View {
         } else if facts.resetOffer == .codexNotReported {
             codexResetMark("\u{2013}", help: L("Resets not reported for this login"))
                 .accessibilityLabel(L("Resets not reported for this login"))
+        } else if let reading = facts.claudeResetRow() {
+            claudeResetMark(reading.mark, line: reading.line, source: reading.source)
         }
+    }
+
+    /// Claude's resets at row scale, drawn like `codexResetMark` and never a control: Tally does not
+    /// press or pick a Claude reset (B-5647). The mark is a count, a filled dot (held, count not
+    /// given), a hollow dot (none now) or a thin arrow alone (switched on, nothing read; thin rather
+    /// than the tertiary colour, which this row keeps off every mark: tests/panelcontrast);
+    /// the sentence and where it came from hover. An account with nothing to say draws nothing.
+    private func claudeResetMark(_ count: String, line: String, source: String) -> some View {
+        HStack(spacing: 2) {
+            Image(systemName: "arrow.counterclockwise")
+                .font(.system(size: 8, weight: count.isEmpty ? .ultraLight : .regular))
+            switch count {
+            case claudeResetHeldMark: Image(systemName: "circle.fill").font(.system(size: 6))
+            case claudeResetNoneMark: Image(systemName: "circle").font(.system(size: 6))
+            case "": EmptyView()
+            default: Text(verbatim: count).monospacedDigit()
+            }
+        }
+        .foregroundStyle(facts.claudeResetColor() ?? PanelStyle.text2)
+        .tallyTooltip(facts.markOwner, detail: [line, source].filter { !$0.isEmpty }.joined(separator: "\n"))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(line)
     }
 
     /// A Codex account with nothing to press: "0" banked, "?" unknown, or a dash for a login whose
@@ -299,7 +334,7 @@ struct AccountListRowView: View {
             // (codex review, 2026-08-24).
             .tallyTooltipAroundControl(
                 facts.markOwner,
-                detail: L(AccountSignIn.detailKey(isDormant: facts.isDormant)))
+                detail: facts.renewDetail)
             .accessibilityLabel(L("Signed out"))
         }
         if let notice = facts.sharedLoginNotice {
@@ -310,8 +345,7 @@ struct AccountListRowView: View {
                               forced: DemoUsage.isActive && TallyTooltip.previewForced(.sharedlogin))
                 .accessibilityLabel(notice)
         }
-        AccountLoginHealthView(accountID: usage.id, owner: facts.markOwner, canRenew: facts.canRenewLogin,
-                               compact: true, showsExpiry: !facts.isLoginExpired && !facts.isRenewingLogin)
+        AccountLoginHealthView(accountID: usage.id, owner: facts.markOwner, compact: true)
     }
 
     /// Banked rate-limit resets, as the count and nothing else. Redeeming stays what it is on the
@@ -334,6 +368,7 @@ struct AccountListRowView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .background(HostWindowReader(box: hostWindow))
         .disabled(redeemBusy || facts.isDormant)
         .tallyTooltipAroundControl(facts.markOwner, detail: redeemHelp)
         .accessibilityLabel([
@@ -354,28 +389,25 @@ struct AccountListRowView: View {
             .compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// Whether this row reserves the launch slot at the end of its identity: the same for every row
-    /// of a card, so the smart-pick glyph and the pin circle each stand in one column.
+    /// Whether this row carries the launch affordances (the badge after the plan pill and the pin
+    /// circle's reserved cell at the end of its identity): the same for every row of a card, so the
+    /// circles stand in one column.
     private var hasLaunchSlot: Bool { facts.hasSiblings && facts.launchMode != .off }
 
-    /// The launch affordances, in the card's order and with the card's rules: the mode badge as a
-    /// bare glyph (its words move to the tooltip), then the one circle that pins and unpins.
+    /// The one circle that pins and unpins, at the end of the identity (the mode badge is drawn after
+    /// the plan pill, `badgeSlot`).
     ///
-    /// Both cells are always laid out, at a fixed width (`launchSlotWidth`): the circle is only drawn
+    /// The cell is always laid out, at a fixed width (`launchSlotWidth`): the circle is only drawn
     /// while the row is pinned or hovered, but its room is reserved, so a pointer crossing the rows
     /// never reflows a name, and the circle can never be laid over the plan pill it stands beside.
     @ViewBuilder
     var launchSlot: some View {
         if hasLaunchSlot {
             let showsPin = facts.isPinnedActive || isHovering
-            HStack(spacing: Self.launchSlotGap) {
-                badgeSlot
-                pinToggle
-                    .frame(width: Self.pinWidth)
-                    .opacity(showsPin ? 1 : 0)
-                    .allowsHitTesting(showsPin)
-            }
-            .frame(width: Self.launchSlotWidth, alignment: .trailing)
+            pinToggle
+                .frame(width: Self.launchSlotWidth)
+                .opacity(showsPin ? 1 : 0)
+                .allowsHitTesting(showsPin)
         }
     }
 
@@ -384,16 +416,18 @@ struct AccountListRowView: View {
     /// takes the badge's place for a few seconds, which is the row's version of the card's outcome
     /// line: there is no second line to put it on.
     private func startRedeem() {
-        guard RedeemAction.confirm(usage: usage, label: facts.label) else { return }
-        redeemBusy = true
-        Task {
-            let outcome = await RedeemAction.redeem(usage: usage)
-            redeemBusy = false
-            guard let outcome else { return }
-            redeemOutcome = outcome
-            await RedeemAction.followThrough(outcome: outcome, usage: usage)
-            try? await Task.sleep(for: .seconds(8))
-            redeemOutcome = nil
+        guard !redeemBusy else { return }
+        RedeemAction.confirm(usage: usage, label: facts.label, on: hostWindow.window) {
+            redeemBusy = true
+            Task {
+                let outcome = await RedeemAction.redeem(usage: usage)
+                redeemBusy = false
+                guard let outcome else { return }
+                redeemOutcome = outcome
+                await RedeemAction.followThrough(outcome: outcome, usage: usage)
+                try? await Task.sleep(for: .seconds(8))
+                redeemOutcome = nil
+            }
         }
     }
 }

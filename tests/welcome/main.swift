@@ -87,7 +87,7 @@ expect(WelcomeCopy.stalledBody.contains("Terminal") && WelcomeCopy.stalledBody.c
 
 // MARK: success copy (G3)
 
-expect(["tally claude", "tally codex", "Settings > Integrations", "menu bar"].allSatisfy { WelcomeCopy.successBody.contains($0) },
+expect(["ty claude", "ty codex", "Settings > Integrations", "menu bar", "now or later"].allSatisfy { WelcomeCopy.successBody.contains($0) },
        "the success page names the menu bar and how to start sessions with the command line tool")
 
 // MARK: failure copy (G8)
@@ -106,8 +106,8 @@ expect([WelcomeFailure.timedOut, .reported, .couldNotStart, .other("x")]
 
 let names = ["detecting", "found", "needs-claude", "waiting", "waiting-stalled", "signin", "signing-in", "success", "failed",
              "signin-offpath", "needs-claude-notfound", "waiting-opening", "waiting-copied",
-             "installing", "installing-details", "install-failed", "signing-in-installed"]
-expect(names.allSatisfy { WelcomeFlow.previewScreen(named: $0) != nil }, "all seventeen held screens can be held")
+             "installing", "installing-details", "install-failed", "signing-in-installed", "success-offpath"]
+expect(names.allSatisfy { WelcomeFlow.previewScreen(named: $0) != nil }, "all eighteen held screens can be held")
 expect(WelcomeFlow.previewScreen(named: "NEEDS-CODEX") == .needsCLI(providerID: "codex"),
        "the Codex install screen can be held, and names are not case sensitive")
 expect(WelcomeFlow.previewScreen(named: nil) == nil && WelcomeFlow.previewScreen(named: "YES") == nil
@@ -148,9 +148,21 @@ expect(CLIPathAdvice.installedDetail(location: "~/.local/bin", terminalFinds: tr
        "'Found in' stays when Terminal finds it or Tally cannot tell")
 expect(CLIPathAdvice.installedDetail(location: nil, terminalFinds: true) == .none, "no location, no line")
 
-func fix(_ dir: String, _ shell: String) -> String? { CLIPathAdvice.fixCommand(directory: dir, home: home, shell: shell) }
+func fix(_ dir: String, _ shell: String, existing: Set<String> = []) -> String? {
+    CLIPathAdvice.fixCommand(directory: dir, home: home, shell: shell, isReadable: { existing.contains($0) })
+}
 expect(fix("/h/.local/bin", "zsh") == #"echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc"#, "zsh fix line")
 expect(fix("/h/.local/bin", "bash") == #"echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bash_profile"#, "bash fix line")
+let bashFix = { (files: Set<String>) in fix("/h/.local/bin", "bash", existing: files) }
+func bashLine(_ rc: String) -> String { #"echo 'export PATH="$HOME/.local/bin:$PATH"' >> "# + rc }
+expect(bashFix(["/h/.profile"]) == bashLine("~/.profile"), "bash with only ~/.profile appends there, not a new ~/.bash_profile")
+expect(bashFix(["/h/.bash_login"]) == bashLine("~/.bash_login"), "bash with only ~/.bash_login appends there")
+expect(bashFix(["/h/.bash_login", "/h/.profile"]) == bashLine("~/.bash_login"),
+       "bash reads ~/.bash_login before ~/.profile, so that is the one to append to")
+expect(bashFix(["/h/.bash_profile", "/h/.bash_login", "/h/.profile"]) == bashLine("~/.bash_profile"),
+       "bash reads ~/.bash_profile first when it exists")
+expect(fix("/h/.local/bin", "zsh", existing: ["/h/.profile", "/h/.bash_login"]) == fix("/h/.local/bin", "zsh"),
+       "zsh does not depend on which bash files exist")
 expect(fix("/h/.local/bin", "dash") == #"echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.profile"#, "sh family fix line")
 expect(fix("/h/.local/bin", "fish") == #"fish_add_path "$HOME/.local/bin""#, "fish fix line")
 expect(fix("/opt/x/bin", "zsh") == #"echo 'export PATH="/opt/x/bin:$PATH"' >> ~/.zshrc"#,
@@ -189,10 +201,14 @@ expect(command("codex", ["/h/.codex"], word: "~/.local/bin/codex")
         == "mkdir -p ~/.codex2 && CODEX_HOME=~/.codex2 ~/.local/bin/codex login", "second Codex account, full path")
 
 expect(WelcomeFlow.previewPathState(named: "signin-offpath") == (true, false)
+        && WelcomeFlow.previewPathState(named: "success-offpath") == (true, false)
+        && WelcomeFlow.previewPathState(named: "success") == (false, false)
         && WelcomeFlow.previewPathState(named: "NEEDS-CLAUDE-NOTFOUND") == (false, true)
         && WelcomeFlow.previewPathState(named: "signin") == (false, false)
         && WelcomeFlow.previewPathState(named: nil) == (false, false),
-       "only the two path fixtures show path guidance")
+       "only the three path fixtures show path guidance")
+expect(WelcomeFlow.previewScreen(named: "success-offpath") == .success,
+       "success-offpath holds the success page (B-4829)")
 
 // MARK: orderings a type check cannot see
 
@@ -215,7 +231,7 @@ expect(!delegate.contains("applyIfNeeded") && !delegate.contains("setRegistered"
 
 let store = source("Tally/Stores/AddAccountStore.swift")
 if let resolve = store.range(of: "guard let executable = ProviderCLI.resolved("),
-   let prepare = store.range(of: "prepareAddedAccountHome(providerID: providerID, share: share)") {
+   let prepare = store.range(of: "prepareAddedAccountHome(providerID: providerID, share: share,") {
     expect(resolve.lowerBound < prepare.lowerBound,
            "an add looks for the CLI before it creates a config home")
 } else { expect(false, "an add looks for the CLI before it creates a config home") }
@@ -375,8 +391,17 @@ let commitBody = memberBody("private func commitLoginChoice() {", in: welcomeSto
 expect(commitBody.contains("guard preview == nil")
         && commitBody.contains("LaunchAtLoginDefault.registerFromWelcome(wanted: openAtLogin)"),
        "a held preview registers nothing; otherwise the box decides")
-expect(welcomeStore.components(separatedBy: "commitLoginChoice()").count - 1 == 3,
-       "commitLoginChoice is called from exactly the two finishing buttons (plus its definition)")
+expect(primaryFound.contains("installAssistant && !BuildVariant.isUnshipped")
+        && primaryFound.contains("setupAssistant()") && primaryFound.contains("showUsage()"),
+       "the finishing choice installs only when selected in a shipped build")
+let assistantAction = memberBody("func setupAssistant()", in: welcomeStore)
+expect(assistantAction.contains("guard preview == nil, !BuildVariant.isUnshipped")
+        && assistantAction.contains("DispatchQueue.main.async")
+        && assistantAction.contains("showIntegrations(setupAssistant: true)"),
+       "assistant setup opens the installation asynchronously and protects previews and unshipped builds")
+expect(welcomeStore.contains("var installAssistant = true")
+        && memberBody("func begin(", in: welcomeStore).contains("installAssistant = true"),
+       "assistant setup starts selected each visit")
 expect(welcomeStore.contains("var openAtLogin = true")
         && memberBody("func begin(", in: welcomeStore).contains("openAtLogin = true"),
        "the box starts ticked, and every visit to the window starts it ticked again")
@@ -384,6 +409,9 @@ let found2 = welcomeView.components(separatedBy: "case .found:\n            rows
     .components(separatedBy: "case .needsCLI").first ?? ""
 let success2 = welcomeView.components(separatedBy: "case .success:\n            rowsCard").dropFirst().first?
     .components(separatedBy: "case .failed:").first ?? ""
+expect(found2.contains("assistantRow") && success2.contains("assistantRow")
+        && welcomeView.contains("Toggle(isOn: $store.installAssistant)"),
+       "assistant choice is shown on both finishing screens")
 expect(found2.contains("loginRow") && success2.contains("loginRow"),
        "the box is on the found page and on the success page")
 expect(welcomeView.components(separatedBy: "loginRow").count - 1 == 3,
@@ -393,149 +421,7 @@ expect(welcomeView.contains("Toggle(isOn: $store.openAtLogin)") && welcomeView.c
         && welcomeView.contains("L(\"macOS will let you know once. You can turn this off in Settings.\")"),
        "the row is a checkbox bound to the store, with the designed words")
 
-// MARK: install in Terminal (B-3747)
-
-/// Runs a script file with /bin/bash and returns its stdout.
-func runScript(_ file: URL) -> (out: String, rc: Int32) {
-    let task = Process()
-    task.executableURL = URL(fileURLWithPath: "/bin/bash")
-    task.arguments = [file.path]
-    let pipe = Pipe()
-    task.standardOutput = pipe
-    task.standardError = pipe
-    try? task.run()
-    let data = pipe.fileHandleForReading.readDataToEndOfFile()
-    task.waitUntilExit()
-    return (String(decoding: data, as: UTF8.self), task.terminationStatus)
-}
-
-let scriptDir = FileManager.default.temporaryDirectory.appendingPathComponent("tally-welcome-test-\(UUID().uuidString)")
-try? FileManager.default.createDirectory(at: scriptDir, withIntermediateDirectories: true)
-let words = TerminalInstallScript.Words(intro: "Installing:", done: "DONE-LINE", failed: "FAILED-LINE", pathNote: "PATH-NOTE")
-func scriptFile(_ command: String, _ w: TerminalInstallScript.Words = words, name: String = "s.sh") -> URL {
-    let url = scriptDir.appendingPathComponent(name)
-    let text = TerminalInstallScript.text(command: command, receipt: scriptDir.appendingPathComponent("r").path, words: w)
-    try? text.write(to: url, atomically: true, encoding: .utf8)
-    return url
-}
-
-let okRun = runScript(scriptFile("true", name: "ok.sh"))
-expect(okRun.out.contains("DONE-LINE") && okRun.out.contains("PATH-NOTE") && !okRun.out.contains("FAILED-LINE"),
-       "a script whose command succeeds prints the done line and the PATH note")
-let failRun = runScript(scriptFile("false | true", name: "fail.sh"))
-expect(failRun.out.contains("FAILED-LINE") && !failRun.out.contains("DONE-LINE"),
-       "a failed download is a failed install, not an empty success (pipefail)")
-let receiptRun = runScript(scriptFile("test -e '\(scriptDir.path)/r'", name: "receipt.sh"))
-expect(receiptRun.out.contains("DONE-LINE"), "the script touches its receipt before the install command runs")
-expect(!FileManager.default.fileExists(atPath: scriptDir.appendingPathComponent("ok.sh").path),
-       "the script deletes itself")
-var odd = words
-odd.intro = "Terminal'i açar"
-let oddFile = scriptFile("true", odd, name: "odd.sh")
-let syntax = Process()
-syntax.executableURL = URL(fileURLWithPath: "/bin/bash")
-syntax.arguments = ["-n", oddFile.path]
-try? syntax.run()
-syntax.waitUntilExit()
-expect(syntax.terminationStatus == 0 && runScript(oddFile).out.contains("Terminal'i açar"),
-       "a translation with an apostrophe keeps the script valid")
-expect(TerminalInstallScript.text(command: WelcomeFlow.installCommand(providerID: "claude"), receipt: "/r", words: words)
-        .contains("\nif curl -fsSL https://claude.ai/install.sh | bash; then\n"),
-       "the vendor command appears verbatim as the line that runs")
-expect(WelcomeCopy.terminalScriptWords("codex").pathNote == nil && WelcomeCopy.terminalScriptWords("claude").pathNote != nil,
-       "a Codex script carries no PATH note")
-if let written = try? TerminalInstallScript.write(command: "true", words: words, in: scriptDir) {
-    let mode = (try? FileManager.default.attributesOfItem(atPath: written.script.path))?[.posixPermissions] as? Int
-    expect(mode == 0o755 && getxattr(written.script.path, "com.apple.quarantine", nil, 0, 0, 0) == -1,
-           "the written script is executable and carries no quarantine mark")
-    expect(!TerminalInstallScript.hasStarted(written.receipt), "a receipt does not exist before the script runs")
-} else {
-    expect(false, "the written script is executable and carries no quarantine mark")
-}
-try? FileManager.default.removeItem(at: scriptDir)
-
-expect(WelcomeCopy.terminalFirstStep(.opening) == "Opening Terminal…"
-        && WelcomeCopy.terminalFirstStep(.running) == "Terminal opened and started the install"
-        && WelcomeCopy.terminalFirstStep(.copied) == "Install command copied"
-        && WelcomeCopy.terminalSecondStep(.copied) == "Paste it in Terminal and press Return"
-        && WelcomeCopy.terminalSecondStep(.opening) == "Installing in Terminal"
-        && WelcomeCopy.terminalSecondStep(.running) == "Installing in Terminal",
-       "the waiting page's first step ticks only once the script is running")
-expect(WelcomeFlow.previewTerminalStart(named: "WAITING-OPENING") == .opening
-        && WelcomeFlow.previewTerminalStart(named: "waiting-copied") == .copied
-        && WelcomeFlow.previewTerminalStart(named: "waiting") == .running
-        && WelcomeFlow.previewTerminalStart(named: nil) == .running,
-       "the Terminal fixtures map from their preview names")
-
-let installBody = store.components(separatedBy: "func installInTerminal()").dropFirst().first?
-    .components(separatedBy: "\n    func ").first ?? ""
-expect(store.contains("withApplicationAt: terminal") && !installBody.isEmpty
-        && !installBody.contains("osascript") && !installBody.contains("do script"),
-       "Install in Terminal opens the script with Terminal, not by driving it")
-expect(welcomeView.contains("start == .opening ? .active : .done") && !welcomeView.contains("(.done, L(\"Install command copied\"))"),
-       "the waiting step is ticked from the store's Terminal state, never unconditionally")
-expect(!welcomeStore.contains("copyInstallCommandAndWait") && !source("Tally/Views/SettingsAddAccountView.swift").contains("copyInstallCommandAndWait"),
-       "no surface still calls the copy-and-open install")
-
-// MARK: install in the app (B-3747 C)
-
-let installSource = source("Tally/Core/ClaudeInstall.swift")
-let failureBody = installSource.components(separatedBy: "static func failure(").dropFirst().first?
-    .components(separatedBy: "\n    }").first ?? ""
-expect(failureBody.contains("exitCode == 0 && cliFound"),
-       "success is the exit code and a findable CLI, never the script's words")
-let runnerSource = source("Tally/Core/ClaudeInstallRunner.swift")
-expect(runnerSource.contains("\"-o\", \"pipefail\", \"-c\"") && runnerSource.contains("POSIX_SPAWN_SETPGROUP")
-        && runnerSource.contains("kill(-pid"),
-       "the install runs the vendor line under pipefail in its own process group")
-if let guardAt = store.range(of: "guard signInAfterInstall else { return }"),
-   let beginAt = store.range(of: "beginEntry(providerID: providerID)", range: guardAt.upperBound ..< store.endIndex) {
-    expect(guardAt.lowerBound < beginAt.lowerBound, "an install hands to the login only while its window is open")
-} else {
-    expect(false, "an install hands to the login only while its window is open")
-}
-expect(ClaudeInstall.supports("claude") && !ClaudeInstall.supports("codex"),
-       "the in-app install is Claude only; Codex keeps Install in Terminal")
-expect(WelcomeFlow.installCommand(providerID: "claude") == "curl -fsSL https://claude.ai/install.sh | bash"
-        && WelcomeCopy.officialScript.contains("the same line their docs give")
-        && WelcomeCopy.officialScript.contains("never asks for your password")
-        && !WelcomeCopy.officialScript.contains("home folder"),
-       "the ready page claims only what was checked: the vendor's own line, no password, no unverified scope")
-expect(welcomeView.contains("store.openInstallGuide()") && welcomeStoreSource.contains("https://code.claude.com/docs/en/setup")
-        && !welcomeStoreSource.contains("claude.ai/install.sh"),
-       "the guide link opens the docs page, never the script URL a browser would download")
-expect(WelcomeCopy.installFailureBody(.stalled).contains("90 seconds")
-        && WelcomeCopy.installFailureBody(.tooLong).contains("10 minutes")
-        && WelcomeCopy.installFailureBody(.unreachable).hasSuffix("Trying again is safe.")
-        && !WelcomeCopy.installFailureBody(.other).contains("Nothing was installed"),
-       "failure pages say why in plain words and only that trying again is safe")
-expect(WelcomeCopy.installProgress(.downloading(bytes: 52_000_000)).contains("52 MB")
-        && WelcomeCopy.installProgress(.downloading(bytes: nil)).hasPrefix("Downloading.")
-        && WelcomeCopy.installTitle("claude") == "Set up Claude Code",
-       "the progress line shows the download size when it is readable")
-let settingsInstall = source("Tally/Views/SettingsAddAccountView.swift")
-expect(welcomeStoreSource.contains("flow.installAndSignIn()") && settingsInstall.contains("flow.installAndSignIn()")
-        && welcomeStoreSource.contains("case .installing: flow.cancelInstall()"),
-       "both surfaces start the in-app install, and Cancel on the installing page ends it")
-
-// The store needs AppKit, so it is not compiled here: lock the order as source text.
-// First run shows .needsCLI from the base screen while the flow is idle; flow.installInTerminal()
-// guards on .needsCLI, so "Install in Terminal instead" did nothing until showNeedsCLI ran first (B-3747).
-if let fn = welcomeStoreSource.range(of: "func installInTerminal() {"),
-   let show = welcomeStoreSource.range(of: "flow.showNeedsCLI(providerID: p)", range: fn.upperBound..<welcomeStoreSource.endIndex),
-   let open = welcomeStoreSource.range(of: "flow.installInTerminal()", range: fn.upperBound..<welcomeStoreSource.endIndex) {
-    let body = welcomeStoreSource[fn.upperBound..<open.lowerBound]
-    // Entry 1: flow idle, page .needsCLI: showNeedsCLI runs first, taking the page's providerID.
-    expect(show.lowerBound < open.lowerBound && body.contains("if case .needsCLI(let p) = screen"),
-           "Install in Terminal moves an idle flow to .needsCLI BEFORE it opens Terminal")
-    // Entries 2 and 3 (Open Terminal Again, after a failed install): flow already at .needsCLI, so no showNeedsCLI.
-    expect(body.contains("if case .needsCLI = flow.phase {} else { flow.showNeedsCLI(providerID: p) }"),
-           "Install in Terminal never re-runs showNeedsCLI on a flow already at .needsCLI (it would end the wait)")
-    // Those two pages come from a flow at .needsCLI: waiting -> .waiting, failed report -> .installFailed.
-    expect(welcomeStoreSource.contains("flow.installReport != nil ? .installFailed(providerID: p) : .needsCLI(providerID: p)")
-            && welcomeStoreSource.contains("flow.cliWaitStalled ? .waitingStalled(providerID: p) : .waiting(providerID: p)"),
-           "the waiting and failed pages are derived from phase .needsCLI, so the guard above covers them")
-} else { expect(false, "Install in Terminal moves an idle flow to .needsCLI BEFORE it opens Terminal") }
+runInstallChecks()
 
 print(failures == 0 ? "ALL PASS" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

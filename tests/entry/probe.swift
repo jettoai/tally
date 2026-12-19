@@ -22,7 +22,18 @@ sigaction(SIGPIPE, nil, &pipeAction)
 let pipeHandler = unsafeBitCast(pipeAction.__sigaction_u.__sa_handler, to: Int.self)
 var mask = sigset_t()
 sigprocmask(SIG_BLOCK, nil, &mask)
-let stdinBytes = FileHandle.standardInput.readDataToEndOfFile()
+// A terminal never reaches EOF: the keeper cells (a pty on stdin) set TALLY_ENTRY_PROBE_NOSTDIN.
+let stdinBytes = ProcessInfo.processInfo.environment["TALLY_ENTRY_PROBE_NOSTDIN"] != nil
+    ? Data() : FileHandle.standardInput.readDataToEndOfFile()
+func disposition(_ signal: Int32) -> String {
+    var action = sigaction()
+    sigaction(signal, nil, &action)
+    switch unsafeBitCast(action.__sigaction_u.__sa_handler, to: Int.self) {
+    case 1: return "ign"
+    case 0: return "dfl"
+    default: return "other"
+    }
+}
 let env = ProcessInfo.processInfo.environment
 
 print("argv=\(hex(argvBytes))")
@@ -39,5 +50,12 @@ print("sigpipe=\(sigpipe)")
 print("usr1blocked=\((mask & (1 << (SIGUSR1 - 1))) != 0)")
 print("fd3=\(fcntl(3, F_GETFD) != -1)")
 print("stdin=\(hex(stdinBytes))")
+print("ppid=\(getppid())")
+print("pgid=\(getpgrp())")
+print("tpgid=\(isatty(0) == 1 ? tcgetpgrp(0) : -1)")
+print("tty=\([0, 1, 2].map { isatty($0) == 1 ? String(cString: ttyname($0)) : "-" }.joined(separator: ","))")
+print("dispositions=\([SIGINT, SIGQUIT, SIGHUP, SIGTERM, SIGTSTP].map(disposition).joined(separator: ","))")
+print("keeperenv=\(env["TALLY_KEEPER_PID"] ?? "<unset>"),\(env["TALLY_KEEPER_STARTED_AT"] ?? "<unset>")")
+print("envkeys=\(env.keys.sorted().joined(separator: ","))")
 FileHandle.standardError.write("probe-stderr\n".data(using: .utf8)!)
 exit(Int32(env["TALLY_ENTRY_PROBE_EXIT"] ?? "0") ?? 0)

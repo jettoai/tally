@@ -200,3 +200,61 @@ func sessionTurnEnded(pid: String, watcher: TranscriptWatcher,
                               newestMessageAt: newestMainChainMessage(inTail: tail),
                               childStartedAt: watcher.since, forked: watcher.hasUnresolvedFork)
 }
+
+// MARK: - The turn has settled, which a model pick waits for
+
+/// When the newest main-chain turn-close record in this tail was written: `stop_hook_summary` or
+/// `turn_duration`, the two records Claude Code writes once every Stop hook has returned. Either
+/// counts, so a release that stops writing one of them does not hold picks forever. A summary
+/// carrying `preventedContinuation: true` is a Stop another hook blocked, so the turn goes on and
+/// it is not a close. Same reading rules as `newestMainChainMessage`: the parsed fields decide, and
+/// a half-written last line is skipped rather than trusted.
+func newestTurnClose(inTail tail: String) -> Date? {
+    for line in tail.split(separator: "\n").reversed() {
+        guard line.contains("\"type\":\"system\""),
+              line.contains("\"subtype\":\"stop_hook_summary\"")
+                  || line.contains("\"subtype\":\"turn_duration\""),
+              let object = try? JSONSerialization.jsonObject(with: Data(line.utf8))
+                  as? [String: Any],
+              object["type"] as? String == "system", (object["isSidechain"] as? Bool) != true,
+              let subtype = object["subtype"] as? String,
+              subtype == "turn_duration"
+                  || (subtype == "stop_hook_summary"
+                      && (object["preventedContinuation"] as? Bool) != true),
+              let stamp = (object["timestamp"] as? String).flatMap(parseISO) else { continue }
+        return stamp
+    }
+    return nil
+}
+
+/// `turnEndStillStands`, AND the turn has closed: a turn-close record no older than the boundary.
+///
+/// WHY A MODEL PICK WAITS FOR THIS RATHER THAN THE BOUNDARY ALONE: the boundary is written by this
+/// supervisor's own Stop hook, one of a batch, so it lands while the other Stop hooks are still
+/// running. A `/model` menu opened in that window is applied when the turn closes, but Claude Code
+/// leaves no confirmation line on screen or in the transcript, and the pick reads as refused
+/// although the model changed (B-5943: 10:22:04 and 11:53:46 on 2026-12-01, 2.6s and 3.3s before
+/// the close). A plain line is unaffected and keeps the earlier release.
+///
+/// NO NEW TIMER: when the close never shows, the request waits for the board's own 30s silence to
+/// read the session idle, which is the path every machine without the hook already takes. Known
+/// residue: a Stop phase longer than that silence reopens the window, as it does there.
+func turnSettledStillStands(_ event: SessionTurnEnd?, transcript: String?, newestMessageAt: Date?,
+                            closedAt: Date?, childStartedAt: Date, forked: Bool) -> Bool {
+    guard turnEndStillStands(event, transcript: transcript, newestMessageAt: newestMessageAt,
+                             childStartedAt: childStartedAt, forked: forked),
+          let event, let closedAt else { return false }
+    return closedAt >= event.at
+}
+
+/// `sessionTurnEnded` for a model pick: the same record and the same single tail read, with the
+/// turn-close test on top. Anything unreadable answers no.
+func sessionTurnSettled(pid: String, watcher: TranscriptWatcher,
+                        dir: URL = supervisorStateDir) -> Bool {
+    guard let event = readSessionTurnEnd(pid: pid, dir: dir), let file = watcher.file,
+          let tail = transcriptTail(of: file) else { return false }
+    return turnSettledStillStands(event, transcript: watcher.transcriptSessionID,
+                                  newestMessageAt: newestMainChainMessage(inTail: tail),
+                                  closedAt: newestTurnClose(inTail: tail),
+                                  childStartedAt: watcher.since, forked: watcher.hasUnresolvedFork)
+}

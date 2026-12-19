@@ -10,8 +10,9 @@ export PATH="$HOME/.cargo/bin:$PATH"
 export MACOSX_DEPLOYMENT_TARGET=14.0
 (cd rust && cargo test --quiet --locked -p tally_core tokenstats && cargo test --quiet --locked -p tally_sys)
 scripts/gen-uniffi.sh --check
+(cd rust && cargo build --quiet --locked -p tally_ffi) # the linked library, in debug like the bindings check above
 out=$(mktemp -d)/run
-swiftc -I rust/include -L rust/target/release -o "$out" tests/tokenstats/main.swift \
+swiftc -I rust/include -L rust/target/debug -o "$out" tests/tokenstats/main.swift \
   Tally/Core/TokenStats/TokenTotals.swift Tally/Core/TokenStats/AppTokenStatsHost.swift \
   Tally/Core/TokenStats/TokenActivityHeatmap.swift Tally/Core/WorktreeOrigins.swift \
   rust/generated/swift/tally_ffi.swift

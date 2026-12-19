@@ -32,6 +32,8 @@ enum SupervisedState: String, Codable, Sendable {
     case idle
     /// Running, with nothing to say about it yet.
     case unknown
+    /// The idle-sleep path reaped the child and the supervisor waits for Enter in its pane.
+    case sleeping
 }
 
 /// The suffix separating a state reading from the presence/drift file of the same pid.
@@ -131,6 +133,17 @@ struct SessionStateRecord: Codable, Equatable, Sendable {
     var supervisorVersion: String?
     /// A supervised Codex launch that has not reached its prompt (CodexStartupScreen.swift), nil otherwise.
     var startupScreen: CodexStartupScreenRecord?
+    /// What the window state judge made of this Claude window (ClaudeWindowState.swift): the card
+    /// key (`permission`, `question`, `loginFailed`, `runningWithBackground`, `running`, `idleReady`,
+    /// `unknown`), whether background work is present, absent or unknown, and how many with evidence.
+    /// Written by both providers' supervisors (Codex: CodexSupervisor.swift); nil for a supervisor from
+    /// before the judge, which a reader treats as "no card".
+    var card: String?
+    var background: String?
+    var backgroundCount: Int?
+    /// Why the judge chose `card` (the judge's own branch code, e.g. `registry_permission_confirmed`), published
+    /// in `status --json` as `stateObservation.reasonCode`. nil on a record from before the field.
+    var reasonCode: String?
 
     /// The state this record names, with anything unfamiliar read as `unknown` (see above).
     var supervised: SupervisedState { SupervisedState(rawValue: state) ?? .unknown }
@@ -138,65 +151,14 @@ struct SessionStateRecord: Codable, Equatable, Sendable {
 
 // MARK: - Which notifications are a WAIT
 
-// Claude Code fires its `Notification` event for a dozen different things, and only some of them
-// mean somebody is being waited for. Four are NEWS - a login that succeeded, a background agent
-// that finished, an elicitation that completed or was answered - and every one of them arrives at
-// the end of something rather than at a stop in it.
-//
-// Reading them all as a wait is not a small over-count, it is the failure mode this feature cannot
-// have: a session that dispatches subagents would go red every time one FINISHED and stay red until
-// somebody typed in that terminal. The proposal's own success measure is "misreporting low enough
-// not to cost trust", and a red dot that means "an agent completed" costs exactly that.
-//
-// BOTH ENDS READ THIS ONE VOCABULARY, which is why it is here rather than beside either of them:
-// the app builds the registration's `matcher` from the waiting list (so Claude Code never fires the
-// hook for the rest), and the hook itself refuses a settled type it recognises (so a registration
-// written by an older app, or a matcher a future Claude Code stops honouring, is still filtered).
-// Two hand-written copies of a list like this is how one end comes to allow what the other blocks.
+// Which `Notification` types are a wait, which are news, and what the registration asks Claude Code
+// for are ONE ordered table in claude-state/src/notice.rs; the hook filter, the judge's dialog
+// evidence and the wait events all read it there, so this side holds no copy of it.
 
-/// The `Notification` types that mean a person is being waited for, and the whole of what the
-/// registration's matcher asks for.
-///
-/// THE MATCHER IS A LIST RATHER THAN A PATTERN at the far end: Claude Code compares a matcher made
-/// only of `[A-Za-z0-9_|]` against the type by splitting on `|` and testing membership, and reaches
-/// for a regular expression only when it holds anything else (read off 2.1.233, 2026-08-15). So a
-/// type absent from this list is one the hook is never fired for at all, and the fail-open belt in
-/// `notificationWaitsForUser` cannot reach it. Adding one is therefore the only way to hear about
-/// it.
-///
-/// `worker_permission_prompt` is here for exactly that reason: it is a permission request raised
-/// for a background worker rather than the main conversation, it exists in 2.1.233, and until it
-/// was named here that request stood with nothing on the board.
-///
-/// KNOWN AND DELIBERATELY UNASKED-FOR, so the omissions are a choice rather than an oversight:
-/// `push_notification`, `computer_use_enter` and `computer_use_exit` are in the same enumeration
-/// and none of them is a person being waited for.
-let waitingNotificationTypes = ["permission_prompt", "worker_permission_prompt", "idle_prompt",
-                                "agent_needs_input", "elicitation_dialog",
-                                "elicitation_url_dialog"]
-
-/// The four that are news rather than a wait. Held as its own list rather than derived as "not one
-/// of the waiting ones above", and that is the fail-open rule in the type system: a type invented
-/// by a later Claude Code is in neither list, and must be treated as a possible wait rather than
-/// silently dropped, because a missed wait is the state this board exists to show.
-let settledNotificationTypes: Set<String> = ["auth_success", "agent_completed",
-                                             "elicitation_complete", "elicitation_response"]
-
-/// The matcher the registration carries, built from the list above so the two cannot drift.
-/// Claude Code compares it against the notification's type as an exact `|`-separated list, because
-/// it holds nothing outside `[A-Za-z0-9_|]` (`waitingNotificationTypes` states what that costs).
-let notificationHookMatcher = waitingNotificationTypes.joined(separator: "|")
-
-/// Whether an event of this type is somebody being waited for.
-///
-/// FAIL-OPEN, deliberately and in both directions: a type this build does not recognise, and an
-/// event that carries no type at all (an older Claude Code, or a payload whose field is spelled
-/// differently), are both treated as a wait. The cost of that is a state that clears on the next
-/// tick anyway; the cost of the opposite is a session sitting blocked with nothing on the board.
-func notificationWaitsForUser(_ type: String?) -> Bool {
-    guard let type else { return true }
-    return !settledNotificationTypes.contains(type)
-}
+/// The matcher the registration carries: the registered types in the table's order. Claude Code
+/// compares it as an exact `|`-separated list because it holds nothing outside `[A-Za-z0-9_|]`,
+/// so a type left out is one the hook is never fired for at all.
+let notificationHookMatcher = noticeHookMatcher()
 
 // MARK: - And which KIND of wait it is
 
@@ -216,20 +178,16 @@ enum UserWait: Equatable, Sendable {
     case soft
 }
 
-/// The waiting types that are merely an invitation to speak. Held as its own list, and small on
-/// purpose: everything not named here is hard, which is the direction a wrong guess is free in.
-let softWaitNotificationTypes: Set<String> = ["idle_prompt"]
 
 /// Which kind of wait an event of this type is.
 ///
-/// FAIL-OPEN TO HARD, on the same rule as `notificationWaitsForUser` above and for the same reason:
-/// an event with no type (an older Claude Code, or a notice written before the type was recorded)
+/// FAIL-OPEN TO HARD, on the same rule as the hook's filter (`notice.rs` `hook_action`) and for the
+/// same reason: an event with no type (an older Claude Code, or a notice written before the type was recorded)
 /// and a type this build has never heard of both keep the behaviour that stood before this
 /// distinction existed. A hard reading over-reports; a soft one can hide a permission request
 /// behind a subagent that happens to be writing.
 func userWait(notificationType type: String?) -> UserWait {
-    guard let type, softWaitNotificationTypes.contains(type) else { return .hard }
-    return .soft
+    noticeIsHard(kind: type) ? .hard : .soft
 }
 
 /// The file a supervisor's state reading lives in.
@@ -314,4 +272,28 @@ func liveSessionStates(dir: URL = supervisorStateDir) -> [LiveSessionState] {
     liveSupervisorPids(dir: dir).sorted().map {
         LiveSessionState(supervisorPid: $0, record: readSessionState(pid: String($0), dir: dir))
     }
+}
+
+/// `liveSessionCounts` counting only the sessions that may be SPENDING the account's quota, for the
+/// launch-side load gate (B-4937): an idle session, and a blocked one whose record says it was quiet
+/// (`quiet == true`: nothing outstanding, no subagent writing), is not a reason to keep a launch off a
+/// thin account. A blocked session that is NOT proved quiet still counts as working: a hard wait is
+/// blocked whatever the background is doing (the judge's confirmed dialog), so its subagents may still be
+/// writing, and a record from before `quiet` existed (nil) cannot say. A session whose state cannot
+/// be read, has not been published yet, or is `unknown` counts as working, the same direction as
+/// "unreadable is full".
+/// The clearance lane counts the same way (both are NEW conversations); every move of an existing
+/// conversation keeps counting all of them.
+func liveWorkingSessionCounts(dir: URL = supervisorStateDir,
+                              isAlive: (pid_t) -> Bool = { supervisorAlive($0) }) -> [String: Int]? {
+    let read = readLiveSessions(dir: dir, isAlive: isAlive, counts: { pid in
+        readSessionState(pid: pid, dir: dir).map { record in
+            switch record.supervised {
+            case .idle, .sleeping: return false
+            case .blocked: return record.quiet != true
+            case .working, .unknown: return true
+            }
+        } ?? true
+    })
+    return read.unknown ? nil : read.counts
 }

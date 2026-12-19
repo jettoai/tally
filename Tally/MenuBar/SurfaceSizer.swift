@@ -20,7 +20,7 @@ import SwiftUI
 ///    is now a window that does not move (`ViewOptionsCardPlacement`).
 /// 5. Whatever the resize ends up as, the surface is put back on a screen (`clampOnScreen`).
 ///
-/// It lives in one object because it now has two users, and this battle's repeated lesson is that
+/// It lives in one object because it has several users (dashboard window, pinned panel, welcome window), and this battle's repeated lesson is that
 /// an invariant produced by two separately maintained copies of the same code drifts: the two cards
 /// whose number columns were "aligned" by two `HStack`s with different spacings (2pt apart), and
 /// the anchor rule that enumerated the reading region's controls and missed three of them. A second
@@ -67,13 +67,14 @@ final class SurfaceSizer {
     /// - Parameter autosaveName: the frame this surface comes back to (position across launches;
     ///   the size is re-derived from the content). Applied here rather than by the caller because
     ///   restoring a frame IS a resize, and everything about this surface's size is this object's.
+    ///   nil = nothing is remembered.
     /// - Parameter acceptsFirstMouse: for a surface that is not the active window and must react to
     ///   the very first click anyway (the floating panel: macOS utility panels are expected to, and
     ///   without it dragging a card needed a wake-up click). Off for ordinary windows, where a
     ///   first click legitimately just activates.
     /// - Parameter content: built here, given this object, so the three questions the surface asks
     ///   its host are answered from the one place that knows them.
-    init<Content: View>(window: NSWindow, host: SurfaceHost, autosaveName: String,
+    init<Content: View>(window: NSWindow, host: SurfaceHost, autosaveName: String?,
                         acceptsFirstMouse: Bool = false,
                         content: (SurfaceSizer) -> Content) {
         self.window = window
@@ -104,7 +105,13 @@ final class SurfaceSizer {
             window.contentView = view
         }
         window.setContentSize(Self.placeholderSize)
-        window.setFrameAutosaveName(autosaveName)
+        // nil: a window that is centred on the pointer's screen every time it opens (the welcome window).
+        if let autosaveName {
+            // A self-dragged window saves its position once per drag (`TitleBarDragWindow`); AppKit's
+            // autosave would write on every frame of it.
+            if let draggable = window as? TitleBarDragWindow { draggable.restoreFrame(named: autosaveName) }
+            else { window.setFrameAutosaveName(autosaveName) }
+        }
         observe(window)
     }
 

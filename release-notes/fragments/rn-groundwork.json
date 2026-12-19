@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-groundwork",
+  "items": [
+    { "id": "rn-groundwork", "decision": "收進內部", "impact": "純內部",
+      "reason": "Tests, build and release scripts, code moved to Rust, simplifications, and parts no screen or command uses yet; no change to the app." }
+  ]
+}

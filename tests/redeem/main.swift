@@ -107,6 +107,86 @@ for (label, source, declaration) in [
     }
 }
 
+    // The confirmation is a sheet on the window the control lives in (2026-12-17): the
+    // spending starts only inside the first-button callback, a second press while a sheet or a
+    // spend is up asks nothing, and the sheet path never runs a modal loop of its own.
+    let alertSource = readSource("Tally/Views/CentredAlert.swift")
+    let sheetPath = alertSource.components(separatedBy: "// MARK: - Sheets attached").last ?? ""
+    expect(sheetPath.contains("beginSheetModal(for:") && !sheetPath.contains("runModal()"),
+           "the question is a sheet on a window, never a modal loop")
+    expect(sheetPath.contains("cancelButton.keyEquivalent = \"\\u{1b}\""),
+           "Escape is bound to Cancel outright, so it works in a language the system does not share")
+    expect(sheetPath.contains("if destructive { confirmButton.keyEquivalent = \"\" }"),
+           "a destructive question is not answered by Return")
+    expect(sheetPath.contains("guard let window, canHost(window)") && sheetPath.contains("live[ObjectIdentifier(window)] == nil"),
+           "a second request on a window that is already asking is refused before AppKit queues it")
+    expect(sheetPath.contains("guard live[key]?.id == request.id else { return }")
+               && sheetPath.contains("guard let window, window.isVisible else { return }"),
+           "a stale callback or an answer to a window that left the screen is dropped")
+    for (label, source, declaration) in [
+        ("the card", cardSource, "private func startRedeem() {"),
+        ("the list row", rowSource, "private func startRedeem() {"),
+    ] {
+        guard let body = functionBody(source, from: declaration) else { expect(false, "\(label)'s body was found"); continue }
+        expect(body.contains("RedeemAction.confirm(usage: usage, label:") && body.contains("on: hostWindow.window"),
+               "\(label) asks on the window it is drawn in")
+        expect(body.contains("guard !redeemBusy else { return }"), "\(label) ignores a press while a redeem runs")
+        if let ask = body.range(of: "RedeemAction.confirm("), let busy = body.range(of: "redeemBusy = true"),
+           let spend = body.range(of: "RedeemAction.redeem(") {
+            expect(ask.lowerBound < busy.lowerBound && busy.lowerBound < spend.lowerBound,
+                   "\(label) spends only after the answer")
+        } else { expect(false, "\(label) asks, then marks busy, then spends") }
+    }
+    expect(functionBody(actionSource, from: "static func present(accountID: String?) {")?
+               .contains("MainWindowController.shared.presentSheet") == true,
+           "the notification's question opens the dashboard and sits on it")
+    // A failed redeem is told on the dashboard even if it was closed during the wait.
+    let presentBody = functionBody(actionSource, from: "static func present(accountID: String?) {") ?? ""
+    expect(presentBody.contains("outcomeMessage(outcome ?? .failed(nil)), on: $0)")
+               && !presentBody.contains("on: main)\n"),
+           "the notification's failure notice reopens the dashboard instead of riding the closed one")
+
+    // One live redeem question per account (2026-12-17): the card, the row and the notification all
+    // ask through RedeemAction.confirm, which withdraws the account's earlier question on another
+    // window first. The withdrawal is tagged so it cannot take down a different question.
+    let confirmBody = functionBody(actionSource, from: "static func confirm(usage: AccountUsage, label: String, on window: NSWindow?,") ?? ""
+    if let withdraw = confirmBody.range(of: "CentredAlert.cancel(on: askedOn[usage.id]?.window, tag: tag)"),
+       let ask = confirmBody.range(of: "CentredAlert.confirm(") {
+        expect(withdraw.lowerBound < ask.lowerBound && confirmBody.contains("if CentredAlert.canHost(window) {"),
+               "asking on a new window first withdraws this account's question elsewhere, unless the new window cannot host")
+    } else { expect(false, "confirm withdraws the account's earlier question before asking") }
+    expect(confirmBody.contains("tag: tag)") && confirmBody.contains("\"redeem:\\(usage.id)\"")
+               && confirmBody.contains("if asked { askedOn[usage.id] = WeakWindow(window: window) }"),
+           "the question is tagged by account and its window is recorded only when it went up")
+    expect(sheetPath.contains("guard let request = live[key], tag == nil || request.tag == tag else { return }")
+               && sheetPath.contains("cancel(on: window) }"),
+           "a tagged withdrawal spares a different question; closing the window still withdraws any")
+    // A question goes stale when a credit is spent after it opened: every spend ends in endRedeem
+    // (which counts it), the count is read when the question goes up, and the answer compares it
+    // before `go`. A count, never a time, so a clock set back cannot revive a stale question.
+    if let before = confirmBody.range(of: "let spentBefore = CodexAutoRedeemStore.shared.spendCount(usage.id)"),
+       let ask = confirmBody.range(of: "CentredAlert.confirm("),
+       let check = confirmBody.range(of: "if CodexAutoRedeemStore.shared.spendCount(usage.id) != spentBefore {"),
+       let spend = confirmBody.range(of: "else { go() }") {
+        expect(before.lowerBound < ask.lowerBound && check.lowerBound < spend.lowerBound
+                   && confirmBody.contains("outcomeMessage(.alreadyUsed), on: window)"),
+               "the spend count is read when the question goes up; an answer to a changed count tells instead of spending, on the same window")
+    } else { expect(false, "confirm reads the spend count when it opens and checks it before calling go") }
+    expect(!confirmBody.contains("Date()") && !confirmBody.contains("spentSince") && !confirmBody.contains("lastSpent"),
+           "a confirmation never consults the clock")
+    let storeSource = readSource("Tally/Stores/CodexAutoRedeemStore.swift")
+    expect(functionBody(storeSource, from: "func endRedeem(_ outcome: CodexAppServerClient.RedeemOutcome?, usage: AccountUsage) {")?
+               .contains("[\"redeemed\", \"alreadyUsed\"].contains(Self.name(outcome)) { spends[usage.id, default: 0] += 1 }") == true,
+           "every redeem entry point counts a spend for its account, and only redeemed or alreadyUsed is one (failed, noCredit and no CLI home are not)")
+    expect(storeSource.contains("func spendCount(_ accountID: String) -> Int { spends[accountID] ?? 0 }")
+               && storeSource.contains("private var spends: [String: Int] = [:]")
+               && !storeSource.contains("lastSpent"),
+           "an account with no spend reads 0, counts are per account, and no timestamp is kept")
+    let noticeBody = functionBody(alertSource, from: "static func notice(title: String, body: String, on window: NSWindow?) {") ?? ""
+    expect(noticeBody.contains("if !present(alert, on: window, tag: nil, completion: { _ in }) {")
+               && noticeBody.contains("notice(title: title, body: body)"),
+           "a notice no window can carry falls back to the standalone one instead of vanishing")
+
 // One entry point into the propagation store, so the rule above has exactly one place to hold.
 var beginCallers: [String] = []
 let tallyRoot = URL(fileURLWithPath: "Tally")

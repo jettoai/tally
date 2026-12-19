@@ -1,7 +1,7 @@
 import Foundation
 
 // THE MACHINE ROLLUP DRAWN AS CARDS (Tally/Core/SessionBoardGhosts.swift, and the page that lays it
-// out - Tally/Views/SessionBoardView.swift, SessionBoardReorder.swift, SessionGhostCardView.swift).
+// out - Tally/Views/SessionBoardView.swift, SessionTableView.swift, SessionGhostCardView.swift).
 //
 // The board used to carry a Projects section above the cards: one row per checkout, the heaviest one
 // flamed, and an amber count of the work no session accounts for. Most of what a row said its own
@@ -67,23 +67,6 @@ func runGhostBoardChecks() {
           SessionBoardGhosts.running(
               SessionBoardGhosts.unclaimed(in: MachineLoad(projects: []),
                                            remembering: [tally])) == 0)
-
-    // MARK: which of the three things the page is
-
-    // THE STATE THIS WHOLE PACKAGE EXISTS FOR is a board with no session on it: the last one closed
-    // and its dev server did not. Asked about the sessions alone, that page is empty and says so -
-    // taking the card, the counts and the controls with it, at the moment they are the reading.
-    check("a board of nothing but unclaimed cards is a board rather than an empty page",
-          SessionBoardGhosts.board(sessions: 0, unclaimed: 1, seats: 1) == .cards)
-    check("nothing running anywhere is the one page that says nothing is running",
-          SessionBoardGhosts.board(sessions: 0, unclaimed: 0, seats: 0) == .nothing)
-    // "Nothing is running" and "the filter is holding everything back" are different sentences, and
-    // saying the wrong one reads as the board having lost what the summary is still counting.
-    check("…while anything the summary can count says the filter is holding it back",
-          SessionBoardGhosts.board(sessions: 3, unclaimed: 0, seats: 0) == .nothingListed
-              && SessionBoardGhosts.board(sessions: 0, unclaimed: 2, seats: 0) == .nothingListed)
-    check("…and an ordinary board draws its cards",
-          SessionBoardGhosts.board(sessions: 3, unclaimed: 1, seats: 4) == .cards)
 
     // MARK: where the leftovers are said
 
@@ -187,8 +170,7 @@ func runGhostBoardChecks() {
     // amber figure, which is a call to look at something still running.
     check("…counted as a card the page must show and not as work anybody has to act on",
           SessionBoardGhosts.running(
-              SessionBoardGhosts.unclaimed(in: MachineLoad(projects: []), remembering: [""])) == 0
-              && SessionBoardGhosts.board(sessions: 0, unclaimed: 1, seats: 1) == .cards)
+              SessionBoardGhosts.unclaimed(in: MachineLoad(projects: []), remembering: [""])) == 0)
 
     // MARK: which card wears the flame
 
@@ -254,7 +236,7 @@ func runGhostBoardChecks() {
 
     let page = (try? String(contentsOfFile: "Tally/Views/SessionBoardView.swift",
                             encoding: .utf8)) ?? ""
-    let grid = (try? String(contentsOfFile: "Tally/Views/SessionBoardReorder.swift",
+    let machine = (try? String(contentsOfFile: "Tally/Views/SessionMachineSection.swift",
                             encoding: .utf8)) ?? ""
     let ghost = (try? String(contentsOfFile: "Tally/Views/SessionGhostCardView.swift",
                              encoding: .utf8)) ?? ""
@@ -265,7 +247,7 @@ func runGhostBoardChecks() {
                 "Tally/Views/SessionCardTrendLadder.swift"]
         .compactMap { try? String(contentsOfFile: $0, encoding: .utf8) }.joined()
     // The card's first line and the mark that rides on it (`sessionCardHeadline`, `flameMark`).
-    let state = (try? String(contentsOfFile: "Tally/Views/SessionCardState.swift",
+    let state = (try? String(contentsOfFile: "Tally/Views/SessionCardView.swift",
                              encoding: .utf8)) ?? ""
     // THE READING ITSELF, and both of the shapes the board states it in: a whole line on the card of
     // a checkout nobody is working in any more, and a mark at the end of a session card's trend row
@@ -275,7 +257,7 @@ func runGhostBoardChecks() {
     let session = (try? String(contentsOfFile: "Tally/Views/SessionCardView.swift",
                                encoding: .utf8)) ?? ""
     check("the seven sources this suite reads are readable",
-          !page.isEmpty && !grid.isEmpty && !ghost.isEmpty && !card.isEmpty && !state.isEmpty
+          !page.isEmpty && !machine.isEmpty && !ghost.isEmpty && !card.isEmpty && !state.isEmpty
               && !footnote.isEmpty && !session.isEmpty)
     // THE LAYER IS GONE, not merely unused: two files went with it, and a page that still drew
     // either section would be saying everything twice however good the cards are.
@@ -391,34 +373,12 @@ func runGhostBoardChecks() {
     // now travels with the trend row, which is inside that same label.
     let labelEnd = session.range(of: "}\n        .buttonStyle(.plain)")
     let footnoteDrawn = session.range(of: "sessionCardLine { sessionFootprintTrends }")
-    check("the leftovers are drawn inside the card's Button label, which is what a press lands on",
-          (labelEnd.flatMap { end in footnoteDrawn.map { $0.upperBound < end.lowerBound } })
-              == true)
-    check("…and that button is still the one that says what a press does",
-          session.contains(".accessibilityHint(Text(L(\"Click to bring its terminal"
-                           + " to the front\")))"))
     // AS TALL AS WHATEVER IT IS SEATED BESIDE. A grid row is as tall as the tallest card in it, and
     // an unclaimed card is three lines where a session card is five: laid out at its own height it
     // stopped halfway down its cell (Albert, 2026-09-03). Its own lines stay against the top.
     check("the unclaimed card fills the height of the row it is seated in",
           ghost.contains(".frame(maxWidth: .infinity, maxHeight: .infinity,"
                          + " alignment: .topLeading)"))
-    // AND SO DOES THE SESSION CARD, for the same reason one card over: the footnote makes some
-    // cards a line taller than the rest, and a card laid out at its own height beside one of those
-    // stopped short with the row's space showing under it (codex review of b226640).
-    check("…and so does a session card, so a footnote cannot leave its neighbour short",
-          session.contains(".frame(maxWidth: .infinity, maxHeight: .infinity,"
-                           + " alignment: .topLeading)"))
-    // AND THAT SAME APPETITE HAS TO BE FED A HEIGHT WHEREVER THE CARD IS DRAWN OUTSIDE A GRID CELL.
-    // The floating copy is put into a ZStack over the whole surface and `liftedCard` fixes only the
-    // width, so the card took the panel's height: its background ran the full window while its
-    // position went on being computed from the seat's height (`previewCentre`). Measured in an
-    // isolated layout probe - 400 of a 400pt container unconstrained, exactly the seat's height
-    // with this line (codex review of 4e73a24). Held to the SEAT rather than to the content,
-    // because that is the number the centring already assumes.
-    check("the floating copy is laid out at the height of the seat it was lifted from",
-          grid.contains(".frame(height: lift.sourceFrame.height, alignment: .topLeading)")
-              && grid.contains(".liftedCard(width: lift.sourceFrame.width,"))
     // Drawn at the board's existing word for "quieter than the others and every bit as true", from
     // the one constant the session card already spells it with.
     check("…drawn at the same opacity a card that cannot report itself is",
@@ -426,37 +386,6 @@ func runGhostBoardChecks() {
               && ((try? String(contentsOfFile: "Tally/Views/SessionCardView.swift",
                                encoding: .utf8)) ?? "")
                   .contains("static let quietCardOpacity: Double = 0.55"))
-    // ONLY THE SESSION CARDS REGISTER A FRAME, which is what keeps the drag from ever hit-testing
-    // one of these: the gesture looks a grabbed id up in the frames it was handed.
-    check("the grid registers a frame for session cards and for nothing else",
-          grid.contains("case let .session(row, footnote):")
-              && grid.contains(".cardFrame(id: row.id,")
-              && grid.contains("case let .unclaimed(project):")
-              && grid.contains("SessionGhostCardView(project: project,"))
-    // AND THE FOOTNOTE TRAVELS WITH THE CARD IT IS WRITTEN ON, resolved from the seating the page
-    // took in the same pass rather than looked up again per cell.
-    check("each card is handed the footnote the seating put on it",
-          grid.contains("footnote: seating.footnotes[index]")
-              && grid.contains("sessionCard(row, marked: marked == .session(row.id),"
-                               + " unclaimed: footnote,"))
-    // THE SEATING IS NEVER LEFT WAITING ON A FIELD THAT HAS NOT BEEN PUBLISHED YET. The sampler's
-    // map is the canonical answer (it is `realpath` of the row's directory, taken by the pass that
-    // produced these roots), and the row's own directory is what a card falls back to, so a board
-    // drawn before the first tick still seats every card beside its own leftovers rather than
-    // sending the lot to the end.
-    check("a card is seated from the sampler's resolved answer, or from the row itself",
-          page.contains("ProcessFootprintStore.shared.sessionProjects[$0.id] ?? $0.directory"))
-    // UNDER CONNECTED THE BOARD LISTS SESSIONS THAT CAN REPORT THEMSELVES, and an unclaimed card
-    // reports nothing by construction - the whole of what it says is that nobody is answering.
-    check("the unclaimed cards are listed under All sessions and not under Connected",
-          page.contains("listsUnclaimedCards: tabState.sessionFilter == .all)"))
-    // …while the COUNT above them is the whole machine's, exactly as the four counts beside it are:
-    // narrowing the list below must not change what the summary says. Counted over what is RUNNING
-    // unclaimed rather than over the cards, which outlast it by a record apiece.
-    check("…while the count of them is taken over the whole machine, filter or no filter",
-          page.contains("let running = SessionBoardGhosts.running(everyUnclaimed)")
-              && page.contains("sessionsSummary(roster, unclaimed: running)")
-              && page.contains("if unclaimed > 0 {"))
     // AND IT SAYS WHAT IT IS COUNTING. The figure is one per CARD - checkouts with something still
     // running in them (`running`) - and beside four counts of sessions, under a word the cards
     // spend on a count of PROCESSES, "4 leftovers" read as four processes: a single project with
@@ -469,62 +398,18 @@ func runGhostBoardChecks() {
     // `4 projects with leftov…` (380pt, 2026-09-03). The counted noun stays `projects`, which is
     // the whole of what the change above bought; the preposition is what went.
     check("the summary count names its unit, the figure being one per checkout rather than per job",
-          page.contains("L(unclaimed == 1 ? \"leftover project\" : \"leftover projects\"),")
-              && page.contains("colour: TallyColor.warning)"))
-    // THE PAGE ASKS ABOUT BOTH KINDS OF CARD BEFORE IT CALLS ITSELF EMPTY. It used to ask only
-    // whether there were session rows, so the state these cards exist for - the last session closed
-    // and the dev server still running - reached the branch that draws one quiet line, and the card,
-    // the counts and the controls went with it (`SessionBoardGhosts.board`).
-    check("the page decides what it is out of the sessions AND the unclaimed cards",
-          page.contains("SessionBoardGhosts.board(sessions: board.count,")
-              && page.contains("case .nothing:") && page.contains("if state == .cards {")
-              && !page.contains("if board.isEmpty {"))
-    // AND IT COUNTS THE CARDS RATHER THAN WHAT IS STILL RUNNING IN THEM. Asked with the summary's
-    // own figure, a machine whose whole reading was a finished reclaim answered "nothing is
-    // running": one quiet line, with the filter control gone and no way back to All to see the card
-    // that does exist (codex review of a54059c). The summary keeps its own question.
-    check("…counted over the cards, the ones kept for a record alone included",
-          page.contains("unclaimed: everyUnclaimed.count, seats: seats.count)")
-              && page.contains("let running = SessionBoardGhosts.running(everyUnclaimed)"))
+          machine.contains("L(leftovers == 1 ? \"leftover project\" : \"leftover projects\")")
+              && machine.contains("let leftovers = SessionBoardGhosts.running(unclaimed)"))
+    // The page shows the folded "This Mac" section when there is a window or leftover work to report,
+    // and the count is taken over every unclaimed card (the filter that narrowed it is gone).
+    check("the machine section is drawn when there is a window or leftover work, from the one list of unclaimed cards",
+          page.contains("if !roster.rows.isEmpty || !sessionUnclaimedCards.isEmpty {")
+              && page.contains("unclaimed: sessionUnclaimedCards,"))
     // ONE SPELLING OF THE SET, because two surfaces take it: the page seats it and the drag freezes
     // it, and two readings would freeze a drag against a set the page never drew.
-    check("both the page and the drag read the unclaimed cards from one place",
+    check("the unclaimed cards are read from one place, which the page hands the machine section",
           page.contains("var sessionUnclaimedCards: [ProjectLoad]")
-              && page.contains("let everyUnclaimed = sessionUnclaimedCards")
-              && page.contains("sessionsGrid(seating, listed: listed, unclaimed: seated,"))
-    // AND WHAT THE DRAG FREEZES IS THE ARRAY THE GRID WAS LAID OUT FROM, handed down rather than
-    // read again at the grab. It used to ask the page's property inside `onChanged`, which reads
-    // the sampler live: the grab lands a frame or more after the body that drew the board, so a
-    // stray ending in between froze the drag against a set the page had never drawn (codex review
-    // of a54059c). The store is not reachable from the gesture at all any more.
-    check("the drag carries the very list the grid drew, not a fresh reading of the store",
-          grid.contains("func sessionsReorderGesture(listed: [SessionRosterStore.SessionRow],")
-              && grid.contains("unclaimed: [ProjectLoad],\n"
-                               + "                                footnotes: [String: ProjectLoad])"
-                               + " -> some Gesture {")
-              && grid.contains("location: value.location, frozen: board,\n"
-                               + "                        unclaimed: unclaimed,"
-                               + " footnote: footnotes[row.id],")
-              && !grid.contains("unclaimed: sessionUnclaimedCards)")
-              && grid.contains("sessionsReorderGesture(listed: listed, board: board,\n"
-                               + "                                                    unclaimed:"
-                               + " unclaimed, footnotes: footnotes))"))
-    // AND THE SET IS HELD STILL WHILE A CARD IS IN FLIGHT, exactly as the roster is: the strays are
-    // sampled every two seconds, and one appearing or ending mid-carry would insert or remove a card
-    // in the grid under the pointer - moving every card after it and re-hit-testing the drag against
-    // seats nobody was aiming at.
-    check("the drag freezes the unclaimed cards along with the board it started on",
-          grid.contains("let unclaimed: [ProjectLoad]")
-              && page.contains("let seated = sessionLift?.unclaimed ?? everyUnclaimed"))
-    // AND THE FLOATING COPY IS A COPY. It was built with no footnote at all, so a card carrying one
-    // lost a line the instant it left its seat - it shrank and jumped under the pointer - and where
-    // the mark was on those leftovers rather than on the session, the flame went out for the whole
-    // carry (codex review of b226640). Taken from the pass that drew the grid, not recomputed.
-    check("the copy in the hand carries the footnote the grab found on that card",
-          grid.contains("let footnote: ProjectLoad?")
-              && grid.contains("let footnotes = sessionCardFootnotes(cards)")
-              && grid.contains("unclaimed: unclaimed, footnote: footnotes[row.id],")
-              && grid.contains("unclaimed: lift.footnote,"))
+              && page.contains("unclaimed: sessionUnclaimedCards,"))
     // AND THE MACHINE'S FLAME IS FROZEN WITH THEM, WHOLE. It was frozen in PART for a day, which is
     // worse than either extreme: the copy's leftovers read the grab's answer while the copy's own
     // headline and every seated card read the mark live, so a sampler tick that moved the mark
@@ -599,23 +484,6 @@ func runGhostBoardChecks() {
           drawn(.unclaimed(api)) == SessionBoardGhosts.FlamePlacement(seat: .unclaimed(api))
               && SessionBoardGhosts.placement(.unclaimed(tally), carrying: carried, footnote: nil)
                   == SessionBoardGhosts.FlamePlacement(seat: .unclaimed(tally)))
-    check("the drag freezes the whole mark and both surfaces read it from there",
-          grid.contains("let mark: SessionBoardGhosts.Mark?")
-              && grid.contains("mark: sessionMarkedCard)")
-              // ASKED WHETHER THERE IS A LIFT, not whether the lift HAS a mark: `sessionLift?.mark
-              // ?? sessionMarkedCard` cannot express "the machine had nothing marked when the hand
-              // closed", so a grab made in that state fell back to the live reading and the seats
-              // went on following a mark the copy in the hand had stopped following (codex review
-              // of 34b4147).
-              && grid.contains("SessionBoardGhosts.placement("
-                               + "sessionLift.map(\\.mark) ?? sessionMarkedCard,")
-              && !grid.contains("sessionLift?.mark ??")
-              && grid.contains("SessionBoardGhosts.placement(lift.mark, carrying: lift.id,")
-              && grid.contains("marked: flame.carriedHeadline,")
-              && grid.contains("unclaimedMarked: flame.carriedLeftovers)"))
-    check("…and nothing on the copy asks the machine again while the hand is closed",
-          !grid.contains("marked: sessionMarkedCard == .session(lift.id)")
-              && !grid.contains("footnoteMarked"))
     // The reclaim rows are kept by a store the page reads, so what a card is kept FOR is stated
     // where the cards are decided rather than left to the view that draws them.
     check("a card is kept for what this app is watching and what it has done",
@@ -625,7 +493,7 @@ func runGhostBoardChecks() {
     // longer uses the bare word anywhere - which is what stopped it meaning two things at once.
     check("a session's own re-parented jobs are called background jobs on the card",
           card.contains("backgroundUnit: L(\"background jobs\")"))
-    for source in [page, grid, ghost, card] {
+    for source in [page, machine, ghost, card] {
         check("…and the bare word is on no surface of this page",
               !source.contains("L(\"background\")"))
     }
@@ -638,28 +506,24 @@ func runGhostBoardChecks() {
     // 2026-09-03). Both halves are pinned, because either alone comes back as the same defect.
     check("the flame is one shared glyph, drawn only on the card that wears it",
           state.contains("static var flameMark: some View")
-              && state.contains("if marked { Self.flameMark }")
+              && machine.contains("if marked { SessionCardView.flameMark }")
               && ghost.contains("if marked { SessionCardView.flameMark }"))
     check("…and nothing is reserved for it, in either card, at any width",
-          !state.contains("flameSlot") && !ghost.contains("flameSlot")
+          !state.contains("flameSlot") && !machine.contains("flameSlot") && !ghost.contains("flameSlot")
               && !state.contains(": .clear)"))
-    /// The headline alone, cut out of the card: this file draws several rows, and "the title comes
-    /// before the Spacer" asked of the whole of it would be green for any of them.
-    let headline = (state.components(separatedBy: "var sessionCardHeadline: some View {")
+    /// The load line alone, cut out of the section's file: that file draws several things, and "the
+    /// title comes before the mark" asked of the whole of it would be green for any of them.
+    let headline = (machine.components(separatedBy: "private func line(")
         .dropFirst().first ?? "").components(separatedBy: "\n    }").first ?? ""
-    check("the harness really cut out the headline", headline.contains("stateDot"))
-    // AT THE TRAILING END, PAST THE SPACER, IN FRONT OF THE GRIP: the place on this row where things
-    // already come and go, so the title keeps the leading edge whatever else the row is carrying.
+    check("the harness really cut out the headline", headline.contains("Text(row.title)"))
+    // AFTER THE TITLE, WHICH TAKES THE ROOM: the title keeps the leading edge whatever else the line carries.
     func before(_ first: String, _ second: String, in text: String) -> Bool {
         guard let a = text.range(of: first), let b = text.range(of: second) else { return false }
         return a.lowerBound < b.lowerBound
     }
-    check("the title leads the headline and the mark comes after the spacer",
-          before("Text(row.title)", "Spacer(minLength: 6)", in: headline)
-              && before("Spacer(minLength: 6)", "if marked { Self.flameMark }", in: headline))
-    check("…immediately in front of the grip, which is the other thing that comes and goes there",
-          before("if marked { Self.flameMark }", "if showsDragHandle { dragHandle }",
-                 in: headline))
+    check("the title leads the headline and the mark comes after the title's room",
+          before("Text(row.title)", ".frame(maxWidth: .infinity, alignment: .leading)", in: headline)
+              && before(".frame(maxWidth: .infinity, alignment: .leading)", "if marked { SessionCardView.flameMark }", in: headline))
     // The unclaimed card has no grip, so the mark sits in that same place with nothing after it -
     // and the name still leads, exactly as it does one card over.
     let ghostHead = (ghost.components(separatedBy: "private var headline: some View {")
@@ -673,11 +537,13 @@ func runGhostBoardChecks() {
     // AND THE GRID ASKS WHICH KIND OF CARD THE ONE ANSWER LANDED ON, rather than marking the
     // sessions first and handing the leftovers whatever was left over: one comparison, both kinds
     // of card in it (`SessionBoardGhosts.marked`).
-    check("each card asks the one answer whether it is the card",
-          grid.contains("marked: marked == .session(row.id)")
-              && grid.contains("marked: marked == .unclaimed(project.root)")
-              && !grid.contains("orphanedMark")
-              && grid.contains("marked: flame.carriedHeadline,"))
+    check("each row asks the one answer whether it is the one",
+          machine.contains("marked: mark == .session(row.id)")
+              && machine.contains("marked: mark == .unclaimed(project.root)")
+              && !machine.contains("orphanedMark"))
+    check("…and a flame on the session lights the reading it is about, not the leftovers' count, through the one spelling",
+          card.contains("SessionLeftoversMark(project: leftovers,"
+                        + " flamed: unclaimedMarked)"))
     check("…and the leftovers are handed in on what they alone are spending",
           page.contains("cpuPercent: $0.strayCpuPercent, unclaimed: true"))
     // AND WHERE THE LEFTOVERS ARE A MARK ON THE TREND ROW, THE FLAME IS DRAWN BESIDE THEIR COUNT.
@@ -689,10 +555,6 @@ func runGhostBoardChecks() {
           footnote.contains("if flamed { SessionCardView.flameMark }")
               && before("Text(verbatim: \"\\(project.strayProcesses)\")",
                         "if flamed { SessionCardView.flameMark }", in: footnote))
-    check("…asked of the project rather than of the session sitting above it",
-          grid.contains("unclaimedMarked: footnote.map { marked == .unclaimed($0.root) }")
-              && card.contains("SessionLeftoversMark(project: leftovers,"
-                               + " flamed: unclaimedMarked)"))
     // AND THE SESSION'S OWN CPU FIGURE IS WHAT THE FLAME LIGHTS WHEN IT IS THE SESSION'S. The mark
     // names a card; the amber on the figure names which of that card's readings earned it, which is
     // always the cores because that is what the heaviest checkout is decided on.
@@ -804,11 +666,11 @@ func runGhostBoardChecks() {
     // ASKED OF EVERY SOURCE THIS SUITE HAS OPEN, which is what the name claims and what the list
     // did not do: `card` and `state` are two more surfaces of this same page and were sitting in
     // this file unread by it (codex review of 85a6319).
-    for source in [page, grid, ghost, footnote, session, card, state] {
+    for source in [page, machine, ghost, footnote, session, card, state] {
         check("…and no surface of this page still looks the retired word up",
               !source.contains("L(\"unclaimed\")"))
     }
     check("…the count beside the board saying it in the same vocabulary its cards do",
-          page.contains("L(unclaimed == 1 ? \"leftover project\"")
+          machine.contains("L(leftovers == 1 ? \"leftover project\"")
               && ((strings["unclaimed"] as? [String: Any]) == nil))
 }

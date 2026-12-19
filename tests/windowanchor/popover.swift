@@ -85,7 +85,7 @@ func checkPopoverAnchor() {
 
     // 12c. AND THE CONTROLLER IS BUILT THAT WAY. Read off the source for the same reason as
     //      everything above: the status item's window cannot be driven from here.
-    // Read as ONE source across the controller's three files (`statusControllerFiles`, stated in
+    // Read as ONE source across the controller's four files (`statusControllerFiles`, stated in
     //      main.swift with the reason).
     let statusSource = statusControllerSource
     func precedes(_ first: String, _ second: String, in body: String) -> Bool {
@@ -121,7 +121,7 @@ func checkPopoverAnchor() {
     //      app, so it watches for one globally from the moment it shows until the close.
     check("the showing puts an unpinned panel away before the popover goes up",
           precedes("PinnedPanelController.shared.hide()", "decoyAnchorViewForShow(button: button)", in: toggle)
-              && precedes("if SettingsStore.shared.isUsagePanelPinned {\n",
+              && precedes("if SettingsStore.shared.isUsagePanelPinned, SettingsStore.shared.pinnedStyle != .edge {\n",
                           "            return\n        }\n", in: toggle)
               && precedes("            return\n        }\n", "PinnedPanelController.shared.hide()", in: toggle))
     func bodyOf(_ signature: String) -> String {
@@ -130,11 +130,67 @@ func checkPopoverAnchor() {
         else { return "" }
         return String(statusSource[start.upperBound ..< end.lowerBound])
     }
+    let edge = bodyOf("func openEdgeDetail(providerID:")
+    check("edge details point to the strip's screen and open beside it without unpinning",
+          precedes("edgeHostScreen = NSScreen.screens.first", "decoyAnchorViewForShow(rect: anchor)", in: edge)
+              && edge.contains("preferredEdge: inward") && !edge.contains("unpin()")
+              && !edge.contains("PinnedPanelController.shared.hide()"))
+    let strip = code(of: "Tally/MenuBar/EdgeStripController.swift")
+    let stripView = code(of: "Tally/Views/EdgeStrip/EdgeStripView.swift")
+    let conversations = code(of: "Tally/MenuBar/EdgeStripDetail.swift") + code(of: "Tally/Views/EdgeStrip/ConversationPickerView.swift")
+    check("the terminal opens the same inline picker on hover and click, with no intermediate label",
+          stripView.contains(".onTapGesture { onClick(state.rings.count) }") &&
+          stripView.contains("if let picker { return layout.detail(at: rings.count") &&
+          !stripView.contains("orbHint(") && !stripView.contains("Text(state.orbDetail)") &&
+          strip.contains("let showPicker = isVisible && state.replyShown") &&
+          strip.contains("if showPicker && state.picker == nil") &&
+          strip.contains("let card = state.openFrame, layout.hoverArea(card).contains(point)"))
+    check("the compact tabs reveal the search field only on request and pin before editing",
+          conversations.contains("if picker.searchOpen {") && conversations.contains("picker.searchOpen = true") &&
+          conversations.contains("if pinned, WindowSnapshot.directory == nil { searching = true }") &&
+          conversations.contains("if !pinned { pin() }"))
+    check("the mouse picker is scrollable, never jumps a single wait and rechecks the destination",
+          !conversations.contains("NSMenu(") && !conversations.contains("waiting.count == 1, let row") &&
+          conversations.contains("ScrollView {") && conversations.contains(".frame(height: 48)") &&
+          conversations.contains("guard !DemoUsage.isActive") && conversations.contains("live.childPid == row.childPid") &&
+          conversations.contains("live.directory == row.directory") && conversations.contains("No supervised sessions are running"))
+    check("the selected section shares the strip silhouette until dismissal",
+          strip.contains("self.expand(i)") && strip.contains("guard state.expanded == nil, let panel") &&
+          strip.contains("addGlobalMonitorForEvents(matching: presses)") &&
+          stripView.contains("EdgeUsageDetail(ring: target") && stripView.contains("ConversationPickerView(picker: picker, pinned: state.replyPinned") &&
+          stripView.contains(".clipShape(silhouette)"))
+    for count: UInt8 in [1, 2, 3] {
+        var hover = FfiEdgeHoverState(shown: nil, pinned: nil, pending: nil)
+        func drive(_ events: FfiEdgeHoverEvent...) {
+            for event in events { hover = edgeHoverStep(state: hover, event: event).state }
+        }
+        drive(.ringClicked(ring: 0), .ringEntered(ring: count), .openTimerFired,
+              .ringClicked(ring: count), .pointerLeft, .closeTimerFired)
+        check("reply replaces the provider pin and stays visible after exit with \(count) meters",
+              hover.shown == count && hover.pinned == count)
+        drive(.ringEntered(ring: 0), .openTimerFired, .pointerLeft, .closeTimerFired)
+        check("leaving a preview restores the pinned reply", hover.shown == count && hover.pinned == count)
+        drive(.ringClicked(ring: count), .pointerLeft, .closeTimerFired)
+        check("a second click releases the reply pin", hover.shown == nil && hover.pinned == nil)
+    }
+    check("the reply shortcut bypasses the tabbed popover and a usage row targets its account",
+          strip.contains("expand(index ?? state.rings.count, account: account)") && !strip.contains("EdgeStripDetail.open(")
+              && !edge.contains(".sessions") && edge.contains("popoverTab.tab = .usage")
+              && edge.contains("popoverTab.detailAccount = accountID")
+              && edge.contains("popoverTab.detailRequest = UUID()"))
+    let retired = bodyOf("private func retireDecoyAnchor()")
+    check("the menu-bar popover cannot inherit an old edge target",
+          retired.contains("edgeHostScreen = nil") && retired.contains("popoverTab.detailProvider = nil")
+              && retired.contains("popoverTab.detailAccount = nil"))
     let watch = bodyOf("private func watchOutsidePresses()")
     check("…and once shown it watches for a press in another app, which closes it",
           precedes("popover.show(relativeTo:", "watchOutsidePresses()", in: toggle)
               && watch.contains("NSEvent.addGlobalMonitorForEvents(")
               && watch.contains("popover.performClose(nil)"))
+    check("…but a question open on the popover is answered there: the press-away watch stands down, the popover holds still while it is up, and any real close withdraws it first",
+          watch.contains("guard self?.popoverWindow?.attachedSheet == nil else { return }")
+              && statusSource.contains("self.popover.behavior = up ? .applicationDefined : .transient")
+              && statusSource.contains("CentredAlert.cancel(on: self?.popoverWindow)"))
     check("…and every close takes the watch down with the decoy",
           bodyOf("private func retireDecoyAnchor()").contains("stopWatchingOutsidePresses()")
               && bodyOf("private func stopWatchingOutsidePresses()").contains("NSEvent.removeMonitor("))
@@ -179,7 +235,7 @@ func checkPopoverAnchor() {
           statusSource.components(separatedBy: "NSApp.activate").count == 2)
 
     // THE DECOY ITSELF: ours, invisible, and unable to eat a click meant for the item under it.
-    guard let decoyStart = statusSource.range(of: "private func decoyAnchorViewForShow(button: NSStatusBarButton)"),
+    guard let decoyStart = statusSource.range(of: "func decoyAnchorViewForShow(rect anchorRect: NSRect)"),
           let decoyEnd = statusSource.range(of: "\n    }\n",
                                             range: decoyStart.upperBound ..< statusSource.endIndex)
     else {
@@ -235,7 +291,7 @@ func checkPopoverAnchor() {
     check("…and the decoy's frame is written from the raised rectangle in both places",
           statusSource.components(separatedBy: "StatusAnchor.decoyRect(for: itemRect)").count == 3
               && feed.contains("StatusAnchor.decoyRect(for: itemRect)")
-              && decoy.contains("StatusAnchor.decoyRect(for: itemRect)"))
+              && statusSource.contains("return decoyAnchorViewForShow(rect: StatusAnchor.decoyRect(for: itemRect))"))
     let item = CGRect(x: 1700, y: 1128, width: 44, height: 24)
     let raised = StatusAnchor.decoyRect(for: item)
     check("the decoy is raised by the arrow's room less the gap that stays, nothing else moves",
@@ -244,7 +300,7 @@ func checkPopoverAnchor() {
     check("…and the panel is left a gap between 1 and 4pt under the menu bar",
           StatusAnchor.panelGap >= 1 && StatusAnchor.panelGap <= 4)
 
-    guard let followStart = statusSource.range(of: "private var anchorMayBeFollowed: Bool"),
+    guard let followStart = statusSource.range(of: "var anchorMayBeFollowed: Bool"),
           let followEnd = statusSource.range(of: "\n    }\n",
                                              range: followStart.upperBound ..< statusSource.endIndex)
     else {
@@ -261,7 +317,7 @@ func checkPopoverAnchor() {
 
     // A RESIZE IS JUST A RESIZE AGAIN. It re-places the surface against the decoy, which is where the
     // surface belongs, so there is nothing to undo afterwards.
-    guard let applyStart = statusSource.range(of: "private func applyPopoverSize(_ size: CGSize)"),
+    guard let applyStart = statusSource.range(of: "private func applyReportedPopoverSize()"),
           let applyEnd = statusSource.range(of: "\n    }\n",
                                             range: applyStart.upperBound ..< statusSource.endIndex)
     else {
@@ -270,12 +326,52 @@ func checkPopoverAnchor() {
     }
     let apply = String(statusSource[applyStart.upperBound ..< applyEnd.lowerBound])
     check("a report of the size the popover already is applies nothing",
-          apply.contains("guard ResizeAnchor.needsResize(from: self.popover.contentSize, to: size)"))
+          apply.contains("guard ResizeAnchor.needsResize(from: popover.contentSize, to: size)"))
     check("…and a real one writes the size, then hands the anchor back",
-          precedes("self.popover.contentSize = size", "self.fitShownPopoverToScreen()", in: apply))
+          precedes("popover.contentSize = size", "fitShownPopoverToScreen()", in: apply))
     check("…moving nothing itself, which is what three rounds of this pass used to do",
           !apply.contains("setFrameOrigin") && !apply.contains("setContentSize"))
-    guard let fitStart = statusSource.range(of: "private func fitShownPopoverToScreen()"),
+
+    // A CLOSED POPOVER IS NEVER WRITTEN TO. Its content stays attached to an off-screen window and
+    // keeps reporting, and a contentSize write lays that content out synchronously for nobody. The
+    // report is remembered and the one write site is flushed before every show, the shape
+    // `SurfaceSizer` has. This is a backstop, not the B-6049 cure (the Usage scroll content's width,
+    // pinned below): a content size that never settles then costs power, not a popover that will not open.
+    let report = bodyOf("private func applyPopoverSize(_ size: CGSize)")
+    check("a report is remembered and applied only while the popover is shown",
+          report.contains("reportedPopoverSize = size")
+              && precedes("self.popover.isShown", "self.applyReportedPopoverSize()", in: report))
+    check("…and the popover's contentSize is written in exactly one place, inside the flush",
+          statusSource.components(separatedBy: "popover.contentSize =").count == 2
+              && apply.contains("popover.contentSize = size"))
+    let showCount = statusSource.components(separatedBy: "popover.show(relativeTo:").count - 1
+    let flushCount = statusSource.components(separatedBy: "applyReportedPopoverSize()").count - 1
+    check("…every show is preceded by a flush of the last reported size",
+          showCount == 3 && flushCount == 1 + 1 + showCount
+              && statusSource.components(separatedBy: "applyReportedPopoverSize()\n            popover.show(relativeTo:")
+                  .count - 1 == 2
+              && statusSource.contains("applyReportedPopoverSize()\n        popover.show(relativeTo:"))
+    check("…the toggle among them, so a popover opens at the size the content last reported",
+          precedes("applyReportedPopoverSize()", "popover.show(relativeTo:", in: toggle))
+
+    // THE USAGE PAGE'S SCROLL CONTENT IS PINNED TO `scrollContentWidth` (B-6049, the cause). A member
+    // that fills the width and takes its height from it (the private build's square machine tiles)
+    // made the page narrower and shorter when a legacy scroller appeared, which removed the scroller:
+    // no fixpoint, the panel laid out twice per display cycle at ~70% CPU. Read off the code of the
+    // one ScrollView whose content ends in `overlayStrip`; the pin sits after it and before the
+    // scroll view's own `.frame(width: popoverWidth`.
+    let rootCode = code(of: "Tally/Views/PopoverRootView.swift")
+    let usagePin = ".frame(width: scrollContentWidth, alignment: .leading)"
+    check("the Usage page's scroll content is pinned to scrollContentWidth, after the strip and before the scroll view's own width",
+          rootCode.components(separatedBy: "overlayStrip.id(").count == 2
+              && precedes("overlayStrip.id(", usagePin, in: rootCode)
+              && precedes(usagePin, ".frame(width: popoverWidth", in:
+                              String(rootCode[rootCode.range(of: "overlayStrip.id(")!.upperBound...])))
+    check("…and left-aligned inside a full-width frame, so a narrower page does not centre",
+          precedes(usagePin, ".frame(maxWidth: .infinity, alignment: .leading)", in: rootCode)
+              && precedes(".frame(maxWidth: .infinity, alignment: .leading)", ".frame(width: popoverWidth", in:
+                              String(rootCode[rootCode.range(of: usagePin)!.upperBound...])))
+    guard let fitStart = statusSource.range(of: "func fitShownPopoverToScreen()"),
           let fitEnd = statusSource.range(of: "\n    }\n",
                                           range: fitStart.upperBound ..< statusSource.endIndex)
     else {
@@ -347,7 +443,7 @@ func checkPopoverAnchor() {
     // The content still fits the display the SURFACE is on, not the one the anchor has wandered to.
     check("the content is fitted to the display the popover is standing on",
           statusSource.contains("hostScreen: { [weak self] in self?.contentHostScreen() }"))
-    guard let hostStart = statusSource.range(of: "private func contentHostScreen() -> NSScreen?"),
+    guard let hostStart = statusSource.range(of: "func contentHostScreen() -> NSScreen?"),
           let hostEnd = statusSource.range(of: "\n    }\n",
                                            range: hostStart.upperBound ..< statusSource.endIndex)
     else {

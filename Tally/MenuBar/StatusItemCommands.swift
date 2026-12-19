@@ -26,10 +26,12 @@ extension StatusItemController {
     /// Unpinning rather than merely hiding keeps the state honest: the window's footer button reads
     /// "Pin on top" again, which is exactly what it now does.
     static func unpin() {
-        guard SettingsStore.shared.isUsagePanelPinned else { return }
-        SettingsStore.shared.isUsagePanelPinned = false
-        PinnedPanelController.shared.applyPinLevel()
+        if SettingsStore.shared.isUsagePanelPinned {
+            SettingsStore.shared.isUsagePanelPinned = false
+            PinnedPanelController.shared.applyPinLevel()
+        }
         PinnedPanelController.shared.hide()
+        EdgeStripController.shared.hide()
     }
 
     private func setPinned(_ pinned: Bool) {
@@ -90,9 +92,12 @@ extension StatusItemController {
         menu.addItem(welcome)
         // Always listed, dev builds included, so the entry can be seen and clicked there too;
         // what a click does depends on whether the updater is live (`checkForUpdates`).
-        let check = NSMenuItem(title: String(localized: "Check for Updates…", bundle: AppLocale.bundle),
-                               action: #selector(checkForUpdates), keyEquivalent: "")
-        check.target = self
+        // A dev build has no feed, so the item says so and is disabled instead of opening an alert.
+        let updaterLive = UpdateAvailability.shared.updaterActive
+        let check = NSMenuItem(title: String(localized: updaterLive ? "Check for Updates…" : "Development builds don't check for updates",
+                                             bundle: AppLocale.bundle),
+                               action: updaterLive ? #selector(checkForUpdates) : nil, keyEquivalent: "")
+        if updaterLive { check.target = self } else { check.isEnabled = false }
         menu.addItem(check)
         menu.addItem(.separator())
         let quit = NSMenuItem(title: String(localized: "Quit Tally", bundle: AppLocale.bundle),
@@ -103,17 +108,14 @@ extension StatusItemController {
     }
 
     /// `-TallyStatusMenuCapture YES` (demo or dev builds only): pop the secondary-click menu at
-    /// launch so it can be photographed without a synthesized click. `-TallyStatusMenuCapture alert`
-    /// runs the Check for Updates item's own handler instead, for a shot of what a click shows.
+    /// launch so it can be photographed without a synthesized click.
     func showMenuForCaptureIfAsked() {
         let key = "TallyStatusMenuCapture"
         guard DemoUsage.isActive || BuildVariant.isDev, CaptureLaunch.carries(key),
               let button = statusItem?.button else { return }
-        let clicksCheck = UserDefaults.standard.string(forKey: key)?.lowercased() == "alert"
         // Delayed: for the first moments of a launch the status item's button has no window on
         // screen, and then a strip not yet painted, so a menu popped early anchors to the wrong spot.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            if clicksCheck { return self.checkForUpdates() }
             // Also listed to a text file when a window snapshot is running: a background launch has
             // no menu on screen to photograph (see `PinnedStripMenu.list`).
             PinnedStripMenu.list(self.makeMenu(), as: "status-menu")
@@ -122,17 +124,9 @@ extension StatusItemController {
     }
 
     /// A live updater checks for real, the same path as Settings' Check Now. A dormant one (a dev
-    /// build has no feed) says so in a one-button alert rather than doing nothing; `CentredAlert`
-    /// activates the app first, without which a menu-bar app's alert opens behind other apps.
+    /// build has no feed) never gets here: its menu item is disabled (`makeMenu`).
     @objc private func checkForUpdates() {
-        guard UpdateAvailability.shared.updaterActive else {
-            let alert = NSAlert()
-            alert.messageText = String(localized: "Development builds don't check for updates.",
-                                       bundle: AppLocale.bundle)
-            alert.addButton(withTitle: String(localized: "OK", bundle: AppLocale.bundle))
-            _ = CentredAlert.run(alert)
-            return
-        }
+        guard UpdateAvailability.shared.updaterActive else { return }
         UpdaterController.shared.checkForUpdates()
     }
 

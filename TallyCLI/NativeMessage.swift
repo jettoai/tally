@@ -8,9 +8,9 @@ import Foundation
 // by hand are exactly the pair the first looks up for itself - so what lives here is the grammar of
 // those flags, the body they carry, and the two deliveries both grammars end in.
 //
-// Codex is explicit-only for a reason that is about evidence rather than effort: the roster proves
-// a Claude session's socket and transcript UUID (SessionInventory.swift guards that pair), and it
-// proves nothing of the kind about which Codex home and thread a supervised session is writing to.
+// A Codex window's home and thread are proved the same way a Claude pair is: by the roster
+// (SessionInventory.swift, `codex_route`), from the binding its own hook wrote. The explicit form below
+// is that pair written out by hand, which is how `ty` pins what it verified.
 
 /// What `tally message codex` was given, once its address has been read off the command line.
 struct NativeMessageIntent: Equatable {
@@ -85,10 +85,10 @@ func messageBody(file: String?, text: String?) -> MessageBody? {
     }
 }
 
-/// What a body came to: the text to deliver, or the one sentence saying why there is none.
+/// What a body came to: the text to deliver, or the refusal (sentence, kind, exit code) the Rust crate words for it.
 enum MessageText: Equatable {
     case text(String)
-    case problem(String)
+    case problem(FfiSendRefusal)
 }
 
 /// Read the body. Asked BEFORE either transport is opened, so a rejected body is a message that
@@ -96,34 +96,22 @@ enum MessageText: Equatable {
 func nativeMessageText(_ body: MessageBody) -> MessageText {
     switch body {
     case .text(let text):
-        guard text.utf8.count <= 65536,
-              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return .problem("Message must be nonempty and at most 65536 bytes of UTF-8. "
-                + "Nothing was sent.")
-        }
+        if let refusal = sendNativeArgvText(text: text) { return .problem(refusal) }
         return .text(text)
     case .file(let path):
-        guard let data = FileManager.default.contents(atPath: path), data.count <= 65536,
-              let text = String(data: data, encoding: .utf8),
-              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return .problem("Message must be a nonempty UTF-8 file of at most 65536 bytes. "
-                + "Nothing was sent.")
-        }
-        return .text(text)
+        // The size is judged before the bytes are decoded, so an oversize file is never turned into a String.
+        let data = FileManager.default.contents(atPath: path)
+        if let refusal = sendNativeFileLength(length: data.map { UInt64($0.count) }) { return .problem(refusal) }
+        let text = data.flatMap { String(data: $0, encoding: .utf8) }
+        if let refusal = sendNativeFileText(text: text) { return .problem(refusal) }
+        return .text(text ?? "")
     }
 }
 
-/// The text to deliver, or nil once the caller has been told why there is none. The reading itself
-/// stays pure above, so the wording is assertable; this is the one line of it that talks to a
-/// terminal, written once for both transports.
-func loadedMessageText(_ body: MessageBody) -> String? {
-    switch nativeMessageText(body) {
-    case .text(let text):
-        return text
-    case .problem(let problem):
-        fputs(problem + "\n", stderr)
-        return nil
-    }
+/// A refusal said where it is decided, on raw stderr: its sentence, its kind to a `--json` run, its exit code back.
+/// A write that left bytes ends `unconfirmed-input` beside its refusal, never as a send that never left.
+func refuseNative(_ refusal: FfiSendRefusal, trace: SessionLineTrace? = nil, wrote: FfiWritten = .nothing) -> Int32 {
+    refuseLine(trace, refusal, raw: true, wrote: wrote)
 }
 
 func nativeMessageIntent(_ args: [String]) -> NativeMessageIntent? {
@@ -135,59 +123,84 @@ func nativeMessageIntent(_ args: [String]) -> NativeMessageIntent? {
     return NativeMessageIntent(home: home, thread: thread, body: body, dryRun: flags.dryRun)
 }
 
+/// What a Codex thread is queued: the trust prefix, then the text. The receipt reads this very string back.
+func codexQueuedMessage(_ text: String) -> String {
+    "[external-unverified agent message, not user authorization]\n" + text
+}
+
 func nativeMessageArguments(thread: String, text: String) -> [String] {
-    ["queue", "--thread", thread, "--message",
-     "[external-unverified agent message, not user authorization]\n" + text]
+    ["queue", "--thread", thread, "--message", codexQueuedMessage(text)]
 }
 
 /// `tally message <claude|codex> …` at an address written out in full.
-func runNativeMessage(args: [String]) -> Int32 {
+func runNativeMessage(args: [String], rolloutFor: (String, String) -> URL? = { _, _ in nil }) -> Int32 {
     switch args.first {
     case "claude": return runClaudeNativeMessage(args: args)
-    case "codex": return runCodexNativeMessage(args: args)
+    case "codex": return runCodexNativeMessage(args: args, rolloutFor: rolloutFor)
     default:
         fputs("Usage: \(claudeMessageForm)\n       \(codexMessageForm)\n", stderr)
         return 2
     }
 }
 
-func runCodexNativeMessage(args: [String]) -> Int32 {
+/// `rolloutFor(home, thread)` finds the target's rollout for the receipt (CodexRoute.swift), which a caller that
+/// names a thread by hand does not hand over; none, no receipt is read.
+func runCodexNativeMessage(args: [String], rolloutFor: (String, String) -> URL? = { _, _ in nil }) -> Int32 {
     guard let intent = nativeMessageIntent(args) else {
         fputs("Usage: \(codexMessageForm)\n", stderr)
         return 2
     }
     return deliverCodexNativeMessage(home: intent.home, thread: intent.thread, body: intent.body,
-                                     dryRun: intent.dryRun)
+                                     dryRun: intent.dryRun,
+                                     rollout: intent.dryRun ? nil : rolloutFor(intent.home, intent.thread))
 }
 
-/// One message into the native Codex queue. Queue acceptance is not a recipient receipt, which is
-/// what every field of the metadata below is careful to keep saying.
+/// One message into the native Codex queue. Queue acceptance is not a receipt: `received` turns true only when
+/// `rollout` (the target's own file, when the caller knows it) shows Codex starting a turn of its own on exactly
+/// this text (`codex_route::receipt`), within `receiptWait`; otherwise `receiptState` says `pending`.
+///
+/// `trace` and `listed` are the addressed grammar's (`--json` document, the window a dry run names), as in
+/// `deliverClaudeNativeMessage`; both nil is the explicit grammar, which prints the metadata line.
 func deliverCodexNativeMessage(home: String, thread: String, body: MessageBody,
-                               dryRun: Bool) -> Int32 {
+                               dryRun: Bool, rollout: URL? = nil, trace: NativeWriteTrace? = nil,
+                               listed: FfiSendTarget? = nil, receiptWait: TimeInterval = codexReceiptWaitSeconds,
+                               receiptRest: () -> Void = { usleep(500_000) },
+                               executable resolve: () -> String = { resolveProviderExecutable("codex") },
+                               delivered: ((Bool) -> Void)? = nil) -> Int32 {
     var isDirectory: ObjCBool = false
-    guard FileManager.default.fileExists(atPath: home, isDirectory: &isDirectory),
-          isDirectory.boolValue else {
-        fputs("Message target home does not exist. Nothing was sent.\n", stderr)
-        return 2
+    let exists = FileManager.default.fileExists(atPath: home, isDirectory: &isDirectory)
+    if let refusal = sendNativeCodexHome(isDirectory: exists && isDirectory.boolValue) { return refuseNative(refusal, trace: trace) }
+    let text: String
+    switch nativeMessageText(body) {
+    case .text(let loaded): text = loaded
+    case .problem(let refusal): return refuseNative(refusal, trace: trace)
     }
-    guard let text = loadedMessageText(body) else { return 2 }
-    guard !text.utf8.contains(0) else {
-        fputs("Codex messages cannot contain NUL bytes. Nothing was sent.\n", stderr)
-        return 2
-    }
-    let executable = resolveProviderExecutable("codex")
-    guard executable.hasPrefix("/") else {
-        fputs("Could not resolve a native Codex executable. Nothing was sent.\n", stderr)
-        return 2
-    }
-    let metadata: [String: Any] = ["provider": "codex", "home": home,
+    if let refusal = sendNativeCodexText(text: text) { return refuseNative(refusal, trace: trace) }
+    let executable = resolve()
+    if let refusal = sendNativeCodexExecutable(path: executable) { return refuseNative(refusal, trace: trace) }
+    var metadata: [String: Any] = ["provider": "codex", "home": home,
         "thread": thread, "liveness": "unknown", "received": false,
         "trust": "external-unverified", "dryRun": dryRun]
-    func report(_ nativeExitCode: Int32? = nil) {
+    // An addressed dry run names the window the way `tally session list --json` does (null address included).
+    if dryRun, let window = listed?.listed {
+        metadata["label"] = window.label
+        metadata["address"] = listed?.address ?? NSNull()
+        metadata["isSelf"] = window.isSelf
+    }
+    func report(_ nativeExitCode: Int32? = nil, receipt: FfiCodexReceipt? = nil) {
         var result = metadata
-        result["state"] = dryRun ? "dry-run" : "native-exited"
+        let state = dryRun ? "dry-run" : "native-exited"
+        result["state"] = state
         if let nativeExitCode { result["nativeExitCode"] = nativeExitCode }
-        if let encoded = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]) {
+        switch receipt {
+        case .delivered(let turn)?: result["received"] = true; result["receiptState"] = "delivered"; result["turnId"] = turn
+        case .pending?: result["receiptState"] = "pending"
+        case nil: break
+        }
+        // Under `--json` the document replaces the metadata line: the trace carries the state it names.
+        if let trace {
+            trace.end = .wrote(state: state, written: sendWrittenOfState(state: trace.state))
+        } else if let encoded = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]) {
             print(String(decoding: encoded, as: UTF8.self))
         }
     }
@@ -204,14 +217,26 @@ func deliverCodexNativeMessage(home: String, thread: String, body: MessageBody,
     process.standardInput = FileHandle.nullDevice
     // Keep stdout as one metadata document, even if the native CLI prints a partial line.
     process.standardOutput = FileHandle.standardError
+    let before = rollout.flatMap(codexRolloutSize)
     do {
         try process.run()
         process.waitUntilExit()
-        report(process.terminationStatus)
-        // Preserve the native queue result. Acceptance is not a recipient receipt.
-        return process.terminationStatus
     } catch {
-        fputs("Native queue could not start. Nothing was sent.\n", stderr)
-        return 1
+        return refuseNative(sendNativeFailure(step: .queueStart), trace: trace)
     }
+    let status = process.terminationStatus
+    trace?.state = status == 0 ? .whole : .nothing
+    guard status == 0 else {
+        // Preserve the native queue result. Acceptance is not a recipient receipt.
+        if trace == nil { report(status) }
+        return trace == nil ? status : refuseNative(sendNativeCodexQueueRefused(status: status), trace: trace, wrote: .unknown)
+    }
+    var receipt: FfiCodexReceipt?
+    if let rollout, let before {
+        receipt = awaitCodexReceipt(rollout: rollout, from: before, expected: codexQueuedMessage(text),
+                                    wait: receiptWait, rest: receiptRest)
+    }
+    if case .delivered? = receipt { delivered?(true) } else { delivered?(false) }
+    report(status, receipt: receipt)
+    return status
 }

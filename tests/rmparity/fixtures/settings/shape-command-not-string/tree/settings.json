@@ -1,0 +1,27 @@
+{
+  "model": "opus",
+  "env": {
+    "A": "1",
+    "B": "a/b"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(ls:*)"
+    ],
+    "deny": []
+  },
+  "hooks": {
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "command": 5
+          },
+          {
+            "command": null
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -27,7 +27,7 @@ func runCodexSessionInstall(_ args: [String]) {
     do {
         switch action {
         case "install":
-            guard executable.hasPrefix("/"), FileManager.default.isExecutableFile(atPath: executable) else {
+            guard executable.hasPrefix("/"), isRunnableFile(executable) else {
                 warn("the Tally executable must be an absolute, executable path"); exit(2)
             }
             let command = "'" + executable.replacingOccurrences(of: "'", with: "'\\''") + "' codex-session-hook"

@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-confirm-in-window",
+  "items": [
+    { "id": "rn-confirm-in-window", "decision": "不列", "impact": "操作改善", "reason": "Confirmation questions now appear inside the window you pressed in, not listed because of the public release's item limit." }
+  ]
+}

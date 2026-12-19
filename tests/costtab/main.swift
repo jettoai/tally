@@ -75,10 +75,11 @@ check(code(of: "Tally/MenuBar/StatusItemCommands.swift").contains("showing: sour
 let panel = code(of: "Tally/MenuBar/PinnedPanelController.swift")
 check(panel.contains("showing page: SurfacePage? = nil)") && panel.contains("if let page { surfaceTab.page = page }"),
       "…and the panel adopts both")
-check(panel.contains("var visiblePage: SurfacePage? { isVisible ? surfaceTab.page : nil }")
+check(panel.contains("var visiblePage: SurfacePage? { panel?.isVisible == true ? surfaceTab.page : nil }")
+        && panel.contains("var visibleContentTopLeft: CGPoint? { panel?.isVisible == true ? panel?.contentTopLeft : nil }")
         && code(of: "Tally/MenuBar/MainWindowController.swift")
             .contains("if let page = PinnedPanelController.shared.visiblePage { surfaceTab.page = page }"),
-      "the dashboard retiring the panel takes both back")
+      "the dashboard inherits tab and position from a visible panel, never a hidden panel behind the edge strip")
 
 // 4. THE COST TAB DRAWS BOTH PAGES OFF ONE STORE, AND THE HEADER TREATS IT AS ONE TAB.
 let root = code(of: "Tally/Views/PopoverRootView.swift")

@@ -75,8 +75,8 @@ extension DemoUsage {
 
     /// THE BOARD A CAPTURE SHOWS, one fixture per card, in `fixtureOrder`'s own order.
     ///
-    /// EIGHT OF THEM, AND THE STATES ARE THE POINT: four working, one blocked, two idle and one
-    /// that cannot report itself. That is the distribution a README shot needs and the one a real
+    /// NINE OF THEM, AND THE STATES ARE THE POINT: four working, one blocked, two idle, one asleep
+    /// and one that cannot report itself. That is the distribution a README shot needs and the one a real
     /// board reaches only by luck - `blocked` in particular cannot be waited for, since it means
     /// Claude Code has stopped and asked somebody something in one of these terminals. The waiting
     /// card is FIRST, so a capture of a single session still has it: the count is what the index is
@@ -135,6 +135,12 @@ extension DemoUsage {
         SessionFixture(project: "dune", directory: "/Users/you/workspace/dune",
                        account: "codex:demo-Codex 2", model: "gpt-5.6-sol", effort: "high",
                        context: 187_000, state: .working, since: 8 * 60, activity: 45),
+        // LAST, so the earlier eight keep their seats: a window idle sleep put to sleep (`Sleeping`
+        // beside `Idle` in the summary, the moon on the card). It shows on any board of nine or
+        // more, which is the only kind that has anything to put to sleep.
+        SessionFixture(project: "harbor", directory: "/Users/you/workspace/harbor",
+                       account: "claude:demo-Claude 3", model: "claude-opus-5-5", effort: "high",
+                       context: 73_000, state: .sleeping, since: 5 * 3_600, activity: 5 * 3_600),
     ]
 
     /// THE WHOLE BOARD, FIXTURED, and empty of fixtures on every ordinary launch.
@@ -229,7 +235,7 @@ extension DemoUsage {
                                // record's own writer trims the id before it writes it, and the
                                // sidecar's is the raw one (`SessionRow.model`).
                                model: fixture.model.map(displayModelName),
-                               childPid: real.childPid,
+                               childPid: state == .sleeping ? nil : real.childPid,
                                // Nothing at all on every card but one, which is what an ordinary
                                // board says: a version equal to the app's would draw no badge, but
                                // it would also be a sentence about this machine's own build on a

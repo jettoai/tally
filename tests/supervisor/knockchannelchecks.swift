@@ -299,10 +299,10 @@ func runKnockChannelChecks() {
 
     // MARK: - The wiring, which no fixture above can reach
 
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     check("the supervisor source is readable from the channel checks", !loop.isEmpty)
     if let start = loop.range(of: "applyQuotaKnock("),
-       let execution = loop.range(of: "\n            if let plan {") {
+       let execution = loop.range(of: "\n        if let plan {") {
         let call = String(loop[start.lowerBound ..< execution.lowerBound])
         // THE TICK HANDS OVER THE READING, IT DOES NOT TAKE ONE. A probe here would be a probe at
         // announce time, which is the moment that cannot answer this question: by then the child
@@ -320,13 +320,17 @@ func runKnockChannelChecks() {
     // the loop would take down the file this very tick filed), and that it is NOT inside the
     // `resumed` branch beside it (the self-update is the case that needs it, and a normal launch is
     // the case that must not be special).
-    if let discard = loop.range(of: "discardCarriedQuotaKnockNotice(pid: supervisorPID)"),
-       let childLoop = loop.range(of: "\n    while true {"),
-       let adoption = loop.range(of: "    if resumed {") {
+    // The start-up is `init` (Supervisor.swift) and the child loop is in SupervisorChild.swift, so
+    // "before the loop" is: the discard is in `init` and nowhere in the file the loop is in.
+    let startUp = supervisorFile("Supervisor")
+    let childLoopFile = supervisorFile("SupervisorChild")
+    if let discard = startUp.range(of: "discardCarriedQuotaKnockNotice(pid: supervisorPID)"),
+       childLoopFile.contains("while true {"),
+       let adoption = startUp.range(of: "    if resumed {") {
         check("a starting supervisor discards a knock the image before it left under this pid",
-              discard.lowerBound < childLoop.lowerBound)
+              !childLoopFile.contains("discardCarriedQuotaKnockNotice("))
         check("…outside the branch that ADOPTS the other document, so a normal launch discards too",
-              loop[adoption.upperBound ..< discard.lowerBound].contains("\n    }"))
+              startUp[adoption.upperBound ..< discard.lowerBound].contains("\n        }"))
     } else {
         check("the start-up discard was found in the supervisor", false)
     }
@@ -337,11 +341,14 @@ func runKnockChannelChecks() {
     // outlives the child, "because the conversation does" - and that sentence was the defect written
     // down as a contract: it made a lazily filled memo look correct, and a memo first filled AFTER an
     // install answered "filed" for a child that had no such hook (codex review of 2b4131f).
-    if let probe = loop.range(of: "quotaKnockFiling = quotaKnockFilingAvailable(home:"),
-       let childLoop = loop.range(of: "\n    while true {"),
-       let spawn = loop.range(of: "guard let childPID = spawnChild(") {
+    // The child loop is `run()`, whose first statement starts a child, and the start of a child is
+    // the function the probe and the spawn are in.
+    if let startOfChild = childLoopFile.range(of: "func startChild() {"),
+       childLoopFile.contains("while true {\n            startChild()"),
+       let probe = childLoopFile.range(of: "quotaKnockFiling = quotaKnockFilingAvailable(home:"),
+       let spawn = childLoopFile.range(of: "guard let childPID = spawnChild(") {
         check("the channel is read inside the child loop, so every child gets its own answer",
-              childLoop.upperBound < probe.lowerBound)
+              startOfChild.upperBound < probe.lowerBound)
         // BEFORE THE SPAWN rather than after it, which is the direction the race has to fall in: an
         // install landing between the two readings leaves this one saying "not registered" and the
         // child holding the hooks, which types a sentence nobody needed to type. The other order
@@ -354,7 +361,7 @@ func runKnockChannelChecks() {
     // And nothing keeps that answer across children: a memo would put the old child's snapshot on
     // the new one, which is the same defect one relaunch later.
     check("the reading is a plain per-child value rather than a cache of its own",
-          loop.contains("var quotaKnockFiling = false")
+          loop.contains("let quotaKnockFiling = false")
               && !loop.contains("QuotaKnockChannel"))
 
     // Nothing in this suite may have touched the user's own log.

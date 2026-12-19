@@ -1,0 +1,1 @@
+{"a": 1, "a": 2, "mcpServers": {"tally": {"type":"stdio","command":"/Applications/Tally.app/Contents/MacOS/tally","args":["mcp-serve"],"env":{}}}}

@@ -32,6 +32,10 @@ func runCodexStartupChecks() throws {
     check("S4 an unnamed picker is named by its selected row",
           screen(["\u{1B}[3;1H› 1. Yes, continue\u{1B}[4;3H2. No"]).title == "Yes, continue")
     check("S4 the composer row itself is no picker", screen([loading]).title == nil)
+    // A draft that wraps so its second row starts with `2. Fix` after `Update available` reads as that menu (title set), so the first prompt is pasted and no Return follows.
+    var narrow = CodexStartupScreen(rows: 24, cols: 24)
+    narrow.observe(Array("\u{1B}[7;1H› Update available      2. Fix".utf8))
+    check("S4 a wrapped draft that looks like the update menu has a title", narrow.title != nil)
 
     let launched = start
     let stuck = s1
@@ -100,6 +104,31 @@ func runCodexStartupChecks() throws {
     check("Z1 a size change publishes no rows until codex redraws", resized.menuLines == nil && resized.title == "Update available")
     resized.observe(Array(("\u{1B}[2J" + menu).utf8))
     check("Z1 the redraw after the size change publishes the menu", resized.menuLines != nil)
+
+    // The supervisor reads the screen four times a second; an unchanged grid must be scanned once.
+    func supervisorTick(_ screen: CodexStartupScreen) -> (reached: Bool, title: String?, rows: [String]?) {
+        let stalled = codexStartupStall(screen: screen, launchedAt: launched, bindingLanded: false, now: launched.addingTimeInterval(60))
+        return (screen.reachedPrompt, stalled?.title, codexStartupScreenRecord(screen, stall: stalled)?.lines)
+    }
+    var cached = screen([menu])
+    let first = supervisorTick(cached)
+    let scansAfterFirst = CodexStartupScreen.scans
+    var repeated = true
+    for _ in 0..<50 { repeated = repeated && supervisorTick(cached) == first }
+    check("C1 the same menu asked 50 more times is not scanned again and reads the same",
+          scansAfterFirst > 0 && CodexStartupScreen.scans == scansAfterFirst && repeated && first.rows != nil)
+    cached.observe(Array(loading.utf8))
+    check("C2 bytes observed after a cached menu are read afresh (the composer drawn last is the prompt)",
+          supervisorTick(cached).reached && CodexStartupScreen.scans > scansAfterFirst)
+    var overPrompt = screen([loading])
+    check("C3 a cached prompt", supervisorTick(overPrompt).reached)
+    overPrompt.observe(Array(menu.utf8))
+    let covered = supervisorTick(overPrompt)
+    check("C3 a menu drawn over a cached prompt is no longer the prompt", !covered.reached && covered.title == "Update available")
+    var shown = try replay("update-menu-realwin-0.162.1-120x40.bin", rows: 40, cols: 120)
+    check("C4 the menu rows are cached before the resize", supervisorTick(shown).rows != nil)
+    shown.resize(rows: 30, cols: 100)
+    check("C4 a resize after a cached read publishes no rows", supervisorTick(shown).rows == nil)
 
     let identity = SessionWaitIdentity(key: "codex:4242:1758575401000000", supervisorPid: 4242,
         supervisorStartedAt: 1758575401000000, childPid: 4243, transcriptSessionId: nil,

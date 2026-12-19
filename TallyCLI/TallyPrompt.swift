@@ -28,6 +28,9 @@ enum TallyPromptIntent: Equatable {
     /// `auto` on its own. BOTH axes have a release, so this names two opposite instructions and is
     /// refused rather than resolved (`tallyPromptReleaseRefusal`).
     case release
+    /// `--handoff` on its own: let Tally pick the account and move there, no pin
+    /// (`tally account --handoff`, AccountHandoff.swift).
+    case handoff
 }
 
 /// Either spelling of the release, in the one position it can appear on this command.
@@ -104,6 +107,7 @@ func tallyPromptIntent(_ arguments: String, models: [String] = claudeModelAliase
     let line = arguments.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !line.isEmpty else { return .palette }
     let words = line.split(whereSeparator: \.isWhitespace).map(String.init)
+    if words == [switchHandoffRequest] { return .handoff }
     if words.count == 1, tallyPromptIsRelease(words[0]) { return .release }
     if let intent = tallyPromptModelIntent(words, models: models, efforts: efforts) {
         return .model(intent)

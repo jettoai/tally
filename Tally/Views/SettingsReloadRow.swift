@@ -24,7 +24,7 @@ struct SettingsReloadRow: View {
                         subtitle: L("Restarts supervised sessions when idle so changed hooks apply."),
                         icon: "arrow.clockwise.circle",
                         info: L("Each supervised Claude session restarts when it goes idle, so edited hooks and instructions take effect. Conversations continue.")) {
-                Button(L("Reload")) { ReloadAction.presentConfirm() }
+                ReloadPressButton { Text(L("Reload")) }
                     .buttonStyle(InlineButtonStyle())
             }
             // Sessions that predate this feature cannot hear a request, and this row is where

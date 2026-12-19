@@ -110,6 +110,15 @@ enum EarlyStartCommand {
                                       providerID: EarlyStartLogic.providerID, userHome: userHome)
     }
 
+    /// The plan can predate a login change. Ask the same Rust check as the CLI immediately
+    /// before handing this invocation to the runner, on the worker that will send it.
+    static func checkedInvocation(home: String, claim: FfiLoginClaim?, directory: URL) -> EarlyStartInvocation? {
+        if let claim, accountLoginClaimDisplaced(
+            stateFile: claudeStateFile(forConfigDir: URL(fileURLWithPath: home, isDirectory: true)).path,
+            claimUuid: claim.uuid, claimEmail: claim.email) { return nil }
+        return invocation(home: home, directory: directory)
+    }
+
     /// The whole spawn as one value.
     static func invocation(home: String,
                            userHome: URL = FileManager.default.homeDirectoryForCurrentUser,

@@ -31,10 +31,10 @@ let execRestartNote = RestartNote(reason: "self-update", background: 0, owed: tr
 func firstLaunchRestartNote(launchArgs: [String], exec: Bool,
                             carried: RestartNote? = nil) -> RestartNote? {
     if exec { return carried ?? execRestartNote }
-    let options = optionsOnly(launchArgs)
-    guard !options.contains("--fork-session"),
-          (flagValue(launchArgs, "--resume") ?? flagValue(launchArgs, "-r")) != nil
-              || options.contains(where: continueFlags.contains) else { return nil }
+    let reading = resumeSelectors(launchArgs)
+    guard !reading.fork,
+          resumedConversationID(launchArgs) != nil
+              || reading.continues else { return nil }
     return RestartNote(reason: "resume", background: 0, owed: true)
 }
 
@@ -112,10 +112,10 @@ func rosterBackgroundCount(_ record: SessionAgentsRecord?) -> Int {
 
 func restartWakeMessage(reason: String, count: Int, limit: Int = sessionInputMaxBytes) -> String {
     let line = count > 0
-        ? "[tally] Tally restarted Claude Code (\(reason)) and \(count) background task(s) were "
-            + "stopped. Check which ones stopped and restart or resume them."
-        : "[tally] Tally restarted Claude Code (\(reason)). Re-arm any monitors you had running and "
-            + "pick up pending work; if nothing was running, no action is needed."
+        ? "[tally] Tally restarted Claude Code (\(reason)); \(count) background task(s) stopped. "
+            + "Restart or resume them, and if you were waiting on the user, repost the question or acceptance link."
+        : "[tally] Tally restarted Claude Code (\(reason)). Re-arm monitors and resume pending work, if any; "
+            + "if you were waiting on the user, repost the question or acceptance link."
     return keystrokeClipped(line, bytes: limit)
 }
 
@@ -180,12 +180,13 @@ func applyRestartWake(_ state: inout RestartWakeState, pid: String, candidate: C
                       source: String, launchedAt: Date, noticeUUID: String?, answeredAt: Date?,
                       typedAlready: Bool, session: SupervisedState, quiet: SessionQuiet,
                       turnEnded: () -> Bool, keyboardIdle: Bool, relaunchPlanned: Bool,
-                      draftSuspected: Bool, waitingOnPerson: Bool, seen: SessionInputSeen? = nil,
+                      draftSuspected: Bool, waitingOnPerson: @autoclosure () -> Bool, seen: SessionInputSeen? = nil,
                       caughtUp: Bool, userTurnAt: Date?, conversation: String?,
+                      copiedFrom: () -> String? = { nil },
                       now: Date = Date(), log: URL = sessionInputLog,
                       stamped: () -> Date = { Date() },
                       inject: (String, SessionInputDraftGuard) -> SessionInputInjection = {
-                          injectSessionInput($0, draft: $1)
+                          injectSessionInput($0, draft: $1, permit: unrequestedWritePermit())
                       }) -> String? {
     if let candidate {
         state.arm(candidate, child: launchedAt, notice: noticeUUID)
@@ -202,10 +203,12 @@ func applyRestartWake(_ state: inout RestartWakeState, pid: String, candidate: C
     }
     guard state.isArmed else { return nil }
     var door = CapResumeState(offer: state.offer)
+    followOwnerCopy(&door, conversation: conversation, copiedFrom: copiedFrom, pid: pid,
+                    outcome: restartWakeOutcomes.typed, now: now, log: log)
     let typed = applyCapResume(&door, pid: pid, typedAlready: typedAlready, session: session,
                                quiet: quiet, turnEnded: turnEnded, keyboardIdle: keyboardIdle,
                                relaunchPlanned: relaunchPlanned, draftSuspected: draftSuspected,
-                               waitingOnPerson: waitingOnPerson, seen: seen, caughtUp: caughtUp,
+                               waitingOnPerson: waitingOnPerson(), seen: seen, caughtUp: caughtUp,
                                userTurnAt: userTurnAt, conversation: conversation, now: now,
                                outcomes: restartWakeOutcomes, log: log, stamped: stamped,
                                held: { why in

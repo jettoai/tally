@@ -52,9 +52,8 @@ struct SendVerbRequest: Equatable {
 /// after the provider is the other spelling's, unchanged (`sessionSendIntent`), which is what makes
 /// the two produce the same request for the same send.
 func sendVerbRequest(_ args: [String]) -> SendVerbRequest? {
-    guard let provider = args.first, sessionProviderNames.contains(provider) else { return nil }
-    guard let intent = sessionSendIntent(Array(args.dropFirst())),
-          intent.provider == nil else { return nil }
+    guard let line = sendGrammarParse(verb: .provider, args: args), let provider = line.lead else { return nil }
+    let intent = sessionSendIntent(line)
     // The provider is folded into the request only where there is a directory for it to narrow,
     // because that is the one place the other spelling can express it too - so the two spellings
     // produce the same value field for field, and a test can say so. Where no directory was named
@@ -80,30 +79,24 @@ func sessionProviderName(sessionKey: String, dir: URL = supervisorStateDir) -> S
     SessionMonitoring.isMarked(pid: sessionKey, dir: dir) ? "codex" : "claude"
 }
 
-/// Why the session that was found is not the provider the caller named, or nil when it is. Pure, so
-/// the wording is assertable, and worded like the other refusals here: nothing of yours was queued
-/// at all, and here is the next thing to type.
-/// `verb` is the command that was typed, so the way out names a command that exists: `tally type`
-/// for the terminal and `tally message` for the native transport (MessageVerb.swift). It defaults
-/// to the typing verb, which is the caller that has been asking this question the longest.
+/// Why the session that was found is not the provider the caller named, or nil when it is: the Rust
+/// crate's sentence (`send_provider_mismatch`). `verb` is the command that was typed, so the way out
+/// names a command that exists: `tally type` for the terminal and `tally message` for the native
+/// transport (MessageVerb.swift).
 func sessionProviderMismatch(wanted: String, found: String, sessionKey: String,
                              verb: String = "type") -> String? {
-    guard wanted != found else { return nil }
-    let nothing = verb == "message" ? "nothing was sent" : "nothing was queued"
-    let because = verb == "message"
-        ? "The two speak over different native transports, so a message meant for one of them "
-            + "cannot be handed to the other. "
-        : "The two accept different things - Codex takes no slash commands and no bare Return - "
-            + "so a line meant for one of them is not a line for the other. "
-    return "session \(sessionKey) is a \(found) session and `tally \(verb) \(wanted)` names a "
-        + "\(wanted) one, so \(nothing). " + because
-        + "Send it with `tally \(verb) \(found)` if that session is the one you meant, or "
-        + "name the one you meant with --session <pid> or --project <dir>; `tally status --json` "
-        + "lists every session with its provider"
+    sessionProviderMismatchRefusal(wanted: wanted, found: found, sessionKey: sessionKey, verb: verb)?.message
+}
+
+/// The same refusal with its kind (`provider_mismatch`) and exit code (3), for a caller that reports them.
+func sessionProviderMismatchRefusal(wanted: String, found: String, sessionKey: String,
+                                    verb: String = "type") -> FfiSendRefusal? {
+    sendProviderMismatchRefusal(surface: verb == "message" ? .message : .type, selector: "session \(sessionKey)",
+                                found: found, wanted: wanted)
 }
 
 let sendVerbUsage = """
-usage: tally type <claude|codex> [<text>] [--project <dir-or-name> | --session <pid>]
+usage: tally type <claude|codex> [<text>] [--project <dir-or-name> | --session <pid> | --target <address-or-name>] [--wait [--timeout <seconds>] [--result-text]] [--json]
 
 Types <text> into a supervised session's own terminal and presses Return: the same act as `tally
 session send`, addressed provider-first. `tally send` is the earlier spelling of this and still
@@ -117,12 +110,19 @@ the Tally supervising it. --project takes the directory a session was launched i
 PROJECT NAME: a word with no slash, `~` or leading dot is matched against the last component of each
 directory on the roster, exactly and with its case. A name two different directories answer to is
 refused with both paths listed, and so is a name nothing was launched under; pass a full path to
-name a checkout precisely. The two flags are alternatives, and there is no --provider flag here
-because the position already answered that question.
+name a checkout precisely. --target <address> names one window by its short address (`t7`, shown by
+`tally session list` in its ADDR column): the way to pick one of two windows in one checkout,
+which --project refuses with exit 8. \(targetNameUsage) --json prints the result as one versioned document. The three
+flags are alternatives, and there is no --provider flag here because the position already answered
+that question.
 
 `tally message <provider>` is the other thing and not a synonym: that one hands a message to the
 session's native transport, so it touches no keyboard and cannot answer a dialog or run a slash
 command, while this one types and presses Return. Neither is a receipt.
+
+--wait [--timeout <seconds>] holds the command until the turn this line started has ended (exit 0), or
+the deadline passes (exit 124); it needs --target or --project and is documented in `tally session send`.
+--result-text (only with --wait) adds the turn's own last answer to a completed --json document.
 
 Everything else - what a Codex session accepts, the 200-byte limit, when a queued line is typed and
 what the exit codes mean - is `tally session send`, which this is a spelling of. Run `tally session
@@ -131,9 +131,10 @@ send` with no valid arguments to read it.
 
 /// `tally send <claude|codex> …`: the same send as `tally session send`, addressed provider-first.
 func runSend(args: [String]) -> Int32 {
+    // Gemini has its own grammar and its own send (GeminiSendVerb.swift); the two others share `sessionSendIntent`.
+    if args.first == "gemini" { return runGeminiSend(args: Array(args.dropFirst())) }
     guard let request = sendVerbRequest(args) else {
-        warn(sendVerbUsage)
-        return 2
+        return reportSendUsage(args, usage: sendVerbUsage, transport: "type", verb: .provider)
     }
     return runSessionSend(request.intent, requiredProvider: request.provider)
 }

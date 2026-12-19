@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-ty-cli",
+  "items": [
+    { "id": "rn-ty-cli", "decision": "列出", "impact": "新功能", "kind": "新功能",
+      "basis": "Using Tally from a terminal meant the longer tally commands, with no short name, no shell completion and no install or uninstall step of its own.",
+      "title": "A short terminal command, `ty`: list your windows, message one, clear one or check your setup, even with the menu bar app closed. Install it from Settings, under Integrations." }
+  ]
+}

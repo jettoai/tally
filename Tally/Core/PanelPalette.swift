@@ -16,6 +16,11 @@ enum PanelPalette {
         var text: UInt32
         var text2: UInt32
         var text3: UInt32
+        /// The column titles' own level: quieter than `text2`, still a word somebody reads (4.5:1).
+        var colHead: UInt32 = 0x8A8A90
+        /// Secondary text on the bare glass (the header's countdown): there is no card under it, so it
+        /// is measured on the panel over the worst flat desktop and sits a level above `text2`.
+        var glassText2: UInt32 = 0xD4D4D8
         /// The panel's opaque colour; the glass lays it over the desktop at `glassAlpha`.
         var panelSolid: UInt32
         var glassAlpha: Double
@@ -104,58 +109,77 @@ enum PanelPalette {
         var chipInk: UInt32
         /// The tile behind a machine group's icon (140 degrees).
         var tile: Gradient
+        /// Design C's raised look. A card's second, softer shadow (light only). The selected thumb
+        /// and the round buttons are a vertical gradient from their tone to `...To`, a 0.5pt top
+        /// line and a small drop shadow; where the two ends match the gradient is flat.
+        var cardShadowSoft = Tone(hex: 0x000000, alpha: 0)
+        var segOnTo: UInt32 = 0xFFFFFF
+        var segOnShadow = Tone(hex: 0x000000, alpha: 0)
+        var chipTo: UInt32 = 0xFFFFFF
+        var chipTop = Tone(hex: 0xFFFFFF, alpha: 0)
+        var chipShadow = Tone(hex: 0x000000, alpha: 0)
+        /// The card's opaque fill when transparency is off (Reduce Transparency / the solid style).
+        var cardSolid: UInt32 = 0x272729
 
+        /// Design C (2026-12-14): a glass shell (the system material under a 70% / 66% tint), opaque cards
+        /// with a 0.5pt edge, a quiet rim, raised buttons. The cards and the footer are opaque on purpose:
+        /// every word on them has one background whatever the desktop is.
         static let dark = Skin(
-            stops: [0x0B0B0C, 0x0B0B0C, 0x0B0B0C], alpha: 1,
+            stops: [0x101012, 0x101012, 0x101012], alpha: 0.70,
             halos: [Tone(hex: 0x000000, alpha: 0), Tone(hex: 0x000000, alpha: 0), Tone(hex: 0x000000, alpha: 0)],
-            rimOuter: Tone(hex: 0xFFFFFF, alpha: 0), rimInner: Tone(hex: 0xFFFFFF, alpha: 0.13),
-            rimTop: Tone(hex: 0xFFFFFF, alpha: 0.22),
-            card: Tone(hex: 0xFFFFFF, alpha: 0.045), cardEdge: Tone(hex: 0xFFFFFF, alpha: 0.08),
-            cardTop: Tone(hex: 0xFFFFFF, alpha: 0.10), cardShadow: Tone(hex: 0x000000, alpha: 0),
-            footer: Tone(hex: 0xFFFFFF, alpha: 0.045), footerEdge: Tone(hex: 0xFFFFFF, alpha: 0.07),
-            colHeadLine: Tone(hex: 0xFFFFFF, alpha: 0.08), track: Tone(hex: MeterPalette.dark.grooveHex, alpha: MeterPalette.dark.grooveAlpha),
+            rimOuter: Tone(hex: 0xFFFFFF, alpha: 0), rimInner: Tone(hex: 0xFFFFFF, alpha: 0.12),
+            rimTop: Tone(hex: 0xFFFFFF, alpha: 0.12),
+            card: Tone(hex: 0x1B1B1E), cardEdge: Tone(hex: 0xFFFFFF, alpha: 0.07),
+            cardTop: Tone(hex: 0xFFFFFF, alpha: 0.06), cardShadow: Tone(hex: 0x000000, alpha: 0),
+            footer: Tone(hex: 0x1B1B1E), footerEdge: Tone(hex: 0xFFFFFF, alpha: 0.07),
+            colHeadLine: Tone(hex: 0x303034), track: Tone(hex: MeterPalette.dark.grooveHex, alpha: MeterPalette.dark.grooveAlpha),
             hotRow: Tone(hex: 0xFF6E60, alpha: 0.07),
             inkClaude: 0xF18F66, inkCodex: 0x3FD6AE, inkSpark: 0xD4D4D8, inkWarn: 0xFFB45C,
-            lowInk: 0xFFC6C0, paceWarn: 0xFFC56B,
-            violetPill: Pill(fill: Tone(hex: 0xFFFFFF, alpha: 0.10), ink: 0xE6E6EA),
-            planClaude: Pill(fill: Tone(hex: 0xEC7C54, alpha: 0.16), ink: 0xFFD4C2),
-            planCodex: Pill(fill: Tone(hex: 0x22C9A0, alpha: 0.16), ink: 0xA6F0DA),
+            lowInk: 0xFF7A72, paceWarn: 0xFFB547,
+            violetPill: Pill(fill: Tone(hex: 0xFFFFFF, alpha: 0.10), ink: 0xF4F4F6),
+            planClaude: Pill(fill: Tone(hex: 0xFF7A4D, alpha: 0.16), ink: 0xFFA585),
+            planCodex: Pill(fill: Tone(hex: 0x34D399, alpha: 0.14), ink: 0x6EE2B5),
             amberPill: Pill(fill: Tone(hex: 0xF7B446, alpha: 0.17), ink: 0xFFE5BC, dot: 0xFFC15C),
-            greenPill: Pill(fill: Tone(hex: 0x46D682, alpha: 0.16), ink: 0xAFF1C8, dot: 0x5BE095),
+            greenPill: Pill(fill: Tone(hex: 0x34D399, alpha: 0.16), ink: 0x3DDC97, dot: 0x5BE095),
             redPill: Pill(fill: Tone(hex: 0xFF6E60, alpha: 0.16), ink: 0xFFD2CD, dot: 0xFF8A7E),
             idlePill: Pill(fill: Tone(hex: 0xFFFFFF, alpha: 0.08), ink: 0xE3E3E8, dot: 0xA8A8AE),
-            seg: Tone(hex: 0x000000, alpha: 0.30), segEdge: Tone(hex: 0xFFFFFF, alpha: 0.07),
-            segOn: Tone(hex: 0xFFFFFF, alpha: 0.16), segOnTop: Tone(hex: 0xFFFFFF, alpha: 0.16),
+            seg: Tone(hex: 0x000000, alpha: 0.35), segEdge: Tone(hex: 0xFFFFFF, alpha: 0.07),
+            segOn: Tone(hex: 0x45454A), segOnTop: Tone(hex: 0xFFFFFF, alpha: 0.18),
             segText: 0xD2D2D6, segOnText: 0xFFFFFF, tabDot: 0xFF7A6E,
-            chip: Tone(hex: 0xFFFFFF, alpha: 0.08), chipEdge: Tone(hex: 0xFFFFFF, alpha: 0.08),
+            chip: Tone(hex: 0x34343A), chipEdge: Tone(hex: 0xFFFFFF, alpha: 0),
             chipInk: 0xE4E4E8,
-            tile: Gradient(from: 0x8E7BFF, to: 0x5B45D6))
+            tile: Gradient(from: 0x8E7BFF, to: 0x5B45D6),
+            segOnTo: 0x37373B, segOnShadow: Tone(hex: 0x000000, alpha: 0.55),
+            chipTo: 0x29292E, chipTop: Tone(hex: 0xFFFFFF, alpha: 0.15), chipShadow: Tone(hex: 0x000000, alpha: 0.55))
 
         static let light = Skin(
-            stops: [0xFFFFFF, 0xFFFFFF, 0xFFFFFF], alpha: 1,
+            stops: [0xF4F4F6, 0xF4F4F6, 0xF4F4F6], alpha: 0.66,
             halos: [Tone(hex: 0x000000, alpha: 0), Tone(hex: 0x000000, alpha: 0), Tone(hex: 0x000000, alpha: 0)],
-            rimOuter: Tone(hex: 0x000000, alpha: 0.10), rimInner: Tone(hex: 0xFFFFFF, alpha: 0.75),
-            rimTop: Tone(hex: 0xFFFFFF, alpha: 0),
-            card: Tone(hex: 0xFFFFFF, alpha: 0.60), cardEdge: Tone(hex: 0x000000, alpha: 0.08),
-            cardTop: Tone(hex: 0xFFFFFF, alpha: 0), cardShadow: Tone(hex: 0x000000, alpha: 0.06),
-            footer: Tone(hex: 0xFFFFFF, alpha: 0.50), footerEdge: Tone(hex: 0x000000, alpha: 0.08),
-            colHeadLine: Tone(hex: 0x000000, alpha: 0.08), track: Tone(hex: MeterPalette.light.grooveHex, alpha: MeterPalette.light.grooveAlpha),
+            rimOuter: Tone(hex: 0x000000, alpha: 0), rimInner: Tone(hex: 0x000000, alpha: 0.10),
+            rimTop: Tone(hex: 0xFFFFFF, alpha: 0.85),
+            card: Tone(hex: 0xFFFFFF), cardEdge: Tone(hex: 0x000000, alpha: 0.06),
+            cardTop: Tone(hex: 0xFFFFFF, alpha: 0), cardShadow: Tone(hex: 0x000000, alpha: 0.05),
+            footer: Tone(hex: 0xFFFFFF), footerEdge: Tone(hex: 0x000000, alpha: 0.06),
+            colHeadLine: Tone(hex: 0xE2E2E6), track: Tone(hex: MeterPalette.light.grooveHex, alpha: MeterPalette.light.grooveAlpha),
             hotRow: Tone(hex: 0xDC3C28, alpha: 0.07),
             inkClaude: 0xA8441F, inkCodex: 0x096A52, inkSpark: 0x2C2C30, inkWarn: 0x985600,
-            lowInk: 0xB4271C, paceWarn: 0x8A4E00,
-            violetPill: Pill(fill: Tone(hex: 0x000000, alpha: 0.06), ink: 0x3A3A3E),
-            planClaude: Pill(fill: Tone(hex: 0xC85A32, alpha: 0.12), ink: 0x9A3F1C),
-            planCodex: Pill(fill: Tone(hex: 0x0B785D, alpha: 0.12), ink: 0x0A5440),
+            lowInk: 0xC0271F, paceWarn: 0xA35200,
+            violetPill: Pill(fill: Tone(hex: 0x000000, alpha: 0.06), ink: 0x1C1C1E),
+            planClaude: Pill(fill: Tone(hex: 0xE86030, alpha: 0.12), ink: 0xAA3C16),
+            planCodex: Pill(fill: Tone(hex: 0x00966E, alpha: 0.11), ink: 0x0A6B50),
             amberPill: Pill(fill: Tone(hex: 0xDC8C14, alpha: 0.15), ink: 0x7E4600, dot: 0xB86E00),
             greenPill: Pill(fill: Tone(hex: 0x1E9650, alpha: 0.12), ink: 0x11643A, dot: 0x1E9150),
             redPill: Pill(fill: Tone(hex: 0xDC3C28, alpha: 0.12), ink: 0x9E1F14, dot: 0xC42B20),
             idlePill: Pill(fill: Tone(hex: 0x000000, alpha: 0.07), ink: 0x4F4F54, dot: 0x6E6E74),
-            seg: Tone(hex: 0x000000, alpha: 0.07), segEdge: Tone(hex: 0x000000, alpha: 0),
+            seg: Tone(hex: 0x000000, alpha: 0.06), segEdge: Tone(hex: 0x000000, alpha: 0),
             segOn: Tone(hex: 0xFFFFFF), segOnTop: Tone(hex: 0xFFFFFF, alpha: 0),
-            segText: 0x505054, segOnText: 0x1C1C1E, tabDot: 0xC42B20,
-            chip: Tone(hex: 0xFFFFFF, alpha: 0.70), chipEdge: Tone(hex: 0x000000, alpha: 0.08),
+            segText: 0x28282C, segOnText: 0x1C1C1E, tabDot: 0x8A1A12,
+            chip: Tone(hex: 0xFFFFFF), chipEdge: Tone(hex: 0x000000, alpha: 0.08),
             chipInk: 0x3E3E42,
-            tile: Gradient(from: 0x7B63F2, to: 0x4B33C2))
+            tile: Gradient(from: 0x7B63F2, to: 0x4B33C2),
+            cardShadowSoft: Tone(hex: 0x000000, alpha: 0.08),
+            segOnShadow: Tone(hex: 0x000000, alpha: 0.12),
+            chipShadow: Tone(hex: 0x000000, alpha: 0.10), cardSolid: 0xEBEBED)
     }
 
     /// The text levels are neutral greys (B-4059; the B-4169 draft's violet lean is gone). The levels stay opaque on purpose (a translucent
@@ -163,10 +187,10 @@ enum PanelPalette {
     /// the tertiary level (words nobody has to read) is derived to clear 3:1 (tests/panelcontrast).
     /// `panelSolid` and `glassAlpha` describe the FLAT tint that the pick panel and the view-options
     /// card still lay over their glass; the skin's gradient glass is `Skin.stops` / `Skin.alpha`.
-    static let dark = Appearance(text: 0xF5F5F7, text2: 0xD4D4D8, text3: 0xA8A8AE,
+    static let dark = Appearance(text: 0xF4F4F6, text2: 0xA2A2A8, text3: 0x8A8A90, colHead: 0x929298, glassText2: 0xD4D4D8,
                                  panelSolid: 0x1E1E22, glassAlpha: 0.92,
                                  cardFill: 0xFFFFFF, cardAlpha: 0.045, skin: .dark)
-    static let light = Appearance(text: 0x1C1C1E, text2: 0x55555A, text3: 0x6C6C72,
+    static let light = Appearance(text: 0x1C1C1E, text2: 0x636368, text3: 0x74747A, colHead: 0x68686E, glassText2: 0x2C2C30,
                                   panelSolid: 0xF4F4F6, glassAlpha: 0.92,
                                   cardFill: 0xFFFFFF, cardAlpha: 0.60, skin: .light)
 

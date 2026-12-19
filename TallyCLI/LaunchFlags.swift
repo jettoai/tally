@@ -11,16 +11,13 @@ import Foundation
 /// `args` minus the given value-taking flags (and their values), with everything from a bare `--`
 /// onward passed through untouched: that part is the prompt, and editing it edits what the user
 /// said.
+///
+/// An OPTIONAL-value flag (`--resume`, `-r`: `childFlagArity`) takes the next word only when that
+/// word is not itself a flag. Bare `--resume` opens the picker and what follows it is somebody
+/// else's option: dropping `--model` as its "value" left `sonnet` behind as a stray word, which the
+/// child then submitted as a prompt (B-5891).
 func removingFlagPairs(_ args: [String], _ flags: Set<String>) -> [String] {
-    let options = optionsOnly(args)
-    var out: [String] = []
-    var skip = false
-    for argument in options {
-        if skip { skip = false; continue }
-        if flags.contains(argument) { skip = true; continue }
-        out.append(argument)
-    }
-    return out + args[options.count...]
+    terminalHostRemovingFlagPairs(args: args, flags: Array(flags))
 }
 
 // MARK: - Positionals, and why a relaunch must not carry them
@@ -39,25 +36,22 @@ func removingFlagPairs(_ args: [String], _ flags: Set<String>) -> [String] {
 // `<value>` and `[value]` consume one (an optional value is still taken when the next word is not
 // itself a flag), and `<values...>` consumes every following word up to the next flag.
 
+// THE TABLE AND EVERY PARSE BELOW LIVE IN RUST now (`start_mode`, rust/crates/terminal-host), read by
+// launch, relaunch and the one-writer lock alike; the sets and functions here only call it, so
+// there is one list of flags and one reading of `--resume` to keep current against the CLI.
+
 /// How many words a flag takes with it.
 enum ChildFlagArity: Equatable {
     case zero
     case one
+    /// `[value]`: takes the next word only when it is not a flag (`--resume`: bare opens the picker).
+    case optional
     case variadic
 }
 
-/// The options that consume NO word, so whatever follows one is a positional. `printFlags` and
-/// `continueFlags` are reused rather than respelled.
-let zeroValueChildFlags: Set<String> = printFlags.union(continueFlags).union([
-    "--verbose", "--bare", "--safe-mode", "--init", "--init-only", "--maintenance",
-    "--include-hook-events", "--include-partial-messages", "--forward-subagent-text",
-    "--session-mirror", "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions",
-    "--replay-user-messages", "--enable-auth-status", "--exclude-dynamic-system-prompt-sections",
-    "--fork-session", "--deep-link-origin", "--no-session-persistence", "--reply-on-resume",
-    "--ide", "--strict-mcp-config", "--disable-slash-commands", "--chrome", "--no-chrome",
-    "--tmux", "--enable-auto-mode", "--bg", "--background", "--brief", "--ax-screen-reader",
-    "--plan-mode-required", "--help", "-h", "--version", "-v", "--debug-to-stderr", "-d2e",
-])
+/// The options that consume NO word, so whatever follows one is a positional (the print and
+/// continue flags included).
+let zeroValueChildFlags: Set<String> = Set(terminalHostChildFlags(arity: "zero"))
 
 /// The options that consume EVERY following word until the next flag (commander's `<values...>`).
 ///
@@ -65,11 +59,11 @@ let zeroValueChildFlags: Set<String> = printFlags.union(continueFlags).union([
 /// back as `--add-dir one`, silently narrowing what the session may touch, and `two` is then handed
 /// to the child as a prompt on top of that. Both spellings of the two-name options are listed
 /// because commander registers both.
-let variadicChildFlags: Set<String> = [
-    "--allowedTools", "--allowed-tools", "--disallowedTools", "--disallowed-tools", "--tools",
-    "--mcp-config", "--betas", "--add-dir", "--channels",
-    "--dangerously-load-development-channels", "--file",
-]
+let variadicChildFlags: Set<String> = Set(terminalHostChildFlags(arity: "variadic"))
+
+/// The options whose value is optional (commander `[value]`), the ones a bare use leaves for the
+/// next flag. Read from the same binary strings as the sets above.
+let optionalValueChildFlags: Set<String> = Set(terminalHostChildFlags(arity: "optional"))
 
 /// How many words this flag takes. A `--flag=value` token carries its own value and consumes
 /// nothing; anything not in either set above is assumed to take one.
@@ -87,9 +81,12 @@ let variadicChildFlags: Set<String> = [
 ///     option and consumes the next word. Not observed in a Tally-launched argv, where flags are
 ///     either injected by this repo or typed one at a time.
 func childFlagArity(_ flag: String) -> ChildFlagArity {
-    if flag.hasPrefix("--"), flag.contains("=") { return .zero }
-    if zeroValueChildFlags.contains(flag) { return .zero }
-    return variadicChildFlags.contains(flag) ? .variadic : .one
+    switch terminalHostChildFlagArity(flag: flag) {
+    case "zero": return .zero
+    case "optional": return .optional
+    case "variadic": return .variadic
+    default: return .one
+    }
 }
 
 /// `args` with every POSITIONAL argument removed, keeping the options and the values they take.
@@ -117,29 +114,8 @@ func withoutPositionals(_ args: [String]) -> [String] {
 /// (with their values) and the positional words, each in typed order. The tail past `--` is in
 /// neither; a caller that wants it reads it as `args[optionsOnly(args).count...]`.
 func splitPositionals(_ args: [String]) -> (options: [String], positionals: [String]) {
-    let options = optionsOnly(args)
-    var kept: [String] = []
-    var positionals: [String] = []
-    var index = 0
-    while index < options.count {
-        let token = options[index]
-        index += 1
-        // A bare "-" is not an option (it is the conventional name for stdin), and anything not
-        // starting with a dash is the prompt.
-        guard token.hasPrefix("-"), token != "-" else { positionals.append(token); continue }
-        kept.append(token)
-        // The words behind it are its values: none, one, or as many as follow before the next flag
-        // (`childFlagArity`). A word that is itself a flag is never a value, which is the same rule
-        // `launchPrimaryModel` applies to `--model`.
-        let arity = childFlagArity(token)
-        guard arity != .zero else { continue }
-        while index < options.count, !options[index].hasPrefix("-") {
-            kept.append(options[index])
-            index += 1
-            if arity == .one { break }
-        }
-    }
-    return (kept, positionals)
+    let split = terminalHostSplitPositionals(args: args)
+    return (split.options, split.positionals)
 }
 
 /// Why `tally resume`'s arguments were refused.
@@ -164,11 +140,13 @@ func resumeRequest(_ args: [String])
     -> Result<(sessionID: String?, passthrough: [String]), ResumeArgError> {
     let options = optionsOnly(args)
     let tail = Array(args[options.count...])
-    // The value is the next word unless that is another flag (the reading `removingHandTypedSession` uses).
-    let typed = (flagValue(options, "--resume") ?? flagValue(options, "-r"))
-        .flatMap { $0.hasPrefix("-") ? nil : $0 }
+    // Every `--resume <id>` / `-r <id>`, in order: `removingHandTypedSession` drops them all, so
+    // reading only the first would lose the rest without the refusal below ever seeing them. The
+    // value is the next word unless that is another flag (the reading `removingHandTypedSession` uses).
+    // Pairwise is the same walk: a taken value never starts with "-", so it can never be a flag itself.
+    let typed = resumeSelectors(options).values
     let (kept, words) = splitPositionals(removingHandTypedSession(options))
-    let names = (typed.map { [$0] } ?? []) + words
+    let names = typed + words
     guard names.count <= 1 else { return .failure(.moreThanOneName(names)) }
     return .success((names.first, kept + tail))
 }
@@ -194,34 +172,13 @@ func resumeRequest(_ args: [String])
 /// killed before it wrote a transcript at all, whose prompt then has to be retyped instead of being
 /// silently sent again - a visible, one-off cost against a fossil that re-types itself forever.
 func relaunchArgs(_ args: [String], sessionID: String?, sameAccount: Bool,
-                  fork: Bool = false) -> [String] {
-    // The prompt goes first, so a `-c` the user SAID can no longer be read as a request to
-    // continue: the rewriting below only ever meant to touch the options, and what is left is
-    // options and their values (`withoutPositionals`). The old start mode goes with it - `--resume`
-    // through the value-dropping helper next door, `--continue` by name, since it carries none.
-    let options = withoutPositionals(args)
-    let next = removingFlagPairs(options, ["--resume", "-r"])
-        .filter { !continueFlags.contains($0) }
-    // A located id is the file this child is writing, so an earlier launch's `--fork-session` is
-    // dropped: kept, it would fork that file again on every relaunch. Only a handoff that found a
-    // second head on the conversation asks for one (`fork`, HandoffResume.swift).
-    let unforked = next.filter { $0 != "--fork-session" }
-    if let sessionID { return ["--resume", sessionID] + (fork ? ["--fork-session"] : []) + unforked }
-    guard sameAccount else { return unforked }
-    if options.contains(where: { continueFlags.contains($0) }) { return ["--continue"] + next }
-    guard let asked = flagValue(options, "--resume") ?? flagValue(options, "-r") else { return next }
-    return ["--resume", asked] + next
+                  fork: Bool = false, fresh: Bool = false) -> [String] {
+    terminalHostRelaunchArgs(args: args, sessionId: sessionID, sameAccount: sameAccount, fork: fork, fresh: fresh)
 }
 
 /// The non-print half of `sessionFlags` (Snapshot.swift); `printFlags` is the other
 /// (LaunchDecision.swift).
 let resumeFlags = sessionFlags.subtracting(printFlags)
-
-/// The two spellings of "continue the latest conversation", named because three readers above share
-/// them (what takes no value, what a relaunch strips, what a same-account relaunch re-adds) and
-/// three literal copies of a pair is how they would come to disagree. A named subset of
-/// `resumeFlags` rather than a partition of it: the other half is `--resume`, which takes a value.
-let continueFlags: Set<String> = ["--continue", "-c"]
 
 /// Whether this session may be moved to another account, which is two questions wearing one name:
 /// can the work be CARRIED, and is re-running it safe. A launch answers to one of three classes.
@@ -240,17 +197,14 @@ let continueFlags: Set<String> = ["--continue", "-c"]
 ///  - A `--continue`/`--resume` launch: only once `sessionLocated`. Crossing accounts drops those
 ///    flags (`relaunchArgs` above: on the target account they name a different conversation), so the
 ///    resumed id is the only way to bring the conversation along, and it comes from the binding.
-///  - Anything else, a plain interactive launch: yes. There is nothing to carry and nothing to
-///    re-run. Gating this one too would strand brand new sessions on a dying account to protect a
-///    conversation that does not exist - `relaunchArgs` hands the move exactly the args a fresh
-///    start would have got anyway.
+///  - Anything else, a plain interactive launch: also only once `sessionLocated` (C11). "Nothing to
+///    lose" was a judgement from the flags, and a flag cannot say the window has no conversation in
+///    it (the first turn may be typed, or the person may have chosen from a menu, with nothing reported).
 ///
 /// `launchArgs` is what the CHILD was launched with, so a session that was moved once and now runs
 /// `--resume <id>` reads as resuming, which it is.
 func carryableSession(launchArgs: [String], sessionLocated: Bool) -> Bool {
-    let options = optionsOnly(launchArgs)
-    if options.contains(where: { printFlags.contains($0) }) { return false }
-    return sessionLocated || !options.contains(where: { resumeFlags.contains($0) })
+    !resumeSelectors(launchArgs).print && sessionLocated
 }
 
 /// Whether the launch-default pair a follow adoption wants is ALREADY what this session runs, judged

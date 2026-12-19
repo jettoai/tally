@@ -73,47 +73,84 @@ enum ClaudeUsageCLI {
     }
 
     /// `fetchUsageText` plus whether the miss was the watchdog's: a nil text with `timedOut` means
-    /// the machine was too slow to answer, not that the CLI said no (B-3918).
+    /// the machine was too slow to answer, not that the CLI said no (B-3918). `noSubscription` is
+    /// the account's own config saying it has no plan (`billingType`, passed in) AND this read
+    /// exiting cleanly with no quota window: the answer is final, so neither the old read nor a
+    /// fallback is spent confirming it.
     static func fetchUsage(configDir: String?, userInitiated: Bool = false, executable: String? = nil,
                            probeHomeRoot: URL = probeHomeRoot, timeout: TimeInterval = readTimeout,
-                           now: Date = Date()) async -> (text: String?, timedOut: Bool) {
-        guard let binary = executable ?? devStandIn ?? CLIRunner.resolve("claude") else { return (nil, false) }
+                           billingType: String? = nil, now: Date = Date())
+        async -> (text: String?, timedOut: Bool, noSubscription: Bool) {
+        guard let binary = executable ?? devStandIn ?? CLIRunner.resolve("claude") else { return (nil, false, false) }
         try? FileManager.default.createDirectory(at: probeDirectory, withIntermediateDirectories: true)
         let key = configDir ?? ""
+        func answer(_ r: ReadResult) -> (text: String?, timedOut: Bool, noSubscription: Bool) {
+            (r.text, r.timedOut, hasNoSubscription(r, billingType: billingType))
+        }
         guard await routes.isolatedAllowed(key, now: now),
               let home = prepareProbeHome(root: probeHomeRoot, name: probeHomeName(configDir: configDir))
-        else { return await legacyRead(binary: binary, configDir: configDir, timeout: timeout) }
+        else {
+            guard legacyReadAllowed(configDir: configDir) else { return (nil, false, false) }
+            return answer(await legacyRead(binary: binary, configDir: configDir, timeout: timeout))
+        }
 
         if userInitiated { dropUsageSnapshot(home: home) }
         let isolated = await read(binary: binary, environment: [
             "CLAUDE_CONFIG_DIR": home.path,
             "CLAUDE_SECURESTORAGE_CONFIG_DIR": configDir ?? "",
         ], timeout: timeout)
+        if hasNoSubscription(isolated, billingType: billingType) { return (isolated.text, isolated.timedOut, true) }
         let verdict = isolatedVerdict(isolated.text, shapeVerified: await routes.shapeVerified(key))
         switch verdict {
         case .accept(let sawModelWindow):
             if sawModelWindow { await routes.apply(.shapeVerified, key: key, now: now) }
-            return (isolated.text, isolated.timedOut)
+            return (isolated.text, isolated.timedOut, false)
         case .fallBack(let reason):
             // A read that ran out the clock is not tried the old way inside the same round
             // (B-1745): that was a second full timeout on the one account the round was already
             // waiting for. The failure-retry ladder asks again, and nothing is learned about the
             // route, the same as any other transient miss (`memoryUpdate(.noOutput)` is `.none`).
             if isolated.timedOut {
-                log.notice("probe timed out account=\(probeHomeName(configDir: configDir), privacy: .public) legacy=skipped")
+                log.notice("probe timed out \(logTag(configDir), privacy: .public) legacy=skipped")
                 // The answer that did arrive before the clock ran out still counts, even when its
                 // shape is not yet confirmed: asking again the old way would cost a second timeout.
-                return (reason == .unconfirmedModelWindow ? isolated.text : nil, true)
+                return (reason == .unconfirmedModelWindow ? isolated.text : nil, true, false)
             }
             if await routes.legacySkipped(key, now: now) {
-                log.notice("probe failed account=\(probeHomeName(configDir: configDir), privacy: .public) legacy=skipped-recent-failure")
-                return (isolated.text, false)
+                log.notice("probe failed \(logTag(configDir), privacy: .public) legacy=skipped-recent-failure")
+                return (isolated.text, false, false)
             }
-            let legacy = await legacyRead(binary: binary, configDir: configDir,
-                                          timeout: min(timeout, legacyAfterMissTimeout))
-            await routes.apply(memoryUpdate(reason: reason, legacy: legacy.text), key: key, now: now)
+            // The old read makes Claude Code write `.claude.json` into the folder: on a home without
+            // one it would turn a bare folder into an account-looking one. A miss, not a fallback.
+            guard legacyReadAllowed(configDir: configDir) else {
+                log.notice("probe failed \(logTag(configDir), privacy: .public) legacy=skipped-no-state-file")
+                return (isolated.text, false, false)
+            }
+            let legacy = answer(await legacyRead(binary: binary, configDir: configDir,
+                                                 timeout: min(timeout, legacyAfterMissTimeout)))
+            // An account with no plan prints no window on either route: that says nothing about
+            // the isolated route, so it is not remembered against it.
+            if !legacy.noSubscription {
+                await routes.apply(memoryUpdate(reason: reason, legacy: legacy.text), key: key, now: now)
+            }
             return legacy
         }
+    }
+
+    /// The account's own config says it has no plan, and this read ran to a natural exit 0 with no
+    /// quota window and no sign-in rejection (the pure rule is Rust's, accounts/claude_usage.rs).
+    static func hasNoSubscription(_ result: ReadResult, billingType: String?) -> Bool {
+        guard let text = result.text, !authenticationRejected(text) else { return false }
+        return claudeNoSubscription(billingType: billingType, exitedCleanly: result.exitedCleanly,
+                                    windowCount: UInt32(ClaudeUsageTextMapper.map(text: text).count))
+    }
+
+    /// One `/usage` run's answer: the text, whether the watchdog ended it, and whether the process
+    /// itself exited 0 (an early finish or a cut-short run does not count as a clean exit).
+    struct ReadResult {
+        var text: String?
+        var timedOut: Bool
+        var exitedCleanly = false
     }
 
     /// Removes the CLI's cached `/usage` snapshot from the probe home's `.claude.json`. Any read,
@@ -132,16 +169,24 @@ enum ClaudeUsageCLI {
 
     // MARK: - The two reads
 
+    /// nil `configDir` is the default `~/.claude`, whose state file sits at `~/.claude.json`.
+    static func legacyReadAllowed(configDir: String?) -> Bool {
+        let dir = configDir.map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude", isDirectory: true)
+        return claudeLegacyReadAllowed(
+            stateFileExists: FileManager.default.fileExists(atPath: claudeStateFile(forConfigDir: dir).path))
+    }
+
     /// The read as it was before the isolated home: the account's own config dir, and the
     /// secure-storage override explicitly removed so an inherited value cannot redirect it.
     private static func legacyRead(binary: String, configDir: String?,
-                                   timeout: TimeInterval) async -> (text: String?, timedOut: Bool) {
+                                   timeout: TimeInterval) async -> ReadResult {
         let result = await read(binary: binary, environment: [
             "CLAUDE_CONFIG_DIR": configDir,
             "CLAUDE_SECURESTORAGE_CONFIG_DIR": nil,
         ], timeout: timeout)
         if result.timedOut {
-            log.notice("probe timed out account=\(probeHomeName(configDir: configDir), privacy: .public) legacy=true")
+            log.notice("probe timed out \(logTag(configDir), privacy: .public) legacy=true")
         }
         pruneProbeTranscripts(configDir: configDir)
         return result
@@ -162,7 +207,7 @@ enum ClaudeUsageCLI {
     // 300 files in the probe directory at steady state. The prune in `legacyRead` stays for the
     // files an older CLI, or a run from before this flag, still leaves behind.
     static func read(binary: String, environment: [String: String?],
-                     timeout: TimeInterval) async -> (text: String?, timedOut: Bool) {
+                     timeout: TimeInterval) async -> ReadResult {
         let output = await CLIRunner.run(
             binary,
             arguments: ["-p", "/usage", "--strict-mcp-config", "--safe-mode",
@@ -178,18 +223,19 @@ enum ClaudeUsageCLI {
             // runner's longer wait only when the CLI stays alive after printing.
             answerIsFinal: { windows(in: $0).model }
         )
-        guard let output else { return (nil, false) }
+        guard let output else { return ReadResult(text: nil, timedOut: false) }
         let first = output.firstByteSeconds.map { String(Int($0 * 1000)) } ?? "none"
         let cpu = output.cpuSeconds.map { String(Int($0 * 1000)) } ?? "none"
-        log.notice("probe read account=\(probeHomeName(configDir: environment["CLAUDE_CONFIG_DIR"] ?? nil), privacy: .public) firstByteMs=\(first, privacy: .public) cpuMs=\(cpu, privacy: .public) answered=\(output.answered, privacy: .public) timedOut=\(output.timedOut, privacy: .public)")
+        log.notice("probe read \(logTag(environment["CLAUDE_CONFIG_DIR"] ?? nil), privacy: .public) firstByteMs=\(first, privacy: .public) cpuMs=\(cpu, privacy: .public) answered=\(output.answered, privacy: .public) timedOut=\(output.timedOut, privacy: .public)")
         let combined = output.stdout + "\n" + output.stderr
         // An authentication rejection commonly exits nonzero. Preserve that diagnosis only;
         // network failures and arbitrary stderr are not successful usage readings.
-        if authenticationRejected(combined) { return ("Not logged in", false) }
+        if authenticationRejected(combined) { return ReadResult(text: "Not logged in", timedOut: false) }
         guard output.exitCode == 0 || output.answered || (output.timedOut && windows(in: output.stdout).main) else {
-            return (nil, output.timedOut)
+            return ReadResult(text: nil, timedOut: output.timedOut)
         }
-        return (output.stdout, output.timedOut)
+        return ReadResult(text: output.stdout, timedOut: output.timedOut,
+                          exitedCleanly: output.exitCode == 0 && !output.timedOut)
     }
 
     // MARK: - Deciding whether the isolated read counts (pure, tested directly)
@@ -253,6 +299,13 @@ enum ClaudeUsageCLI {
         return last.hasPrefix(".") ? String(last.dropFirst()) : last
     }
 
+    /// Who a probe log line names: the home for a background read, nobody for one an operation is
+    /// timing (its `account_operation` lines carry the anonymous id, and a home name beside it
+    /// would tie the id back to an account).
+    private static func logTag(_ configDir: String?) -> String {
+        AccountOperationTrace.current == nil ? "account=" + probeHomeName(configDir: configDir) : "op=bound"
+    }
+
     /// Create or repair `<root>/<name>` as a private directory. nil (use the old read) when either
     /// level is not a real directory or cannot be made 0700.
     static func prepareProbeHome(root: URL, name: String) -> URL? {
@@ -313,21 +366,28 @@ enum ClaudeUsageCLI {
     }
 
     /// Delete the probe's own stale session transcripts (ours, minutes old, zero value) so polling
-    /// never accumulates thousands of files. Only the dedicated probe slug is ever touched.
-    private static func pruneProbeTranscripts(configDir: String?) {
+    /// never accumulates thousands of files. Only the dedicated probe slug is ever touched, and the
+    /// folder name is lossy, so a file there that another directory wrote, or that cannot be
+    /// checked, stays. `probe` is a seam for tests.
+    static func pruneProbeTranscripts(configDir: String?, probe: URL = probeDirectory) {
         let home = configDir ?? FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".claude").path
-        let slug = probeDirectory.path
-            .replacingOccurrences(of: "/", with: "-")
-            .replacingOccurrences(of: ".", with: "-")
-        let dir = URL(fileURLWithPath: home).appendingPathComponent("projects/\(slug)")
+        // Claude names the folder after the resolved working directory.
+        let owner = claudeRealPath(probe.path)
+        let dir = URL(fileURLWithPath: home)
+            .appendingPathComponent("projects/\(claudeProjectDirName(owner))")
         let cutoff = Date().addingTimeInterval(-3600)
         let files = (try? FileManager.default.contentsOfDirectory(
             at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         for file in files where file.pathExtension == "jsonl" {
             let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?
                 .contentModificationDate ?? Date()
-            if modified < cutoff { try? FileManager.default.removeItem(at: file) }
+            guard modified < cutoff else { continue }
+            guard transcriptIsDeletable(file, owner: owner) else {
+                log.warning("probe transcript kept (another directory's, or unreadable) file=\(file.lastPathComponent, privacy: .public)")
+                continue
+            }
+            try? FileManager.default.removeItem(at: file)
         }
     }
 }

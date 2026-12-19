@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-panel-new-look",
+  "items": [
+    { "id": "rn-panel-new-look", "decision": "列出", "impact": "操作改善", "kind": "改善",
+      "basis": "Account rows drew healthy and half-used windows in the same grey, so a row only took on colour once it was almost used up, and a reset more than a day away showed days only.",
+      "title": "The usage panel has a new look: frosted glass around solid cards, larger figures, and meters that go from green to amber to red as quota runs down, then grey when it is used up. Resets more than a day away now show days and hours." }
+  ]
+}

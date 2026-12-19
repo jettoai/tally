@@ -19,7 +19,7 @@ extension SettingsView {
         let integrations = IntegrationsStore.shared
         let entries = allIntegrationEntries(integrations)
         let statuses = IntegrationsCapture.statuses(entries.map(\.0))
-        let locked = BuildVariant.isUnshipped && !IntegrationsCapture.simulating
+        let locked = (BuildVariant.isUnshipped && !IntegrationsCapture.simulating) || CodexHarnessStore.shared.removingApp
         // Says a password window is coming, before the press (B-4195); gone once the tool is in.
         let cliStatus = IntegrationsCapture.cliToolStatus(integrations.cliToolStatus)
         let asksPassword = cliStatus != .installed
@@ -40,8 +40,9 @@ extension SettingsView {
             // The two whole-set buttons live in the header. The Shared harness is deliberately
             // NOT in their set (see `allIntegrationEntries`).
             IntegrationsHeader(
-                missing: installAllActions(integrations, statuses: statuses, entries: entries),
-                installed: zip(statuses, entries).filter { $0.0 == .installed }.map { $0.1.2 },
+                missing: installAllActions(integrations, statuses: statuses, entries: entries,
+                                           noClaude: noClaudeAccount, noCodex: noCodexAccount),
+                installed: zip(statuses, entries).filter { IntegrationsStore.removeAllCovers($0.0, removable: $0.1.4) }.map { $0.1.2 },
                 asksPassword: asksPassword, skipsCodex: noCodexAccount, skipsClaude: noClaudeAccount)
                 .disabled(locked)
         }) {
@@ -51,22 +52,20 @@ extension SettingsView {
                 SettingsDevBanner(message: L("Integrations are managed by the installed release app."))
             }
             autoFollowNotices(integrations)
-            if let error = IntegrationsCapture.cliInstallPreview ?? integrations.lastError {
+            if let error = IntegrationsCapture.cliInstallPreview ?? IntegrationsCapture.errorPreview ?? integrations.lastError {
                 SettingsNoticeBar(kind: .warning, title: error)
             }
-            // Disabled on exactly what the hard gate refuses (`guardNotDev`, IntegrationsStore).
-            // The Harness group is outside it, on purpose: it has its own receipt and is the one
-            // part of this page a build that may not install still has to be able to show.
+            SettingsSection(L("Harness"), symbol: "sparkles") {
+                SettingsCodexHarness(active: section == .integrations)
+            }
             Group {
                 commandLineGroup(integrations, status: cliStatus, asksPassword: asksPassword)
+                LocalEventHooksRow()
                 statusLineGroup(integrations, claudeSkipNote: claudeSkipNote)
                 sessionsGroup(integrations, claudeSkipNote: claudeSkipNote, codexSkipNote: codexSkipNote)
                 claudeCodeGroup(integrations, claudeSkipNote: claudeSkipNote)
             }
             .disabled(locked)
-            SettingsSection(L("Harness"), symbol: "wrench.and.screwdriver") {
-                SettingsCodexHarness(active: section == .integrations)
-            }
         }
         // Installs finish outside this window too (the sudo line on a failure banner, `tally
         // codex-session install`), so look again whenever the page comes up or the app comes back
@@ -95,8 +94,8 @@ extension SettingsView {
                 // The one row whose broken state is not always ours to undo: a `tally` somebody else
                 // put in /usr/local/bin reads broken here, and Remove would delete their program
                 // (`IntegrationsStore.CLIToolPresence`). The store refuses that press whatever this
-                // says; leaving the button off is how the row stops offering it in the first place.
-                removable: integrations.cliToolPresence.mayBeRemoved)
+                // says (a link already gone with a completion file still owed counts too).
+                removable: integrations.cliToolRemovable)
             if asksPassword {
                 SettingsSubRow(title: L("Install asks for the password you use to log in to this Mac, so macOS can let Tally add the tally command to /usr/local/bin. macOS checks the password; Tally never sees it."))
             }
@@ -122,7 +121,7 @@ extension SettingsView {
                 info: L("Routes bare claude commands through your launch policy. Installs one small script and one PATH line; both are removed cleanly."),
                 status: integrations.shimStatus(.claude),
                 install: { integrations.installShim(.claude) },
-                remove: { integrations.removeShim(.claude) })
+                remove: { integrations.removeShim(.claude) }, removable: integrations.canRemoveShim(.claude))
             SettingsDivider()
             integrationRow(
                 title: L("Codex shell integration"), icon: "chevron.left.forwardslash.chevron.right",
@@ -130,7 +129,7 @@ extension SettingsView {
                 info: L("Routes bare codex commands through your launch policy. Installs one small script and one PATH line; both are removed cleanly."),
                 status: integrations.shimStatus(.codex),
                 install: { integrations.installShim(.codex) },
-                remove: { integrations.removeShim(.codex) })
+                remove: { integrations.removeShim(.codex) }, removable: integrations.canRemoveShim(.codex))
         }
         .id(Self.sharedHarnessAnchor)
     }
@@ -223,7 +222,14 @@ extension SettingsView {
         }
     }
 
-    // MARK: Whole-set control
+    func managedRemovalActions(_ store: IntegrationsStore) -> [() -> Void] {
+        allIntegrationEntries(store).filter { IntegrationsStore.removeAllCovers($0.0, removable: $0.4) }.map { $0.2 }
+    }
+
+    /// One row of the header's set: status, install, remove, and the provider whose account the row
+    /// needs (nil when it needs none).
+    private typealias IntegrationEntry = (IntegrationsStore.Status, () -> Void, () -> Void,
+                                          IntegrationsStore.AccountProvider?, Bool)
 
     /// Every entry the header's Install all / Remove all act on.
     ///
@@ -232,43 +238,50 @@ extension SettingsView {
     /// place is a small promise. That one moves the user's conversations between config homes, and
     /// leaves a backup behind for whatever it could not merge; it is the same act only in the sense
     /// that both are reversible. A press meaning "turn everything on" may not also mean that.
-    private func allIntegrationEntries(_ integrations: IntegrationsStore)
-        -> [(IntegrationsStore.Status, () -> Void, () -> Void)] {
+    private func allIntegrationEntries(_ integrations: IntegrationsStore) -> [IntegrationEntry] {
         [
-            (integrations.cliToolStatus, { integrations.installCLITool() }, integrations.removeCLITool),
+            (integrations.cliToolStatus, { integrations.installCLITool() }, integrations.removeCLITool, nil, integrations.cliToolRemovable),
             (integrations.shimStatus(.claude), { integrations.installShim(.claude) },
-             { integrations.removeShim(.claude) }),
+             { integrations.removeShim(.claude) }, nil, integrations.canRemoveShim(.claude)),
             (integrations.shimStatus(.codex), { integrations.installShim(.codex) },
-             { integrations.removeShim(.codex) }),
+             { integrations.removeShim(.codex) }, nil, integrations.canRemoveShim(.codex)),
             (integrations.statusLineStatus, integrations.installStatusLine,
-             integrations.removeStatusLine),
+             integrations.removeStatusLine, .claude, true),
             (integrations.notificationHookStatus, integrations.installNotificationHook,
-             integrations.removeNotificationHook),
+             integrations.removeNotificationHook, .claude, true),
             (integrations.codexSessionHookStatus, integrations.installCodexSessionHooks,
-             integrations.removeCodexSessionHooks),
+             integrations.removeCodexSessionHooks, .codex, true),
             (integrations.agentHookStatus, integrations.installAgentHooks,
-             integrations.removeAgentHooks),
+             integrations.removeAgentHooks, .claude, true),
             (integrations.knockHookStatus, integrations.installKnockHooks,
-             integrations.removeKnockHooks),
-            (integrations.skillStatus, integrations.installSkill, integrations.removeSkill),
+             integrations.removeKnockHooks, .claude, true),
+            (integrations.skillStatus, integrations.installSkill, integrations.removeSkill, .claude, true),
         ]
     }
 
     /// What Install all runs. The command line tool is entry 0, and the rest wait for it: on a Mac
     /// without /usr/local/bin it ends in the system password window, and the others refuse to
     /// install until the link exists (`guardCLIDeliverable`).
+    ///
+    /// A row Install all cannot fill (no account of its provider) is not in the set, so a Mac with
+    /// only those gaps has nothing for the button to do and it goes away (B-4764). One press runs
+    /// the rest through `runKeepingErrors`, so each failed row keeps its line on the banner.
     private func installAllActions(_ integrations: IntegrationsStore, statuses: [IntegrationsStore.Status],
-                                   entries: [(IntegrationsStore.Status, () -> Void, () -> Void)]) -> [() -> Void] {
-        let missing = zip(statuses, entries).filter { $0.0 != .installed }.map { $0.1.1 }
-        guard statuses.first != .installed else { return missing }
+                                   entries: [IntegrationEntry], noClaude: Bool, noCodex: Bool) -> [() -> Void] {
+        let missing = zip(statuses, entries).filter {
+            $0.0 != .installed && !IntegrationsStore.installAllSkips(
+                status: $0.0, provider: $0.1.3, noClaude: noClaude, noCodex: noCodex)
+        }.map { $0.1.1 }
+        guard !missing.isEmpty else { return [] }
+        guard statuses.first != .installed else { return [{ integrations.runKeepingErrors(missing) }] }
         return [{ integrations.installCLITool(followedBy: Array(missing.dropFirst())) }]
     }
 
     // MARK: Rows
 
     /// - Parameter removable: whether what is installed is this app's to take away. True for every
-    ///   integration that only ever writes files of its own; the command line tool is the exception
-    ///   (it links into a shared directory that another `tally` may already own).
+    ///   integration that only ever writes files of its own; the command line tool and the shell
+    ///   integrations are the exceptions (a link or script of somebody else's may sit at our path).
     /// - Parameter info: the long explanation, for the hover; `subtitle` is the one-line version.
     /// - Parameter skipNote: why Install all leaves this row not installed (no account, B-4196).
     private func integrationRow(title: String, icon: String, subtitle: String? = nil, info: String? = nil,
@@ -379,8 +392,9 @@ private struct IntegrationsHeader: View {
         // this page that undoes several installs at once.
         .confirmationDialog(L("Remove all integrations?"), isPresented: $confirmingRemoveAll,
                             titleVisibility: .visible) {
-            Button(L("Remove all"), role: .destructive) { installed.forEach { $0() } }
+            Button(L("Remove all"), role: .destructive) { IntegrationsStore.shared.runKeepingErrors(installed) }
             Button(L("Cancel"), role: .cancel) {}
+                .keyboardShortcut(.cancelAction)
         } message: {
             Text(L("Tally removes the hooks, status lines and shell lines it added to every account. Your own settings stay as they are, and you can install them again anytime."))
         }
@@ -400,67 +414,33 @@ private struct IntegrationsHeader: View {
     }
 }
 
-/// Debug-only capture flags for this pane (Dev build or demo data only, like `-TallyChipPhase`), so
-/// the header's states can be photographed without touching the real integrations or synthesizing
-/// input: `-TallyDemoIntegrations missing:N|installed` reports the first N entries as not installed
-/// (header only, the rows keep their real state) and unlocks the Dev build's greyed controls;
-/// `-TallyIntegrationsConfirm YES` opens the Remove all question; `-TallyIntegrationsTip install|remove`
-/// holds that button's hover callout open. Release builds compile all of it to the plain values.
-enum IntegrationsCapture {
-    #if DEBUG
-    private static func value(_ key: String) -> String? {
-        guard DemoUsage.isActive || BuildVariant.isDev else { return nil }
-        return UserDefaults.standard.string(forKey: key)?.lowercased()
-    }
-    static var simulating: Bool { value("TallyDemoIntegrations") != nil }
-    static var confirm: Bool { value("TallyIntegrationsConfirm") == "yes" }
-    static var tip: String? { value("TallyIntegrationsTip") }
-    /// `-TallyCLIInstallPreview cancelled|failed|foreign|remove-failed`: that failure banner on the
-    /// page at once, no administrator prompt (B-3748).
-    static var cliInstallPreview: String? {
-        value("TallyCLIInstallPreview").flatMap(IntegrationsStore.cliInstallPreviewMessage)
-    }
+/// User-owned event subscribers are never part of Install all or Remove all.
+private struct LocalEventHooksRow: View {
+    @State private var failed = false
 
-    /// `-TallyCLINeedsAdmin YES`: the Command line tool row reads not installed and the page says
-    /// the password window is coming, whatever this Mac has (B-4195).
-    static var cliNeedsAdministrator: Bool? { value("TallyCLINeedsAdmin").map { $0 == "yes" } }
-    static func cliToolStatus(_ real: IntegrationsStore.Status) -> IntegrationsStore.Status {
-        cliNeedsAdministrator == true ? .notInstalled : real
+    var body: some View {
+        SettingsSection(L("Local event hooks"), symbol: "bolt.horizontal") {
+            SettingsRow(title: L("Hook configuration"),
+                        subtitle: L("Run your own scripts on quota or session events. Check with ty hooks check."),
+                        icon: "chevron.left.forwardslash.chevron.right") {
+                Button(L("Show in Finder")) {
+                    Task {
+                        let url = await Task.detached(priority: .userInitiated) { () -> URL? in
+                            let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".tally")
+                            let url = dir.appendingPathComponent("hooks.json")
+                            do {
+                                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                                if !FileManager.default.fileExists(atPath: url.path) {
+                                    try Data(#"{"hooks":[]}"#.utf8).write(to: url, options: .withoutOverwriting)
+                                }
+                                return url
+                            } catch { return nil }
+                        }.value
+                        if let url { NSWorkspace.shared.activateFileViewerSelecting([url]) } else { failed = true }
+                    }
+                }
+            }
+        }
+        .alert(L("Could not open hook configuration"), isPresented: $failed) { Button(L("OK")) {} }
     }
-
-    /// `-TallyShowNotInInstallAll YES`: the two rows Install all leaves out show their "Not part of
-    /// Install all" line as on a Mac where neither is installed (B-4196). The Shared harness row
-    /// appears and reads not installed; the Harness tools row keeps its real badge.
-    static var showNotInInstallAll: Bool { value("TallyShowNotInInstallAll") == "yes" }
-    static func sharedHarnessStatus(_ real: IntegrationsStore.Status?) -> IntegrationsStore.Status? {
-        showNotInInstallAll ? .notInstalled : real
-    }
-
-    /// `-TallyShowNoAccountNote YES`: the Codex and Claude rows read not installed with their "Install
-    /// all skips this row" line, and the hover says so, whatever accounts this Mac has (B-4196).
-    static var showNoAccountNote: Bool { value("TallyShowNoAccountNote") == "yes" }
-    static func noAccount(real: @autoclosure () -> Bool) -> Bool { showNoAccountNote || real() }
-    static func skippedStatus(_ real: IntegrationsStore.Status) -> IntegrationsStore.Status {
-        showNoAccountNote ? .notInstalled : real
-    }
-
-    static func statuses(_ real: [IntegrationsStore.Status]) -> [IntegrationsStore.Status] {
-        guard let raw = value("TallyDemoIntegrations") else { return real }
-        let missing = raw.hasPrefix("missing:") ? Int(raw.dropFirst(8)) ?? 0 : 0
-        return real.indices.map { $0 < missing ? .notInstalled : .installed }
-    }
-    #else
-    static var simulating: Bool { false }
-    static var confirm: Bool { false }
-    static var tip: String? { nil }
-    static var cliInstallPreview: String? { nil }
-    static var showNotInInstallAll: Bool { false }
-    static var showNoAccountNote: Bool { false }
-    static func noAccount(real: @autoclosure () -> Bool) -> Bool { real() }
-    static func skippedStatus(_ real: IntegrationsStore.Status) -> IntegrationsStore.Status { real }
-    static func sharedHarnessStatus(_ real: IntegrationsStore.Status?) -> IntegrationsStore.Status? { real }
-    static var cliNeedsAdministrator: Bool? { nil }
-    static func cliToolStatus(_ real: IntegrationsStore.Status) -> IntegrationsStore.Status { real }
-    static func statuses(_ real: [IntegrationsStore.Status]) -> [IntegrationsStore.Status] { real }
-    #endif
 }

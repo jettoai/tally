@@ -25,7 +25,8 @@ extension World {
 
 func runRoutingChecks() {
     let today = chromeGapMessage(accountLabel: "Claude 5", reachedBefore: false, reachableLabels: [])
-    let runLine = "tally chrome run --file /tmp/tally-chrome-task-77123.md"
+    let runLine = "tally chrome run --file "
+        + FileManager.default.temporaryDirectory.appendingPathComponent("tally-chrome-task-77123.md").path
 
     do {
         // sample-a/b: set to Claude 2, the session runs on Claude 5.
@@ -122,15 +123,15 @@ func runRoutingChecks() {
     do {
         let signal = ChromeSettingGapSignal(account: "claude:.claude2", at: t0.addingTimeInterval(10))
         check("N1 a signal for the setting after it was chosen notifies",
-              chromeSettingGapShouldNotify(setting: "claude:.claude2", setAt: t0, signal: signal, notified: false))
+              chromeSettingGapShouldNotify(setting: "claude:.claude2", setAt: t0, signal: signal, notifiedGapAt: nil))
         check("N1 not twice", !chromeSettingGapShouldNotify(setting: "claude:.claude2", setAt: t0,
-                                                            signal: signal, notified: true))
+                                                            signal: signal, notifiedGapAt: signal.at))
         check("N1 not for another account", !chromeSettingGapShouldNotify(
-            setting: "claude:.claude4", setAt: t0, signal: signal, notified: false))
+            setting: "claude:.claude4", setAt: t0, signal: signal, notifiedGapAt: nil))
         check("N1 not for a signal older than the choice", !chromeSettingGapShouldNotify(
-            setting: "claude:.claude2", setAt: t0.addingTimeInterval(20), signal: signal, notified: false))
+            setting: "claude:.claude2", setAt: t0.addingTimeInterval(20), signal: signal, notifiedGapAt: nil))
         check("N1 not without a setting", !chromeSettingGapShouldNotify(
-            setting: nil, setAt: t0, signal: signal, notified: false))
+            setting: nil, setAt: t0, signal: signal, notifiedGapAt: nil))
 
         let file = root.appendingPathComponent("n2/chrome-setting-gap.json")
         writeChromeSettingGapSignal(signal, file: file)

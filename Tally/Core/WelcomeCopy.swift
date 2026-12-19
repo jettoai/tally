@@ -99,7 +99,7 @@ enum WelcomeCopy {
 
     /// The success page's line: the account is in the menu bar, and how to reach it from Terminal.
     static var successBody: String {
-        L("This account is in your menu bar now. To start sessions from Terminal, install the command line tool in Settings > Integrations, then type tally claude or tally codex.")
+        L("Your account is in the menu bar. Set up your AI assistant now or later in Settings > Integrations. Then start a session with ty claude or ty codex.")
     }
 
     // MARK: The in-app install

@@ -62,4 +62,11 @@ func runListParityChecks(rowSource: String, offerSource: String) {
     let redeemLabel = balancedParens(redeemBody, after: ".accessibilityLabel(") ?? ""
     expect(redeemLabel.contains("\\(resets)") && redeemLabel.contains("resetExpiryNote("),
            "L6 the redeem control's accessibility label carries the count and the expiry")
+
+    // B-5647: the shipped panel is list-only, so Claude's resets left are drawn on the row, as text.
+    let claudeMark = functionBody(rowSource, from: "private func claudeResetMark(") ?? ""
+    expect(marks.contains("claudeResetMark(") && !claudeMark.isEmpty
+           && !claudeMark.contains("Button") && !claudeMark.contains("AroundControl")
+           && !claudeMark.contains("onTapGesture"),
+           "L7 the list row draws Claude's resets left, and the mark is not a Button")
 }

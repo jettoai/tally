@@ -1,0 +1,22 @@
+[package]
+name = "tally_owner_dialog"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+# swift_str: the Swift String semantics (canonical equivalence, Character prefixes, Zs trimming) the
+# readers were written in.
+tally_core = { path = "../core" }
+memchr = "2.8"
+unicode-segmentation = "1.13"
+
+[features]
+# Only for tests/ownerparity/run.sh: each one breaks the reader on purpose so the differential
+# run can be shown to go red.
+# mutant-char: a unit is a `char`, not a Character, and two spellings of one letter differ.
+mutant-char = []
+# mutant-sigma: lower case by `str::to_lowercase`, which writes a final sigma as `ς` by context.
+mutant-sigma = []
+# mutant-noedge: rule R3 (an address ending its line must sit on a line narrower than the widest) is gone.
+mutant-noedge = []

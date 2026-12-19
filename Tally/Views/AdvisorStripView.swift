@@ -51,9 +51,11 @@ extension PopoverRootView {
     /// The advisor's whole sentence for each provider whose tag is showing, in the panel's account
     /// order: what the Detailed panel's advice card says without a hover. A provider with nothing to
     /// act on (enough, still collecting) contributes nothing, so the card is not drawn at all then.
+    /// A provider whose heading tag already IS the whole sentence (short at this pace) adds nothing
+    /// here and is left out.
     func advisorCardLines() -> [(providerID: String, sentence: String)] {
         visibleAdvisorReadings.compactMap { reading in
-            guard let state = advisorState(reading.provider), state.tag != nil else { return nil }
+            guard let state = advisorState(reading.provider), let tag = state.tag, tag != state.sentence else { return nil }
             return (reading.provider, state.sentence)
         }
     }

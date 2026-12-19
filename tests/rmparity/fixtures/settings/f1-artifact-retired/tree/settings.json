@@ -1,0 +1,46 @@
+{
+  "model": "opus",
+  "env": {
+    "A": "1",
+    "B": "a/b"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(ls:*)"
+    ],
+    "deny": []
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "x",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/tally hook-artifact"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/opt/bin/my-hook-artifact"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/u/bin/my-hook.sh"
+          },
+          {
+            "type": "command",
+            "command": "/usr/local/bin/tally hook-artifact"
+          }
+        ]
+      }
+    ]
+  }
+}

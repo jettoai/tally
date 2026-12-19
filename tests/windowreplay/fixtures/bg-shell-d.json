@@ -1,0 +1,335 @@
+{
+ "class": "background",
+ "current": {
+  "events": [
+   "wait.opened unknown/suspected"
+  ],
+  "quiet": "quiet",
+  "state": "blocked",
+  "wait": "soft",
+  "waitingOnPerson": false
+ },
+ "expected": {
+  "card": "\u8dd1\u4e2d\u542b\u80cc\u666f",
+  "events": [],
+  "waitingOnPerson": false
+ },
+ "hookAgents": {
+  "background": 1,
+  "live": 0
+ },
+ "id": "bg-shell-d",
+ "misjudged": true,
+ "notice": {
+  "t": -1632.598,
+  "type": "idle_prompt"
+ },
+ "recorded": {
+  "board": {
+   "noticeType": "idle_prompt",
+   "quiet": true,
+   "state": "blocked",
+   "writtenOffset": -1630.945
+  },
+  "waitOpen": {
+   "confidence": "suspected",
+   "kind": "unknown"
+  }
+ },
+ "registry": {
+  "status": "shell",
+  "statusUpdatedAt": -1692.609,
+  "version": "2.1.337",
+  "waitingFor": null
+ },
+ "source": {
+  "capturedAt": "2026-12-07T18:55:47+0800",
+  "childPid": 90993,
+  "claudeVersion": "2.1.337",
+  "files": [
+   "~/.tally/supervisor-state/94134.state (+ .usernotice .agents .waitopen .account .transcript)",
+   "<config home of account label .claude8>/sessions/90993.json",
+   "<config home of account label .claude8>/projects/<slug>/<session>.jsonl (tail, stamped main/sidechain lines only)"
+  ],
+  "supervisorPid": 94134
+ },
+ "transcript": {
+  "events": [
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "id": "t1",
+       "input": {
+        "run_in_background": true
+       },
+       "name": "Bash",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-opus-5-5",
+     "role": "assistant",
+     "stop_reason": "tool_use"
+    },
+    "parent": "u2",
+    "t": -10213.719,
+    "type": "assistant",
+    "uuid": "u1"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "content": "x",
+       "tool_use_id": "t1",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "parent": "u1",
+    "t": -10213.481,
+    "type": "user",
+    "uuid": "u3"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": "x",
+     "role": "user"
+    },
+    "parent": "u5",
+    "promptSource": "system",
+    "t": -1726.644,
+    "type": "user",
+    "uuid": "u4"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "id": "t2",
+       "input": {},
+       "name": "Read",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-opus-5-5",
+     "role": "assistant",
+     "stop_reason": "tool_use"
+    },
+    "parent": "u7",
+    "t": -1724.429,
+    "type": "assistant",
+    "uuid": "u6"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "content": "x",
+       "tool_use_id": "t2",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "parent": "u6",
+    "t": -1724.38,
+    "type": "user",
+    "uuid": "u8"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "id": "t3",
+       "input": {},
+       "name": "Bash",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-opus-5-5",
+     "role": "assistant",
+     "stop_reason": "tool_use"
+    },
+    "parent": "u10",
+    "t": -1717.082,
+    "type": "assistant",
+    "uuid": "u9"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "content": "x",
+       "tool_use_id": "t3",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "parent": "u9",
+    "t": -1714.917,
+    "type": "user",
+    "uuid": "u11"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "thinking": "x",
+       "type": "thinking"
+      }
+     ],
+     "model": "claude-opus-5-5",
+     "role": "assistant",
+     "stop_reason": "tool_use"
+    },
+    "parent": "u13",
+    "t": -1711.961,
+    "type": "assistant",
+    "uuid": "u12"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "id": "t4",
+       "input": {},
+       "name": "Bash",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-opus-5-5",
+     "role": "assistant",
+     "stop_reason": "tool_use"
+    },
+    "parent": "u12",
+    "t": -1708.041,
+    "type": "assistant",
+    "uuid": "u14"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "content": "x",
+       "tool_use_id": "t4",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "parent": "u14",
+    "t": -1701.506,
+    "type": "user",
+    "uuid": "u15"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "thinking": "x",
+       "type": "thinking"
+      }
+     ],
+     "model": "claude-opus-5-5",
+     "role": "assistant",
+     "stop_reason": "tool_use"
+    },
+    "parent": "u17",
+    "t": -1700.129,
+    "type": "assistant",
+    "uuid": "u16"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "id": "t5",
+       "input": {},
+       "name": "CronCreate",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-opus-5-5",
+     "role": "assistant",
+     "stop_reason": "tool_use"
+    },
+    "parent": "u16",
+    "t": -1697.928,
+    "type": "assistant",
+    "uuid": "u18"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "content": "x",
+       "tool_use_id": "t5",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "parent": "u18",
+    "t": -1697.873,
+    "type": "user",
+    "uuid": "u19"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "text": "x",
+       "type": "text"
+      }
+     ],
+     "model": "claude-opus-5-5",
+     "role": "assistant",
+     "stop_reason": "end_turn"
+    },
+    "parent": "u21",
+    "t": -1693.617,
+    "type": "assistant",
+    "uuid": "u20"
+   },
+   {
+    "level": "suggestion",
+    "main": true,
+    "parent": "u23",
+    "subtype": "stop_hook_summary",
+    "t": -1692.617,
+    "type": "system",
+    "uuid": "u22"
+   },
+   {
+    "main": true,
+    "parent": "u22",
+    "subtype": "turn_duration",
+    "t": -1692.615,
+    "type": "system",
+    "uuid": "u24"
+   }
+  ],
+  "mtime": -1692.502,
+  "subagents": {
+   "exists": true,
+   "newestWriteOffset": -31095.321
+  }
+ }
+}

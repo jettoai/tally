@@ -182,7 +182,7 @@ func runRequestTranscriptChecks() {
     var mover = TranscriptWatcher(projectDir: moving.dir,
                                   file: moving.dir.appendingPathComponent("parent.jsonl"),
                                   since: moving.launchedAt, resumeID: "parent")
-    mover.moveTo(moving.dir.appendingPathComponent("cleared.jsonl"))
+    mover.moveTo(moving.dir.appendingPathComponent("cleared.jsonl"), evidence: "fork")
     check("a move resolves the join key against the file it is LEAVING", mover.launchID == "parent")
     check("…and the resume id against the one it arrives at", mover.resumeID == "cleared")
     check("…with the cap offset back at the top of it", mover.offset == 0)

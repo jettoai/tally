@@ -252,6 +252,24 @@ func runMachineLoadChecks() {
     // two rows, and neither is adding the other's figures to itself.
     check("…nor is a tree inside another one when the two are filed under different checkouts",
           MachineLoadRollup.nested(members, roots: ["100": tally, "500": sibling]).isEmpty)
+    // THE MACHINE'S TOTAL asks the same question with every session in one project: a window inside
+    // another's tree is the same processes whichever checkout it was started in.
+    check("…while the total over the whole machine counts that tree once",
+          MachineLoadRollup.nested(members, roots: ["100": "machine", "500": "machine"]) == ["500"])
+    let wide = ProcessFootprint(processes: 4, cpuPercent: 80, memoryBytes: 500, listeningPorts: [])
+    let narrow = ProcessFootprint(processes: 2, cpuPercent: 60, memoryBytes: 200, listeningPorts: [])
+    let leftover = ProjectLoad(root: sibling, name: "tally-wt1", cpuPercent: 120, memoryBytes: 300, sessions: 0,
+                               strayProcesses: 3, strayCpuPercent: 120, strayMemoryBytes: 300)
+    let total = ProcessFootprintStore.machineTotal(
+        drawn: ["100": wide, "500": narrow], load: MachineLoad(projects: [leftover]), members: members)
+    check("the machine's total is the outer window once, with the leftovers added (4 + 3 procs, 80 + 120 %, 800 bytes)",
+          total.processes == 7 && total.cpu == 200 && total.memory == 800)
+    let onlyLeftovers = ProcessFootprintStore.machineTotal(drawn: [:], load: MachineLoad(projects: [leftover]), members: [:])
+    check("a machine with no window but a leftover is not 0 procs and 0%",
+          onlyLeftovers.processes == 3 && onlyLeftovers.cpu == 120)
+    let unread = ProcessFootprint(processes: 1, cpuPercent: nil, memoryBytes: 0, listeningPorts: [])
+    check("a machine nothing has been read twice on has no CPU figure, not 0%",
+          ProcessFootprintStore.machineTotal(drawn: ["100": unread], load: MachineLoad(), members: ["100": [100]]).cpu == nil)
     let together = MachineLoadRollup.rows(
         sessions: [MachineLoadRollup.SessionReading(root: tally, cpuPercent: 300,
                                                     memoryBytes: 4_000_000_000),

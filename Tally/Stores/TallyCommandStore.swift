@@ -10,14 +10,20 @@ final class TallyCommandStore {
     static let shared = TallyCommandStore()
 
     private(set) var screen: TallyCommandScreen = .confirm
+    /// The words the invite card chose when it opened the window. A window opened by nothing else (a
+    /// held preview at launch) reads the accounts live instead, so it follows them as they load.
+    private var given: PanelHints.InviteCopy?
+    /// Which providers' commands the window talks about (PanelHints.inviteCopy); Claude when the Mac has neither.
+    var copy: PanelHints.InviteCopy { given ?? UsageStore.shared.inviteCopy ?? .claude }
     /// A held `-TallyCommandPreview` screen: the buttons only walk between screens.
     private var preview: TallyCommandScreen?
     private var watch: Task<Void, Never>?
     var closeWindow: () -> Void = {}
 
     /// What the window opens on. `previewName` is the dev flag's value, already gated.
-    func begin(previewName: String?) {
+    func begin(previewName: String?, copy: PanelHints.InviteCopy?) {
         watch?.cancel()
+        given = copy
         preview = TallyCommandScreen.preview(named: previewName)
         screen = preview ?? .confirm
     }
@@ -76,16 +82,16 @@ final class TallyCommandStore {
         install()
     }
 
-    /// "Copy" next to the command on the last screen.
-    func copyCommand() {
+    /// "Copy" next to one command on the last screen.
+    func copyCommand(_ command: String) {
         guard preview == nil else { return }
-        Self.copy(Self.runCommand)
+        Self.copy(command)
     }
 
-    /// "Copy and Open Terminal": the command on the clipboard and Terminal in front.
+    /// "Copy and Open Terminal": the first command on the clipboard and Terminal in front.
     func copyCommandAndOpenTerminal() {
         guard preview == nil else { return }
-        Self.copy(Self.runCommand)
+        Self.copy(copy.commands[0])
         Self.openTerminal()
     }
 
@@ -99,8 +105,6 @@ final class TallyCommandStore {
         Self.copy(IntegrationsStore.manualInstallCommand(target: IntegrationsStore.bundledCLIURL))
         Self.openTerminal()
     }
-
-    static let runCommand = "tally claude"
 
     private static func copy(_ text: String) {
         NSPasteboard.general.clearContents()

@@ -396,6 +396,26 @@ extension ProcessFootprintStore {
         // out again: the cache is only ever a stand-in for the tick that did not read them.
         ports = ports.filter { next[$0.key] != nil }
         ticks += 1
-        publish(load: load, projects: rootOfSession, trends: trends, drawn: next)
+        publish(load: load, projects: rootOfSession, trends: trends, drawn: next,
+                total: Self.machineTotal(drawn: next, load: load, members: membership))
+    }
+
+    /// THE "THIS MAC" TOTAL: the cards that are drawn plus every project's leftovers, each process once.
+    /// A card inside another one's tree is marked nested, with every pair compared as if in one
+    /// project (`MachineLoadRollup.nested` per root would leave a window in another checkout counted
+    /// twice); the sum itself is Rust's (`session_machine_total`).
+    nonisolated static func machineTotal(drawn: [String: ProcessFootprint], load: MachineLoad,
+                             members: [String: Set<pid_t>]) -> FfiMachineTotal {
+        let swallowed = MachineLoadRollup.nested(members.filter { drawn[$0.key] != nil },
+                                                 roots: members.mapValues { _ in "machine" })
+        let windows = drawn.map { key, footprint in
+            FfiLoadPart(processes: UInt32(footprint.processes), cpu: footprint.cpuPercent,
+                        memory: footprint.memoryBytes, nested: swallowed.contains(key))
+        }
+        let strays = load.projects.filter { $0.strayProcesses > 0 }.map {
+            FfiLoadPart(processes: UInt32($0.strayProcesses), cpu: $0.strayCpuPercent,
+                        memory: $0.strayMemoryBytes, nested: false)
+        }
+        return sessionMachineTotal(windows: windows, strays: strays)
     }
 }

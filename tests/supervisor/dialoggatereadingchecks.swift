@@ -61,8 +61,8 @@ func runDialogGateReadingChecks() {
                                 dir: stateDir, now: now)
     }
     let waiting = tick(status: "waiting")
-    check("with no hook the board reads a session holding a question as idle (the issue's premise)",
-          waiting.state == .idle && waiting.wait == nil)
+    check("with no hook the board still reads a session holding a question as blocked: the registry alone confirms it",
+          waiting.state == .blocked && waiting.wait == .hard && waiting.waitingOnPerson)
     check("the tick reads the registry with no notice and no hook",
           waiting.dialogRegistry == true && waiting.dialogPossible)
     check("…a readable registry that is not waiting says so", tick(status: "idle").dialogRegistry == false)

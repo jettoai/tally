@@ -20,7 +20,15 @@ func runForensics(args: [String]) -> Int32 {
     case (.remove, .notInstalled): print("\(warnPrefix)Evidence helper is not installed."); return 0
     default: break
     }
-    guard tallyAppRunning() else { warn("Tally is not running. Open Tally and try again."); return 1 }
+    guard tallyAppRunning() else {
+        // The rule lets this account remove the helper with no password, so no app is needed for that.
+        if parsed.action == .remove, ProcessForensicsPrivilege.removeWithoutApp() {
+            print("\(warnPrefix)Evidence helper removed.")
+            return 0
+        }
+        warn("Tally is not running. The administrator window this needs is shown by Tally. Open Tally and try again.")
+        return 1
+    }
 
     let id = UUID().uuidString
     DistributedNotificationCenter.default().postNotificationName(
@@ -62,6 +70,6 @@ func forensicsAnswer(_ code: ForensicsResultCode, action: ForensicsAction) -> In
         warn("The administrator window already opened in the last 10 minutes. Try again later, "
              + "or use the button in Settings > Display.")
         return 1
-    case .failed, .pending: warn("It did not work. Nothing is left half installed."); return 1
+    case .failed, .pending: warn("It did not work. \(ProcessForensicsPrivilege.leftoverNote())"); return 1
     }
 }

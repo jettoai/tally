@@ -431,9 +431,24 @@ if let data = FileManager.default.contents(atPath: "Tally/Resources/Localizable.
     for key in ["system", " (%@)", "unknown"] {
         expect(strings[key] != nil, "S5 the reused string exists: \(key)")
     }
+    // B-5369 c2: the Settings row's "Needs reinstall" (source checks below)
+    let localizations = ((strings["Needs reinstall"] as? [String: Any])?["localizations"] as? [String: Any]) ?? [:]
+    for language in ["zh-Hant", "zh-Hans", "ja", "ko", "tr"] {
+        let unit = (localizations[language] as? [String: Any])?["stringUnit"] as? [String: Any]
+        let value = unit?["value"] as? String ?? ""
+        expect(unit?["state"] as? String == "translated" && !value.trimmingCharacters(in: .whitespaces).isEmpty,
+               "Needs reinstall is translated in \(language)")
+    }
 } else {
     expect(false, "S5 the catalog is readable")
 }
+
+// B-5369 c2: an old helper on disk reads "Needs reinstall" in the Settings row; the other states keep theirs
+let forensicsRow = read("Tally/Views/SettingsForensicsRow.swift")
+expect(forensicsRow.contains(#"case .incomplete?: return L("Needs reinstall")"#), "an incomplete helper reads Needs reinstall")
+expect(forensicsRow.contains(#"case .installed?: return L("Installed")"#)
+       && forensicsRow.contains(#"case .notInstalled?: return L("Not installed")"#)
+       && forensicsRow.contains(#"case nil: return L("Checking…")"#), "the installed, not installed and checking labels are unchanged")
 
 // no em dash in the new sources
 expect(![logic, readers, monitor, forensicsLogic, forensicsReaders].contains { $0.contains("\u{2014}") }, "no em dash in the new sources")

@@ -1,0 +1,336 @@
+{
+  "held": [],
+  "releases": [
+    {
+      "at": "2026-12-19T06:36:36+08:00",
+      "atPrecision": "time",
+      "highlights": {
+        "使用者": [
+          "rn-account-status-right",
+          "rn-carry-on-after-limit"
+        ],
+        "平台營運": [
+          "rn-account-status-right",
+          "rn-carry-on-after-limit"
+        ]
+      },
+      "items": [
+        {
+          "audience": "使用者",
+          "basis": "There was no way to read just one account again from its menu, and removing an account went through a confirmation window with no way back in Tally.",
+          "decision": "列出",
+          "id": "rn-account-menu-actions",
+          "impact": "操作改善",
+          "kind": "改善",
+          "rev": "033742ddbe1a37",
+          "source": "rn-account-menu-actions",
+          "title": "Every account's menu now has \"Update this account\", which reads just that one. Removing an account takes effect at once, with ten seconds to press Undo."
+        },
+        {
+          "audience": "使用者",
+          "basis": "A Claude account whose plan had ended retried forever, and an account you had just signed in to again could go back to \"Login expired\".",
+          "decision": "列出",
+          "id": "rn-account-status-right",
+          "impact": "帳號或權限異常",
+          "kind": "修正",
+          "rejudge": [
+            {
+              "conclusion": "Kept: the change applies to this provider's windows or accounts only, so the reader needs the name to know which ones.",
+              "term": "Claude"
+            }
+          ],
+          "rev": "13f1a2addb0313",
+          "source": "rn-account-status-right",
+          "title": "A Claude account with no plan now says \"No subscription\" and is left out when Tally picks an account. An account you just signed in to again keeps its new numbers, and a signed-out one says so right away."
+        },
+        {
+          "audience": "使用者",
+          "basis": "After a window hit its limit and moved to another account, newer Claude Code versions stopped it on a question about which account the conversation belongs to, until someone pressed a key.",
+          "decision": "列出",
+          "id": "rn-carry-on-after-limit",
+          "impact": "任務中斷",
+          "kind": "修正",
+          "rejudge": [
+            {
+              "conclusion": "Kept: the change applies to this provider's windows or accounts only, so the reader needs the name to know which ones.",
+              "term": "Claude"
+            }
+          ],
+          "rev": "102506e4890b44",
+          "source": "rn-carry-on-after-limit",
+          "title": "When a Claude window in tmux or herdr hits its limit and Tally moves it to another account, it now carries on without a key press: Tally answers Claude Code's account question for you. Tally explains this once first, and Settings has a switch for it."
+        },
+        {
+          "audience": "使用者",
+          "basis": "A Codex window opened through Tally dropped the first prompt typed into it, so the user had to type the task again before Codex started.",
+          "decision": "併回",
+          "id": "rn-codex-first-prompt",
+          "impact": "任務中斷",
+          "kind": "修正",
+          "mergeInto": "rn-codex-message",
+          "mergeTest": {
+            "audience": true,
+            "oneSentence": true,
+            "task": true
+          },
+          "reason": "Same task for the user as the Codex message entry: handing a Codex window opened through Tally its next prompt.",
+          "rev": "0928af6979ad83",
+          "source": "rn-codex-first-prompt"
+        },
+        {
+          "audience": "使用者",
+          "basis": "Codex windows opened through Tally could only be typed into, one short line at a time; `tally message` refused them, so another window could not hand a Codex window a longer message.",
+          "decision": "列出",
+          "id": "rn-codex-message",
+          "impact": "任務中斷",
+          "kind": "新功能",
+          "rejudge": [
+            {
+              "conclusion": "Kept: the entry compares Codex windows with this provider's windows, so the reader needs the name to know which behaviour Codex now matches.",
+              "term": "Claude"
+            }
+          ],
+          "rev": "1283fd35b871ef",
+          "source": "rn-codex-message",
+          "title": "Codex windows opened through Tally now take `tally message codex --target <name>` (or `ty msg`), like Claude windows, and Tally reads back whether Codex picked the message up."
+        },
+        {
+          "audience": "使用者",
+          "basis": "After Homebrew replaced the Codex executable, every open Codex window failed each command until it was reopened by hand.",
+          "decision": "列出",
+          "id": "rn-codex-reopen-after-upgrade",
+          "impact": "任務中斷",
+          "kind": "修正",
+          "rev": "04e6120722410a",
+          "source": "rn-codex-reopen-after-upgrade",
+          "title": "When Homebrew updates Codex, Tally reopens your idle Codex windows on their conversations so their commands work again."
+        },
+        {
+          "audience": "使用者",
+          "decision": "不列",
+          "id": "rn-confirm-in-window",
+          "impact": "操作改善",
+          "kind": "改善",
+          "reason": "Confirmation questions now appear inside the window you pressed in, not listed because of the public release's item limit.",
+          "rev": "1a4aa1671c4d4f",
+          "source": "rn-confirm-in-window"
+        },
+        {
+          "audience": "使用者",
+          "basis": "The pinned view had three styles; none was a narrow strip that stays on a screen edge and opens each provider's accounts on hover.",
+          "decision": "列出",
+          "id": "rn-edge-strip",
+          "impact": "新功能",
+          "kind": "新功能",
+          "rejudge": [
+            {
+              "conclusion": "Kept: the ring is labelled with this provider's name, so the reader needs it to know which ring is which.",
+              "term": "Claude"
+            }
+          ],
+          "rev": "04c441250e76fb",
+          "source": "rn-edge-strip",
+          "title": "A new pinned style, Edge strip: a narrow bar on the right edge of the screen with one ring each for Claude and Codex. Point at a ring to see every account's weekly figure. Turn it on in Settings, under Pinned window."
+        },
+        {
+          "audience": "使用者",
+          "decision": "收進內部",
+          "id": "rn-groundwork",
+          "impact": "純內部",
+          "kind": "改善",
+          "reason": "Tests, build and release scripts, code moved to Rust, simplifications, and parts no screen or command uses yet; no change to the app.",
+          "rev": "0c40d76cf75e14",
+          "source": "rn-groundwork"
+        },
+        {
+          "audience": "使用者",
+          "decision": "不列",
+          "id": "rn-inbox-two-line-prompt",
+          "impact": "操作結果錯誤",
+          "kind": "修正",
+          "reason": "Few people use offline messages, so this fix gives way to the pipe build-up fix under the 12 item limit.",
+          "rev": "0b503f6582cedf",
+          "source": "rn-inbox-two-line-prompt"
+        },
+        {
+          "audience": "使用者",
+          "basis": "Each start, update and reopen of a window left pipes open in the background until the session ended; after days with many windows, the Mac had too little pipe memory left and other commands failed.",
+          "decision": "列出",
+          "id": "rn-no-pipe-buildup",
+          "impact": "任務中斷",
+          "kind": "修正",
+          "rejudge": [
+            {
+              "conclusion": "Kept: the change applies to this provider's windows or accounts only, so the reader needs the name to know which ones.",
+              "term": "Claude"
+            }
+          ],
+          "rev": "1c708b4803c373",
+          "source": "rn-no-pipe-buildup",
+          "title": "Leaving Claude windows open through Tally for days no longer makes other commands on your Mac fail with a broken pipe error."
+        },
+        {
+          "audience": "使用者",
+          "decision": "收進內部",
+          "id": "rn-panel-first-use-hint-removed",
+          "impact": "外觀細節",
+          "kind": "改善",
+          "reason": "Drops the one-time panel hint about the bars; the bars and the rest of the panel are unchanged.",
+          "rev": "1d6a2efdb352df",
+          "source": "rn-panel-first-use-hint-removed"
+        },
+        {
+          "audience": "使用者",
+          "basis": "Account rows drew healthy and half-used windows in the same grey, so a row only took on colour once it was almost used up, and a reset more than a day away showed days only.",
+          "decision": "列出",
+          "id": "rn-panel-new-look",
+          "impact": "操作改善",
+          "kind": "改善",
+          "rev": "19fdd7c0d0e11e",
+          "source": "rn-panel-new-look",
+          "title": "The usage panel has a new look: frosted glass around solid cards, larger figures, and meters that go from green to amber to red as quota runs down, then grey when it is used up. Resets more than a day away now show days and hours."
+        },
+        {
+          "audience": "使用者",
+          "decision": "收進內部",
+          "id": "rn-release-0-85-151",
+          "impact": "純內部",
+          "kind": "改善",
+          "reason": "Version and build number bump for this release.",
+          "rev": "0c251de046f937",
+          "source": "rn-release-0-85-151"
+        },
+        {
+          "audience": "使用者",
+          "decision": "收進內部",
+          "id": "rn-release-notes-v2-wiring",
+          "impact": "純內部",
+          "kind": "改善",
+          "reason": "Release notes v2 wiring for the release scripts; no change to the app.",
+          "rev": "0282584284cc87",
+          "source": "rn-release-notes-v2-wiring"
+        },
+        {
+          "audience": "使用者",
+          "decision": "收進內部",
+          "id": "rn-session-table-core",
+          "impact": "純內部",
+          "kind": "改善",
+          "reason": "The figures behind a two-column Sessions table, with no view drawing them yet; no change to the app.",
+          "rev": "0642ce310fd060",
+          "source": "rn-session-table-core"
+        },
+        {
+          "audience": "使用者",
+          "basis": "The Sessions page was a wall of one card per window, so spotting which project's Claude or Codex was waiting for you meant scrolling and reading every card.",
+          "decision": "列出",
+          "id": "rn-session-table",
+          "impact": "新功能",
+          "kind": "新功能",
+          "rejudge": [
+            {
+              "conclusion": "Kept: it is the column's name, so the reader needs it to know which cell is which.",
+              "term": "Claude"
+            },
+            {
+              "conclusion": "Kept: it is the column's name, so the reader needs it to know which cell is which.",
+              "term": "Codex"
+            }
+          ],
+          "rev": "177e3d119345bc",
+          "source": "rn-session-table",
+          "title": "The Sessions page is now a table with one row per project and a Claude and a Codex cell each. A window waiting for you is the only red one, and clicking a cell takes you to that terminal, or opens a menu of the windows first when the cell holds several. What each window costs your Mac moved to a folded This Mac row under the table."
+        },
+        {
+          "audience": "使用者",
+          "decision": "不列",
+          "id": "rn-smaller-visible-changes",
+          "impact": "操作改善",
+          "kind": "改善",
+          "reason": "Smaller changes to sign-in, the welcome window, settings, reset marks, terminal commands and the Codex default model, left out to keep the list short.",
+          "rev": "1fe9619bd2996d",
+          "source": "rn-smaller-visible-changes"
+        },
+        {
+          "audience": "使用者",
+          "basis": "A switch could report done and then reopen the window on the wrong conversation or a fresh one.",
+          "decision": "列出",
+          "id": "rn-switch-identity-first",
+          "impact": "任務中斷",
+          "kind": "修正",
+          "rev": "0e62c6367734a5",
+          "source": "rn-switch-identity-first",
+          "title": "Moving a window to another account keeps it on the conversation it was showing, after /clear, resume, a fork or the picker too."
+        },
+        {
+          "audience": "使用者",
+          "basis": "Using Tally from a terminal meant the longer tally commands, with no short name, no shell completion and no install or uninstall step of its own.",
+          "decision": "列出",
+          "id": "rn-ty-cli",
+          "impact": "新功能",
+          "kind": "新功能",
+          "rev": "0a53231067e60c",
+          "source": "rn-ty-cli",
+          "title": "A short terminal command, `ty`: list your windows, message one, clear one or check your setup, even with the menu bar app closed. Install it from Settings, under Integrations."
+        },
+        {
+          "audience": "使用者",
+          "basis": "A line Tally typed while a menu such as /model was open picked a row in it, which could change your default model; projects with such folder names showed no status and got no lines.",
+          "decision": "列出",
+          "id": "rn-typed-lines-land-right",
+          "impact": "操作結果錯誤",
+          "kind": "修正",
+          "rejudge": [
+            {
+              "conclusion": "Kept: the change applies to this provider's windows or accounts only, so the reader needs the name to know which ones.",
+              "term": "Claude"
+            }
+          ],
+          "rev": "11f74517ce52dc",
+          "source": "rn-typed-lines-land-right",
+          "title": "Lines Tally types into a Claude window now wait until an open menu such as /model is closed. Projects whose folder names have spaces, underscores or non-Latin letters now show their status and receive those lines too."
+        },
+        {
+          "audience": "使用者",
+          "basis": "Two windows open in the same project could only be told apart by process number.",
+          "decision": "列出",
+          "id": "rn-window-list-and-names",
+          "impact": "新功能",
+          "kind": "新功能",
+          "rejudge": [
+            {
+              "conclusion": "Kept: the list covers this provider and Codex, and the reader needs both names to know which windows appear.",
+              "term": "Claude"
+            },
+            {
+              "conclusion": "Kept: it is part of the window name exactly as the command prints it.",
+              "term": "claude"
+            }
+          ],
+          "rev": "08e46cc91cb09c",
+          "source": "rn-window-list-and-names",
+          "title": "`tally session list` shows every Claude and Codex window opened through Tally, what each one is doing, and a name such as `shop/claude` that other Tally commands accept to reach it."
+        },
+        {
+          "audience": "使用者",
+          "basis": "A window waiting for an answer only showed inside Tally and as a dot in the menu bar, so it could sit unanswered while you worked elsewhere.",
+          "decision": "列出",
+          "id": "rn-window-needs-you-notice",
+          "impact": "新功能",
+          "kind": "新功能",
+          "rejudge": [
+            {
+              "conclusion": "Kept: the change applies to this provider's windows or accounts only, so the reader needs the name to know which ones.",
+              "term": "Claude"
+            }
+          ],
+          "rev": "1ef2e1f5b690c6",
+          "source": "rn-window-needs-you-notice",
+          "title": "When a Claude window has waited 30 seconds on a permission prompt or a question, or a Codex window on an approval, Tally sends one notification. Click it to jump to that window."
+        }
+      ],
+      "version": "0.85.151"
+    }
+  ],
+  "schemaVersion": 2
+}

@@ -68,49 +68,6 @@ enum ResetExpiryUrgency: Equatable {
     }
 }
 
-// MARK: - Claude's CLI flag cache (zero-credential)
-
-/// The two feature flags that gate Claude Code's `/limit-reset` (`tengu_nifty_lemur`, the weekly
-/// session reset, and `tengu_cedar_ember`, the granted-resets one). Obfuscated names that any CLI
-/// release may rename, which is why a missing flag answers "cannot tell", never "off".
-let claudeLimitResetFlags = ["tengu_nifty_lemur", "tengu_cedar_ember"]
-
-/// The `cachedGrowthBookFeatures` object of a `.claude.json`, or nil when the file is not JSON or
-/// the object is missing or not a dictionary. Both flag readers below take its result, so a caller
-/// that wants both parses once.
-func claudeCachedFeatures(inState raw: Data) -> [String: Any]? {
-    let root = try? JSONSerialization.jsonObject(with: raw) as? [String: Any]
-    return root?["cachedGrowthBookFeatures"] as? [String: Any]
-}
-
-/// Whether a Claude login's cached flags say its CLI reset path is off, read from the account's
-/// `.claude.json` (`cachedGrowthBookFeatures`). Only these two keys are looked at.
-///
-/// true: at least one flag present and none enabled. false: one is enabled. nil: neither present
-/// (renamed, or never evaluated) or a shape this cannot read, which must stay `unknown`.
-func claudeLimitResetFlagsOff(features: [String: Any]?) -> Bool? {
-    guard let features else { return nil }
-    let present = claudeLimitResetFlags.compactMap { features[$0] }
-    guard !present.isEmpty else { return nil }
-    for flag in present {
-        guard let enabled = (flag as? [String: Any])?["enabled"] as? Bool else { return nil }
-        if enabled { return false }
-    }
-    return true
-}
-
-/// Whether a Claude login's cached flags open the path a press takes: `tengu_nifty_lemur` enabled
-/// and `tengu_cedar_ember` not. With cedar on, the CLI asks its own confirmation before spending,
-/// and Tally never types into a dialog, so that login goes to claude.ai instead.
-///
-/// FAIL-CLOSED: a missing flag, a renamed one or an unreadable file answers false, which draws the
-/// claude.ai pointer rather than a button that would type an unknown command into a session.
-func claudeLimitResetPressPathOpen(features: [String: Any]?) -> Bool {
-    guard let features else { return false }
-    func enabled(_ key: String) -> Bool? { (features[key] as? [String: Any])?["enabled"] as? Bool }
-    return enabled("tengu_nifty_lemur") == true && enabled("tengu_cedar_ember") != true
-}
-
 /// The Claude state a card shows: an unobserved account whose CLI path is off is "not supported
 /// here" (redeemable on claude.ai only). The flag never overrides a state a sentence settled.
 func claudeResetState(observed: LimitResetState, flagsOff: Bool?) -> LimitResetState {

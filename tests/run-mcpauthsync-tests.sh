@@ -27,7 +27,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)/run
 swiftc -o "$out" tests/mcpauthsync/main.swift tests/mcpauthsync/gate.swift \
-    tests/mcpauthsync/wiring.swift tests/mcpauthsync/secret.swift tests/mcpauthsync/repair.swift \
+    tests/mcpauthsync/wiring.swift tests/mcpauthsync/secret.swift tests/mcpauthsync/repair.swift tests/supervisor/splitsource.swift \
     TallyCLI/MCPAuthMerge.swift TallyCLI/MCPSeedGate.swift TallyCLI/KeychainSecret.swift \
     TallyCLI/KeychainPartitionRepair.swift Tally/Core/Keychain/KeychainReader.swift \
     Tally/Core/Keychain/ClaudeKeychainService.swift Tally/Core/ClaudeStatePath.swift

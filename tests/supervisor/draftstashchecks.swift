@@ -332,6 +332,9 @@ func runDraftStashChecks() {
           pressed(plan("字", sessionInputDraftGuard(dialog: false, suspected: false)))
               == stashKeys + pasted(Array("字".utf8)) + [13]
               && pressed(plan("字", .none)) == Array("字".utf8) + [13])
+    check("…and a multibyte character typed at a dialog is one key: no wait between its bytes",
+          plan("字a", .none) == Array("字".utf8).map { .press($0) }
+              + [.wait(0.03)] + typedOut([0x61]) + [.wait(0.4), .press(13)])
 
     // MARK: - What the log says about it afterwards
 
@@ -418,7 +421,7 @@ func runDraftStashChecks() {
     // AND THE ONE THAT MEANS SOMETHING IS WRONG: the terminal refused a write part-way through, so
     // the stash may have got out. The line is still written, because the draft may be in that kill
     // buffer; what went wrong is on the served line beside it, under its errno.
-    _ = tick("9504", suspected: true, injection: .failed(ENXIO), offset: 4)
+    _ = tick("9504", suspected: true, injection: .failed(ENXIO, .nothing), offset: 4)
     check("a refused write still says the composer may have been stashed",
           written().contains("pid=9504 input=draft-stashed")
               && written().contains("pid=9504 input=failed-tty"))
@@ -430,7 +433,7 @@ func runDraftStashChecks() {
     // conversation again. That answer is gone with the restore that produced it (2026-08-20), so
     // what is asserted now is that the two remaining answers still divide where they always did.
     check("the two answers an injection can give divide on whether the line was sent",
-          SessionInputInjection.done.sent && !SessionInputInjection.failed(ENXIO).sent)
+          SessionInputInjection.done.sent && !SessionInputInjection.failed(ENXIO, .nothing).sent)
     let delivered = serve("9506", suspected: true, agents: 2, offset: 6)
     check("a line the terminal took is served as what it is: submitted",
           readSessionInputResult(sessionKey: "9506", dir: dir)?.outcome == "submitted")
@@ -443,7 +446,7 @@ func runDraftStashChecks() {
     // AND A REFUSED WRITE IS THE OTHER SIDE OF IT: nothing was sent, so nothing is typed back to the
     // caller and nothing is claimed about agents it did not end. The two are asserted side by side
     // because the whole of the classification is the difference between them.
-    let refusedSend = serve("9507", suspected: true, injection: .failed(ENXIO), agents: 2,
+    let refusedSend = serve("9507", suspected: true, injection: .failed(ENXIO, .nothing), agents: 2,
                             offset: 7)
     check("a write the terminal refused sent nothing, and says so",
           readSessionInputResult(sessionKey: "9507", dir: dir)?.outcome == "failed-tty"
@@ -451,7 +454,7 @@ func runDraftStashChecks() {
               && !written().contains("pid=9507 input=agents-killed"))
     // The landing carries the same rule, since that is where the roster reading is normalised.
     check("a landing reports the agents its line ended only where the line was sent",
-          SessionInputLanding.typed(.failed(ENXIO), agents: 3).agents == nil
+          SessionInputLanding.typed(.failed(ENXIO, .nothing), agents: 3).agents == nil
               && SessionInputLanding.typed(.done, agents: 3).agents == 3)
 
 
@@ -477,7 +480,7 @@ func runDraftStashChecks() {
     // A WRITE THE TERMINAL REFUSED CLOSED NO WINDOW, so it neither arms nor cancels: the standing
     // arm beside it is waiting for a conversation id to change, and this line never reached the
     // conversation at all.
-    let armAfterRefused = serve("9509", suspected: true, injection: .failed(ENXIO), offset: 9)
+    let armAfterRefused = serve("9509", suspected: true, injection: .failed(ENXIO, .nothing), offset: 9)
     check("a clear the terminal refused leaves the repick exactly as it found it",
           armAfterRefused.action.typed == nil && armAfterRefused.action.repick == .untouched)
     // A SESSION ON A DIALOG STASHES NOTHING and is the one row where the guard's two fields
@@ -581,7 +584,7 @@ func runDraftStashChecks() {
     // inside a process that spawns children. It is here because everything above would stay green
     // against a poll loop that passed `false`: the reading is taken in the loop, from facts only the
     // loop holds, and nothing it returns says which value went in.
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     check("the supervisor source is readable from the draft checks", !loop.isEmpty)
     check("the reading is taken from the keyboard, the transcript and this supervisor's own line",
           loop.contains("sessionInputDraftSuspected(burstAt: keyboard.lastBurstAt,")
@@ -653,24 +656,29 @@ func runDraftStashChecks() {
     // AND SINCE ISSUE #2 THE FOUR NOBODY ASKED FOR ARE HANDED A DIALOG THAT MAY BE OPEN, the
     // registry included and an unreadable one counted, while the requested line is handed only the
     // dialogs known to be open: it may answer one, so it types key by key rather than holding.
+    // B-5647: `dialogHeld` is the board's may-be-open reading OR an unanswered `/limit-reset` (a
+    // 2.1.332 reset dialog writes nothing anyone can read), so every writer is handed at least what
+    // it was handed before.
     check("every writer nobody asked for is handed a dialog that may be open, registry included",
-          [resume, knock, hostKnock, limitReset, wake, revert].allSatisfy {
-              arguments(of: $0).contains("waitingOnPerson: board.dialogPossible")
-          })
+          loop.contains("let dialogKnown = board.dialogPossible\n")
+              && loop.contains("var dialogHeld: Bool { dialogKnown || screenMenu.holds }")
+              && [resume, knock, hostKnock, limitReset, wake, revert].allSatisfy {
+                  arguments(of: $0).contains("waitingOnPerson: dialogHeld")
+              })
     check("…and the requested line only the dialogs known to be open, for its keystrokes",
           arguments(of: requested).contains("waitingOnPerson: board.dialogOpen")
-              && !arguments(of: requested).contains("waitingOnPerson: board.dialogPossible"))
+              && !arguments(of: requested).contains("waitingOnPerson: dialogHeld"))
     // THE ONE EXCEPTION, and it refuses rather than types: a line sent --composer-only is handed
     // the dialog that MAY be open, once, under its own name (SessionInputTick.swift).
     check("…and the may-be-open reading reaches it once, only for a composer-only line",
-          arguments(of: requested).contains("composerOnlyDialog: board.dialogPossible")
-              && arguments(of: requested).components(separatedBy: "dialogPossible").count - 1 == 1)
+          arguments(of: requested).contains("composerOnlyDialog: dialogHeld")
+              && arguments(of: requested).components(separatedBy: "dialogHeld").count - 1 == 1)
     // AND EVERY ONE OF THEM IS ACCOUNTED FOR, which is what stops a SIXTH writer joining the loop
     // on a reading nobody looked at: six calls, six arguments. The count moved from four when the
     // session-limit reset joined (2026-09-06), which is the whole point of counting it here - the
     // new writer could not be added without this line being read and answered for.
     check("…and there are exactly seven of them, none on the hard wait alone",
-          loop.components(separatedBy: "waitingOnPerson: board.dialogPossible").count - 1 == 6
+          loop.components(separatedBy: "waitingOnPerson: dialogHeld").count - 1 == 6
               && loop.components(separatedBy: "waitingOnPerson: board.dialogOpen").count - 1 == 1
               && !loop.contains("waitingOnPerson: board.waitingOnPerson"))
     check("…and each of the seven records what its tick saw on the line it leaves",
@@ -694,11 +702,11 @@ func runDraftStashChecks() {
         -> (SessionInputInjection, [UInt8]) {
         var written: [UInt8] = []
         sleptFor = []
-        let outcome = runSessionInputPlan(steps, push: { byte in
+        let outcome = runSessionInputPlan(steps, sink: TtyInjectSink(push: { byte in
             guard written.count != refuseAt else { return false }
             written.append(byte)
             return true
-        }, sleep: { sleptFor.append($0) }, code: { EPERM })
+        }, code: { EPERM }), permit: unrequestedWritePermit(), sleep: { sleptFor.append($0) })
         return (outcome, written)
     }
     /// The line these rows are about, named because the positions below are counted through it.
@@ -722,10 +730,14 @@ func runDraftStashChecks() {
     let payloadStart = stashKeys.count + sessionInputPasteStart.count
     let insideOpener = stashKeys.count + 1
     let insideCloser = payloadStart + carriedText.utf8.count + 1
-    check("a refusal anywhere in the plan sent nothing, and says so",
-          carry(carried, refuseAt: 0).0 == SessionInputInjection.failed(EPERM)
-              && carry(carried, refuseAt: payloadStart).0 == SessionInputInjection.failed(EPERM)
-              && carry(carried, refuseAt: returnPress).0 == SessionInputInjection.failed(EPERM))
+    // THE STATE IS THE PERMIT'S, NOT A COUNT KEPT HERE: refused at the very first byte nothing was
+    // accepted, refused anywhere after it the composer holds part of the line. These rows used to pin
+    // `.failed(EPERM)` for both, which is the defect (a refusal after the first byte reported as if
+    // nothing had gone).
+    check("a refusal at the first byte sent nothing, and says so; anywhere after it, part of the line",
+          carry(carried, refuseAt: 0).0 == SessionInputInjection.failed(EPERM, .nothing)
+              && carry(carried, refuseAt: payloadStart).0 == SessionInputInjection.failed(EPERM, .partial)
+              && carry(carried, refuseAt: returnPress).0 == SessionInputInjection.failed(EPERM, .partial))
     // AND THE TWO PLACES THIS COMMIT INVENTED: half a paste marker written, and a paste opened but
     // never closed. Both are states no plan could reach before the markers existed, so nothing was
     // asserting them; measured 2026-09-05 on a live composer, what an unclosed paste leaves is half
@@ -733,8 +745,8 @@ func runDraftStashChecks() {
     // always left. What matters here is that the writer still calls it a failure rather than a line
     // it delivered.
     check("a refusal inside a paste marker is a line that never went, opened or half-opened",
-          carry(carried, refuseAt: insideOpener).0 == SessionInputInjection.failed(EPERM)
-              && carry(carried, refuseAt: insideCloser).0 == SessionInputInjection.failed(EPERM)
+          carry(carried, refuseAt: insideOpener).0 == SessionInputInjection.failed(EPERM, .partial)
+              && carry(carried, refuseAt: insideCloser).0 == SessionInputInjection.failed(EPERM, .partial)
               && carry(carried, refuseAt: insideCloser).1
                   == Array(pressed(carried).prefix(insideCloser)))
     // AND THE SAME THREE QUESTIONS ON THE PLAN A DIALOG GETS, which has no markers at all: a fixture
@@ -742,8 +754,8 @@ func runDraftStashChecks() {
     // came back (it did, on 2026-09-05).
     let toDialog = plan("no", dialog)
     check("…and a typed answer refused part-way through is a refusal too",
-          carry(toDialog, refuseAt: 0).0 == SessionInputInjection.failed(EPERM)
-              && carry(toDialog, refuseAt: 1).0 == SessionInputInjection.failed(EPERM)
+          carry(toDialog, refuseAt: 0).0 == SessionInputInjection.failed(EPERM, .nothing)
+              && carry(toDialog, refuseAt: 1).0 == SessionInputInjection.failed(EPERM, .partial)
               && carry(toDialog).0 == SessionInputInjection.done)
     // AND IT STOPS THERE rather than pressing on: a terminal that refused byte three will refuse
     // byte four, and continuing would leave a partial line in a composer with a Return still to
@@ -765,5 +777,5 @@ func runDraftStashChecks() {
     // separates them is that this call returns before any payload byte could have been written.
     check("a guarded write on a target that is not a terminal fails rather than pretending",
           injectSessionInput("hi", draft: sessionInputDraftGuard(dialog: false, suspected: true),
-                             tty: "/dev/null", gap: 0, pause: 0) != .done)
+                             tty: "/dev/null", gap: 0, pause: 0, permit: unrequestedWritePermit()) != .done)
 }

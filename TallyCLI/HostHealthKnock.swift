@@ -78,7 +78,7 @@ func loadHostHealthReport(_ file: URL = hostHealthReportFile) -> HostHealthRepor
 func applyHostHealthKnock(_ state: inout HostHealthKnockState, pid: String, typedAlready: Bool,
                           session: SupervisedState, quiet: SessionQuiet, turnEnded: () -> Bool,
                           keyboardIdle: Bool, relaunchPlanned: Bool, draftSuspected: Bool,
-                          waitingOnPerson: Bool, seen: SessionInputSeen? = nil,
+                          waitingOnPerson: @autoclosure () -> Bool, seen: SessionInputSeen? = nil,
                           filing: () -> Bool = { false },
                           file: URL = hostHealthReportFile,
                           modified: (URL) -> Date? = { hostHealthReportModified($0) },
@@ -89,7 +89,7 @@ func applyHostHealthKnock(_ state: inout HostHealthKnockState, pid: String, type
                           now: Date = Date(), log: URL = sessionInputLog,
                           dir: URL = supervisorStateDir,
                           inject: (String, SessionInputDraftGuard) -> SessionInputInjection = {
-                              injectSessionInput($0, draft: $1)
+                              injectSessionInput($0, draft: $1, permit: unrequestedWritePermit())
                           }) -> String? {
     guard !typedAlready, !relaunchPlanned else { return nil }
     // The whole of the decision, next door and pure: what the cache does with this tick's stamp,
@@ -114,7 +114,7 @@ func applyHostHealthKnock(_ state: inout HostHealthKnockState, pid: String, type
         let failure = writeQuotaKnockNotice(QuotaKnockNotice(message: line, at: now),
                                             pid: pid, dir: dir)
         appendSessionInputLine(
-            failure.map { quotaKnockFailureLine(pid: pid, code: $0,
+            failure.map { quotaKnockFailureLine(pid: pid, code: $0, wrote: .nothing,
                                                 outcome: hostHealthKnockFileFailedOutcome,
                                                 now: now) }
                 ?? sessionInputLogLine(pid: pid, outcome: hostHealthKnockFiledOutcome, text: line,
@@ -128,21 +128,21 @@ func applyHostHealthKnock(_ state: inout HostHealthKnockState, pid: String, type
     // an answer nobody gave (issue #2), so it waits for the dialog and is re-offered next tick.
     guard automaticSessionInputHold(state: session, quiet: quiet, turnEnded: turnEnded(),
                                     keyboardIdle: keyboardIdle, relaunchPlanned: relaunchPlanned,
-                                    dialogPossible: waitingOnPerson) == nil
+                                    dialogPossible: waitingOnPerson()) == nil
     else { return nil }
     state.announced = alarm.at
     // The same protection a requested line gets, decided from the same reading: a sentence nobody
     // asked for is the last thing that should cost somebody their draft.
-    let draft = sessionInputDraftGuard(dialog: waitingOnPerson, suspected: draftSuspected)
+    let draft = sessionInputDraftGuard(dialog: waitingOnPerson(), suspected: draftSuspected)
     let written = inject(line, draft)
     switch written {
-    case .held, .uncertain:
+    case .held, .uncertain, .stale, .expired:
         appendUnsentSessionInputLine(written, pid: pid, text: line, now: now, to: log, seen: seen)
     case .done:
         appendSessionInputLine(sessionInputLogLine(pid: pid, outcome: hostHealthKnockOutcome,
                                                   text: line, now: now, seen: seen), to: log)
-    case .failed(let code):
-        appendSessionInputLine(quotaKnockFailureLine(pid: pid, code: code,
+    case .failed(let code, let state):
+        appendSessionInputLine(quotaKnockFailureLine(pid: pid, code: code, wrote: state,
                                                      outcome: hostHealthKnockFailedOutcome,
                                                      now: now), to: log)
     }

@@ -145,8 +145,7 @@ func writeUserNotice(_ notice: UserNotice, pid: String, dir: URL = supervisorSta
 @discardableResult
 func recordUserNotice(_ notice: UserNotice, pid: String, dir: URL = supervisorStateDir) -> Bool {
     if let standing = readUserNotice(pid: pid, dir: dir),
-       userWait(notificationType: standing.type) == .hard,
-       userWait(notificationType: notice.type) == .soft {
+       !noticeReplaces(standing: standing.type, incoming: notice.type) {
         return false
     }
     writeUserNotice(notice, pid: pid, dir: dir)
@@ -195,14 +194,16 @@ func clearAnsweredUserNotice(_ judged: UserNotice, pid: String, dir: URL = super
 /// Claude Code's name for a structured question dialog (`AskUserQuestion`) in its session registry.
 let claudeQuestionDialogWaitingFor = "input needed"
 
+/// And its name for a menu a slash command opened (`/model`, `/config`, `/permissions`, `/help`,
+/// `/resume`, all read off 2.1.332). Not the history search, which reads as `idle`.
+let claudeLocalDialogWaitingFor = "dialog open"
+
 /// One reading of the registry Claude Code keeps per session at `<config home>/sessions/<pid>.json`,
 /// whatever its `status`. `idle`, `busy` and `waiting` are the values read off 2.1.280; `waitingFor`
 /// is present only while `waiting` (`"permission prompt"` for every permission kind including
 /// ExitPlanMode, `"input needed"` for the question kind); `version` is Claude Code's own.
-/// `statusUpdatedAt` is Claude Code's epoch-millisecond stamp of the last status change. It is never
-/// an input to whether a dialog is open (`claudeDialogOpen` says why); the tracker reads it only off
-/// a reading that has already left `waiting`, to prove a dialog answered before any tick could
-/// witness it (`SessionWaitTracker.fastAnswer`).
+/// `statusUpdatedAt` is Claude Code's epoch-millisecond stamp of the last status change; the state
+/// judge uses it as the instant a dialog began.
 ///
 /// WHY THIS FILE AND NOT THE NOTICE. From 2.1.280 a structured question fires the same
 /// `permission_prompt` notification, with the same message, as a tool permission does, and its tool
@@ -234,32 +235,4 @@ func readClaudeRegistry(configHome: URL, childPid: Int) -> ClaudeRegistryReading
             Date(timeIntervalSince1970: $0.doubleValue / 1000)
         },
         version: object["version"] as? String)
-}
-
-/// Whether the dialog behind a HARD notice is open, in Claude Code's own words, or nil when it has
-/// none and the rules that stood before the registry was read must decide.
-///
-///   true   the registry is readable and says `waiting`: a dialog is on top and only a person closes
-///          it. Nothing the transcript or the keyboard does counts (H1f B5t: the main turn's own
-///          Read result closed a background agent's dialog that was still on screen).
-///   false  the registry is readable, does not say `waiting`, and HAD said `waiting` for this very
-///          notice on an earlier tick of the same child (`witnessed`): the dialog this notice was
-///          about has been closed, and nothing the transcript failed to write keeps it open (H1f
-///          B1x: a lone agent's dialog refused with Esc stood 116 s until the agent's own task
-///          notification moved the main chain).
-///          `witnessed` is also true for a notice the tracker proved answered before any tick could
-///          witness it (`SessionWaitTracker.fastAnswer`): the registry said `waiting` on the tick
-///          before the notice landed and left it after the notice fired.
-///   nil    unreadable, or never witnessed: no fact.
-///
-/// THE HANDSHAKE IS THE WHOLE SAFETY ARGUMENT. `status` is undocumented (2.1.280, measured on 7
-/// dialogs across 5 shapes: the stamp never moved while a dialog stood, and left `waiting` within
-/// 100 ms of every Esc and Enter). A version that never writes `waiting`, or spells it otherwise,
-/// never reaches `false`, so the worst it can do is fall back to the older rules, never close a
-/// dialog nobody has answered. `statusUpdatedAt` is deliberately not an input: if a future build
-/// moved it while a dialog stood, reading it would close early.
-func claudeDialogOpen(_ notice: UserNotice, registry: ClaudeRegistryReading?, witnessed: Bool) -> Bool? {
-    guard userWait(notificationType: notice.type) == .hard, let registry else { return nil }
-    if registry.isWaiting { return true }
-    return witnessed ? false : nil
 }

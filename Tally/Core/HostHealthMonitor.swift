@@ -40,7 +40,19 @@ final class HostHealthMonitor {
     /// Whether the report a previous run left behind has been looked at, which happens once.
     private var restoreTried = false
 
-    private init() {}
+    /// Sustained load, told to the user's own command (HostLoadGate.swift, HostAlertCommand.swift).
+    private var loadGate = HostLoadGate()
+    /// The app's `ai.jetto.tally` domain, which a Dev build has to name to read.
+    private let alertDefaults = BuildVariant.isDev
+        ? UserDefaults(suiteName: "ai.jetto.tally") ?? .standard : .standard
+
+    /// `-TallyHostAlertCommandTest YES` (Dev build only): one made-up raise, marked as a test, run
+    /// through the configured command, with its outcome in the log.
+    private init() {
+        guard BuildVariant.isDev,
+              UserDefaults.standard.bool(forKey: "TallyHostAlertCommandTest") else { return }
+        tell(HostLoadRaise(load1: 99, cores: 16, line: 64, overSeconds: 300, test: true))
+    }
 
     /// Whether the host watch is in alarm right now, and when it last raised one: read by the CPU
     /// watch so the two never announce the same moment (CPUAlertLogic.hostQuiet).
@@ -125,6 +137,15 @@ final class HostHealthMonitor {
                              swapBytes: HostHealthReaders.swapUsedBytes(),
                              pressure: HostHealthReaders.pressureLevel())
             : nil
+        // A faked run is not this machine's load either.
+        if testCPU == nil {
+            loadGate.read(alertDefaults)
+            if let raise = loadGate.advance(load1: reading.load1, cores: reading.cores, at: now) {
+                // Kept for the cooldown across restarts, by the one build that sends.
+                if !BuildVariant.isUnshipped { alertDefaults.set(now, forKey: HostLoadGate.raisedAtKey) }
+                tell(raise)
+            }
+        }
         let (next, event) = HostHealthLogic.advance(tracker, reading: reading, at: now, limits: limits)
         tracker = next
         latestCPU = (reading.cpuPercent, HostHealthLogic.cpuOver(reading, limits), now)
@@ -176,6 +197,18 @@ final class HostHealthMonitor {
         if let handover { post(handover, limits: limits) }
     }
 
+    /// Run the user's command for one raise off the main thread and write down how it went. A build
+    /// nobody installed only writes the line for a real reading: two builds on one Mac must not send
+    /// twice, and a test run must send nothing.
+    private func tell(_ raise: HostLoadRaise) {
+        let sends = raise.test || !BuildVariant.isUnshipped
+        let path = sends ? HostAlertCommand.path(alertDefaults) : nil
+        Task.detached(priority: .utility) {
+            let outcome = sends ? HostAlertCommand.run(path, raise: raise) : .unshipped
+            Self.append(hostLoadGateLogLine(raise, outcome: outcome))
+        }
+    }
+
     /// The board's live sessions, read on the main actor (memory only) and handed to the background
     /// sample, which resolves each culprit to one of them (B-693).
     private func boardSessions() -> [HostHealthSession] {
@@ -208,17 +241,20 @@ final class HostHealthMonitor {
     /// 0644 LIKE ITS NEIGHBOURS AND UNLIKE `input.log`, which is the distinction that file's own
     /// note draws: this holds events ABOUT the machine (a load average, a free figure, three
     /// executable names), not content out of somebody's conversation.
+    ///
+    /// O_APPEND, not seek-then-write: the host-health sampler and the tmux priority watch write this
+    /// file from different detached tasks, and with a seek between finding the end and writing there
+    /// the two can land on the same offset and the later one overwrites the earlier. With O_APPEND
+    /// the kernel starts every write at the current end, and O_CREAT makes the first write one act
+    /// too (a truncating create from two writers at once is the same overwrite).
     nonisolated static func append(_ line: String, to file: URL = hostHealthLogFile) {
-        let payload = Data(line.utf8)
-        if let handle = try? FileHandle(forWritingTo: file) {
-            defer { try? handle.close() }
-            _ = try? handle.seekToEnd()
-            try? handle.write(contentsOf: payload)
-        } else {
-            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
-                                                     withIntermediateDirectories: true)
-            try? payload.write(to: file)
-        }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
+                                                 withIntermediateDirectories: true)
+        let descriptor = open(file.path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0o644)
+        guard descriptor >= 0 else { return }
+        defer { close(descriptor) }
+        let payload = Array(line.utf8)
+        _ = payload.withUnsafeBytes { write(descriptor, $0.baseAddress, payload.count) }
     }
 
     /// One banner, through the same authorization the other alerts ask for (`SystemAlert.post`

@@ -76,7 +76,8 @@ private final class SpoolRig {
     }
 }
 
-/// Child side: three waits opened through the default wiring, then the supervisor's exit loop.
+/// Child side: two waits opened through the default wiring (and an idle prompt that opens none), then
+/// the supervisor's exit loop.
 func runWaitSpoolChild(root: URL) -> Never {
     let permission = SpoolRig(root, "permission", pid: "88961")
     permission.append(#"{"parentUuid":"p0","isSidechain":false,"type":"assistant","uuid":"a1","timestamp":"\#(permission.stamp(30))","message":{"model":"claude-opus-5","role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{}}],"stop_reason":"tool_use"}}"#,
@@ -100,7 +101,7 @@ func runWaitSpoolChild(root: URL) -> Never {
 
     // The supervisor's own exit path (Supervisor.swift): the tracker's closing events, appended.
     let reason = SessionEndReason(supervisorSignal: SIGHUP, childStatus: SIGHUP)
-    for event in idle.tracker.finish(now: Date(), reason: reason) { appendSessionWaitEvent(event) }
+    for event in permission.tracker.finish(now: Date(), reason: reason) { appendSessionWaitEvent(event) }
     exit(0)
 }
 
@@ -124,20 +125,20 @@ func runWaitSpoolChecks() {
     let events = readSessionWaitEvents(since: 0, dir: home.appendingPathComponent(".tally/events"))
     let summary = events.map { "\($0.seq):\($0.kind):\($0.request?.kind ?? "-")/\($0.request?.confidence ?? "-")" }
     check("W1: the child ticking with the default emit exits 0", child.terminationStatus == 0)
-    check("W1: the default emit lands opened x3, resolved, ended in the child's own ~/.tally/events spool (\(summary))",
-          events.map(\.kind) == ["wait.opened", "wait.opened", "wait.opened", "wait.resolved", "session.ended"])
+    check("W1: the default emit lands opened x2, resolved, ended in the child's own ~/.tally/events spool (\(summary))",
+          events.map(\.kind) == ["wait.opened", "wait.opened", "wait.resolved", "session.ended"])
     let opened = events.filter { $0.kind == "wait.opened" }.compactMap(\.request)
     check("W1: permission_prompt over the registry's permission dialog lands as permission/confirmed",
-          opened.count == 3 && opened[0].kind == "permission" && opened[0].confidence == "confirmed")
+          opened.count == 2 && opened[0].kind == "permission" && opened[0].confidence == "confirmed")
     check("W1: permission_prompt over the registry's \"input needed\" lands as question/confirmed/AskUserQuestion",
-          opened.count == 3 && opened[1].kind == "question" && opened[1].confidence == "confirmed"
+          opened.count == 2 && opened[1].kind == "question" && opened[1].confidence == "confirmed"
               && opened[1].tool == "AskUserQuestion")
-    check("W1: idle_prompt over a quiet transcript lands as unknown/suspected",
-          opened.count == 3 && opened[2].kind == "unknown" && opened[2].confidence == "suspected")
+    check("W1: idle_prompt over a quiet transcript lands nothing at all",
+          !events.contains { $0.request?.kind == "unknown" })
     check("W1: finish lands the standing wait as session-ended, then session.ended last",
-          events.count == 5 && events[3].resolution == "session-ended"
-              && events[3].request?.id == opened.last?.id && events[4].kind == "session.ended")
-    check("W1: the spooled seqs are contiguous from 1 (\(events.map(\.seq)))", events.map(\.seq) == [1, 2, 3, 4, 5])
+          events.count == 4 && events[2].resolution == "session-ended"
+              && events[2].request?.id == opened.first?.id && events[3].kind == "session.ended")
+    check("W1: the spooled seqs are contiguous from 1 (\(events.map(\.seq)))", events.map(\.seq) == [1, 2, 3, 4])
     check("W1: session.ended carries its reason through the spool, and no other kind carries one",
           events.last?.reason == SessionEndReason(supervisorSignal: SIGHUP, childStatus: SIGHUP)
               && events.dropLast().allSatisfy { $0.reason == nil })

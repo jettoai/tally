@@ -466,18 +466,18 @@ func runLaunchAtLoginChecks() {
     // shrinking the family back to one flag left that loop green over a single cell. Spelled out, both
     // directions are pinned, a member going missing and one appearing without anybody deciding to.
     let expectedFamily: Set<String> = [
-        "TallyDemoData", "TallyAppearance", "TallyCardStyle", "TallySessionCardCap", "TallyUsageLayout",
-        "TallyPanelCapture", "TallyPinnedDropProbe", "TallyStatusMenuCapture", "TallyStripMenuCapture", "TallyPopoverCapture", "TallyTab", "TallySettingsCapture", "TallyTooltipPreview",
+        "TallyDemoData", "TallyAppearance", "TallyCardStyle", "TallyUsageLayout",
+        "TallyPanelCapture", "TallyEdgeStripCapture", "TallyPinnedDropProbe", "TallyStatusMenuCapture", "TallyStripMenuCapture", "TallyPopoverCapture", "TallyTab", "TallySettingsCapture", "TallyTooltipPreview",
         "TallyEmptyStatePreview", "TallyWelcomePreview", "TallyMoveToApplicationsPreview",
         "TallyPanelHintPreview", "TallyCommandPreview", "TallyOverlayPreview",
         "TallyTokenGraphPreview", "TallyUpdateChip", "TallyPickPreview", "TallyLoginItemPreview",
         "TallyMotionDemo", "TallySettingsTabBench",
         "TallyStripSnapshot", "TallyWindowSnapshot",
         "TallyDryNotifyTest", "TallyResetHintTest", "TallyResetHintExpiryTest", "TallyLoginExpiryTest",
-        "TallyHostHealthTest", "TallyCPUAlertTest", "TallySentryTestEvent",
+        "TallyHostHealthTest", "TallyCPUAlertTest", "TallyHostAlertCommandTest", "TallySentryTestEvent",
         "TallyUpdateLagTest", "TallyClearanceIdleTest",
     ]
-    check("the family is exactly these thirty-six flags",
+    check("the family is exactly these thirty-eight flags",
           Set(CaptureLaunch.backgroundKeys) == expectedFamily)
     check("and it carries no duplicates",
           CaptureLaunch.backgroundKeys.count == expectedFamily.count)
@@ -532,8 +532,16 @@ func runLaunchAtLoginChecks() {
           scanned.subtracting(CaptureLaunch.allFlagKeys).isEmpty)
     check("and every flag classified is spelled in the source",
           Set(CaptureLaunch.allFlagKeys).subtracting(scanned).isEmpty)
-    check("which comes to ninety-nine, in three buckets",
-          CaptureLaunch.allFlagKeys.count == 99 && scanned.count == 99)
+    check("which comes to one hundred and seven, in three buckets",
+          CaptureLaunch.allFlagKeys.count == 107 && scanned.count == 107)
+
+    // B-5936: the notice preview shows the real notice but must not touch the saved answer.
+    let ownerCopyRow = (try? String(contentsOfFile: "Tally/Views/SettingsOwnerCopyRow.swift", encoding: .utf8)) ?? ""
+    let previewBody = body(of: "static func showPreviewIfRequested()", in: ownerCopyRow)
+    check("the owner-copy notice preview is readable from the checks", !previewBody.isEmpty)
+    check("…and it neither reads nor writes the saved answer",
+          previewBody.contains("_ = ask()")
+              && !previewBody.contains("writeOwnerCopySettings") && !previewBody.contains("readOwnerCopySettings"))
     check("with nothing counted twice",
           Set(CaptureLaunch.allFlagKeys).count == CaptureLaunch.allFlagKeys.count)
     check("a launch carrying none of them does",
@@ -552,11 +560,11 @@ func runLaunchAtLoginChecks() {
     check("the interactive CLI overrides are not members, they exist to be driven",
           CaptureLaunch.interactiveKeys.allSatisfy {
               CaptureLaunch.mayTakeForeground(activeKeys: [$0]) })
-    check("and there are ten of them: the five stand-in chains, the pick claim override, the renewal trigger, the usage ping's stand-in URL and the welcome window's two Dev run flags",
+    check("and there are eleven of them: the five stand-in chains, the pick claim override, the renewal trigger, the usage ping's stand-in URL, the session-wait spool's stand-in path and the welcome window's two Dev run flags",
           Set(CaptureLaunch.interactiveKeys)
             == ["TallyRenewLoginCLI", "TallyLoginStatusCLI", "TallyEarlyStartCLI", "TallyPickClaim",
                 "TallyRenewLoginTest", "TallyPingURL", "TallyCodexUpdateCLI", "TallyClaudeUsageCLI",
-                "TallyWelcomeAutoInstall", "TallyWelcomeTrace"])
+                "TallySessionWaitSpool", "TallyWelcomeAutoInstall", "TallyWelcomeTrace"])
     // The newest stand-in is the one that does not merely REDIRECT a spawn: without it an unshipped
     // build refuses to send a morning message at all (`EarlyStartStore.mayRun`), because what it would
     // otherwise spend is a real subscription's 5-hour window rather than a stub's exit code. Classified

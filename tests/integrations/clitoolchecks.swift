@@ -17,13 +17,59 @@ func runCLIToolChecks(tmp: URL) throws {
     let dir = tmp.appendingPathComponent("clitool")
     try fm.createDirectory(at: dir, withIntermediateDirectories: true)
 
+    let tyDir = dir.appendingPathComponent("ty-tests")
+    try fm.createDirectory(at: tyDir, withIntermediateDirectories: true)
+    let ty = tyDir.appendingPathComponent("bin/ty")
+    let tyTarget = tyDir.appendingPathComponent("app/ty")
+    let legacy = tyDir.appendingPathComponent("legacy/ty")
+    try fm.createDirectory(at: tyTarget.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("binary".utf8).write(to: tyTarget)
+    try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tyTarget.path)
+    check("ty shortcut starts absent", IntegrationsStore.tyShortcutStatus(at: ty, target: tyTarget, legacyBinary: legacy) == .absent)
+    try IntegrationsStore.installTyShortcut(at: ty, target: tyTarget, legacyBinary: legacy, searchPath: "")
+    check("ty shortcut installs to bundle", IntegrationsStore.tyShortcutStatus(at: ty, target: tyTarget, legacyBinary: legacy) == .managed)
+    try IntegrationsStore.removeTyShortcut(at: ty, target: tyTarget, legacyBinary: legacy)
+    try Data("foreign".utf8).write(to: ty)
+    do { try IntegrationsStore.installTyShortcut(at: ty, target: tyTarget, legacyBinary: legacy, searchPath: ""); check("foreign ty refused", false) }
+    catch { check("foreign ty refused", (try? Data(contentsOf: ty)) == Data("foreign".utf8)) }
+    do { try IntegrationsStore.removeTyShortcut(at: ty, target: tyTarget, legacyBinary: legacy); check("foreign ty removal refused", false) }
+    catch { check("foreign ty removal refused", fm.fileExists(atPath: ty.path)) }
+    try fm.removeItem(at: ty)
+    try fm.createSymbolicLink(at: ty, withDestinationURL: tyTarget.deletingLastPathComponent().appendingPathComponent("foreign"))
+    do { try IntegrationsStore.installTyShortcut(at: ty, target: tyTarget, legacyBinary: legacy, searchPath: ""); check("foreign dangling link retained", false) }
+    catch { check("foreign dangling link retained", IntegrationsStore.tyShortcutStatus(at: ty, target: tyTarget, legacyBinary: legacy) == .conflict) }
+    try fm.removeItem(at: ty)
+    do { try IntegrationsStore.installTyShortcut(at: ty, target: tyDir.appendingPathComponent("missing"), legacyBinary: legacy, searchPath: ""); check("missing bundled ty refused", false) }
+    catch { check("missing bundled ty refused", IntegrationsStore.tyShortcutStatus(at: ty, target: tyTarget, legacyBinary: legacy) == .absent) }
+    try fm.createDirectory(at: legacy.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("abc".utf8).write(to: legacy)
+    try "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n".write(to: legacy.deletingLastPathComponent().appendingPathComponent("sha256"), atomically: true, encoding: .utf8)
+    try fm.createSymbolicLink(at: ty, withDestinationURL: legacy)
+    check("legacy receipt is recognised", IntegrationsStore.tyShortcutStatus(at: ty, target: tyTarget, legacyBinary: legacy) == .legacy)
+    do { try IntegrationsStore.removeTyShortcut(at: ty, target: tyTarget, legacyBinary: legacy); check("legacy ty retained", false) }
+    catch { check("legacy ty retained", (try? fm.destinationOfSymbolicLink(atPath: ty.path)) == legacy.path) }
+    try fm.removeItem(at: ty)
+    let otherTyDirectory = tyDir.appendingPathComponent("other")
+    try fm.createDirectory(at: otherTyDirectory, withIntermediateDirectories: true)
+    try fm.copyItem(at: tyTarget, to: otherTyDirectory.appendingPathComponent("ty"))
+    do { try IntegrationsStore.installTyShortcut(at: ty, target: tyTarget, legacyBinary: legacy, searchPath: otherTyDirectory.path); check("PATH conflict refused", false) }
+    catch { check("PATH conflict refused", IntegrationsStore.tyShortcutStatus(at: ty, target: tyTarget, legacyBinary: legacy) == .absent) }
+
+    let shortcutDir = ty.deletingLastPathComponent().path
+    check("ty missing from PATH", IntegrationsStore.firstTyCommand(in: [shortcutDir]) == nil)
+    try IntegrationsStore.installTyShortcut(at: ty, target: tyTarget, legacyBinary: legacy, searchPath: "")
+    check("ty lookup respects an earlier unrelated command", IntegrationsStore.firstTyCommand(in: [otherTyDirectory.path, shortcutDir])?.path == otherTyDirectory.appendingPathComponent("ty").path)
+    check("ty lookup finds the managed shortcut first", IntegrationsStore.firstTyCommand(in: [shortcutDir, otherTyDirectory.path])?.path == ty.path)
+    try IntegrationsStore.removeTyShortcut(at: ty, target: tyTarget, legacyBinary: legacy)
+
     // MARK: What is there, and what the row says about it.
 
     let absent = dir.appendingPathComponent("nothing")
     let absentPresence = IntegrationsStore.detectCLIToolPresence(at: absent)
-    check("nothing at the path is nothing to remove",
+    check("nothing at the path and nothing on the receipt is nothing to remove",
           absentPresence == .absent && !absentPresence.mayBeRemoved
-              && IntegrationsStore.detectCLITool(absentPresence) == .notInstalled)
+              && IntegrationsStore.detectCLITool(absentPresence, remembered: []) == .notInstalled
+              && !IntegrationsStore.cliToolRemovable(presence: absentPresence, status: .notInstalled))
 
     // Somebody else's program, under the name this integration also wants.
     let foreign = dir.appendingPathComponent("foreign-tally")
@@ -32,10 +78,10 @@ func runCLIToolChecks(tmp: URL) throws {
     let foreignPresence = IntegrationsStore.detectCLIToolPresence(at: foreign)
     check("a regular file at the path is somebody else's", foreignPresence == .foreignFile)
     check("…which the row still calls broken, because ours is not installed",
-          IntegrationsStore.detectCLITool(foreignPresence)
+          IntegrationsStore.detectCLITool(foreignPresence, remembered: [])
               == .broken("Not a symlink Tally manages"))
     check("…and the status alone would offer a Remove press over it",
-          IntegrationsStore.detectCLITool(foreignPresence).offersRemoval)
+          IntegrationsStore.detectCLITool(foreignPresence, remembered: []).offersRemoval)
     check("…which is exactly the press the presence takes back off the row",
           !foreignPresence.mayBeRemoved)
 
@@ -48,7 +94,7 @@ func runCLIToolChecks(tmp: URL) throws {
           IntegrationsStore.detectCLIToolPresence(at: link) == .link(destination: target.path)
               && IntegrationsStore.detectCLIToolPresence(at: link).mayBeRemoved)
     check("…and with its target in place the row reads installed",
-          IntegrationsStore.detectCLITool(IntegrationsStore.detectCLIToolPresence(at: link))
+          IntegrationsStore.detectCLITool(IntegrationsStore.detectCLIToolPresence(at: link), remembered: [])
               == .installed)
 
     // A link whose target has gone: broken, and STILL ours - that is the state Reinstall repairs
@@ -61,7 +107,7 @@ func runCLIToolChecks(tmp: URL) throws {
     check("a link whose target has gone is still ours to take away",
           danglingPresence.mayBeRemoved)
     check("…and reads broken for the reason that repairs it",
-          IntegrationsStore.detectCLITool(danglingPresence) == .broken("Link target is missing"))
+          IntegrationsStore.detectCLITool(danglingPresence, remembered: []) == .broken("Link target is missing"))
 
     // MARK: The removal itself, which is where the deletion happens.
 
@@ -86,8 +132,11 @@ func runCLIToolChecks(tmp: URL) throws {
     // on saying broken with no explanation anywhere on screen.
     let root = URL(fileURLWithPath: #filePath)          // tests/integrations/clitoolchecks.swift
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    let store = (try? String(contentsOf: root.appendingPathComponent(
-        "Tally/Stores/IntegrationsCLITool.swift"), encoding: .utf8)) ?? ""
+    // The command line tool store is two files (the administrator half moved out at the 500-line
+    // cap), read as one source because every assertion below is about the store, not a filename.
+    let store = ["Tally/Stores/IntegrationsCLITool.swift", "Tally/Stores/IntegrationsCLIElevation.swift"]
+        .map { (try? String(contentsOf: root.appendingPathComponent($0), encoding: .utf8)) ?? "" }
+        .joined(separator: "\n")
     // The argv-only osascript call moved to the shared AdminShell (B-4616).
     let admin = (try? String(contentsOf: root.appendingPathComponent(
         "Tally/Core/AdminShell.swift"), encoding: .utf8)) ?? ""
@@ -109,13 +158,17 @@ func runCLIToolChecks(tmp: URL) throws {
     // row than one that never offered it: the press has to be off the screen as well as off.
     // The pane moved into a file of its own when SettingsView.swift reached the repo's 500-line cap,
     // the way the Display pane did before it.
-    let settings = (try? String(contentsOf: root.appendingPathComponent(
-        "Tally/Views/SettingsIntegrationsPane.swift"), encoding: .utf8)) ?? ""
+    // The pane and its Debug capture flags (SettingsIntegrationsCapture.swift) are read as one source.
+    let settings = ["Tally/Views/SettingsIntegrationsPane.swift", "Tally/Views/SettingsIntegrationsCapture.swift"]
+        .map { (try? String(contentsOf: root.appendingPathComponent($0), encoding: .utf8)) ?? "" }
+        .joined(separator: "\n")
     check("the settings source is readable from this suite", !settings.isEmpty)
     check("the Remove button needs the status AND the row's ownership answer",
           settings.contains("if status.offersRemoval, removable {"))
     check("…and the command line tool is the row that hands the second one in",
-          settings.contains("removable: integrations.cliToolPresence.mayBeRemoved"))
+          settings.contains("removable: integrations.cliToolRemovable"))
+    check("…and a foreign file is still never offered Remove, whatever the status says",
+          !IntegrationsStore.cliToolRemovable(presence: .foreignFile, status: .broken("Not a symlink Tally manages")))
 
     // MARK: A fresh Mac with no /usr/local/bin (B-3748)
 
@@ -404,6 +457,40 @@ func runCLIToolChecks(tmp: URL) throws {
     live.settleCLIInstall(failure: nil, followUps: [])
     check("a successful install leaves the error line empty", live.lastError == nil)
 
+    // (m2) B-4764: every failed row of a batch keeps its line, not only the last one. Each install clears
+    // the line on its way in, which is what the closures below do before they report.
+    live.lastError = nil
+    live.settleCLIInstall(failure: nil, followUps: [
+        { live.lastError = nil; live.lastError = "first row failed" },
+        { live.lastError = nil; live.lastError = "second row failed" },
+        { live.lastError = nil },
+        { live.lastError = nil; live.lastError = "first row failed" },
+    ])
+    check("a batch keeps each failed row's error, in order, once each, past the rows that follow",
+          live.lastError == "first row failed\nsecond row failed")
+    live.lastError = "left over from earlier"
+    live.runKeepingErrors([{}])
+    check("a batch that fails nowhere leaves the line empty, whatever was on it before", live.lastError == nil)
+    let cliToolSource = (try? String(contentsOf: root.appendingPathComponent(
+        "Tally/Stores/IntegrationsCLITool.swift"), encoding: .utf8)) ?? ""
+    check("both install paths (direct and after the administrator window) run follow-ups through the batch",
+          cliToolSource.components(separatedBy: "runKeepingErrors(followUps)").count == 3
+              && !cliToolSource.contains("followUps.forEach"))
+    typealias Skip = IntegrationsStore
+    check("Install all skips a row with no account of its provider",
+          Skip.installAllSkips(status: .notInstalled, provider: .codex, noClaude: false, noCodex: true)
+              && Skip.installAllSkips(status: .notInstalled, provider: .claude, noClaude: true, noCodex: false))
+    check("...but not another provider's row, a row that needs no account, or a row with something to repair",
+          !Skip.installAllSkips(status: .notInstalled, provider: .claude, noClaude: false, noCodex: true)
+              && !Skip.installAllSkips(status: .notInstalled, provider: .codex, noClaude: true, noCodex: false)
+              && !Skip.installAllSkips(status: .notInstalled, provider: nil, noClaude: true, noCodex: true)
+              && !Skip.installAllSkips(status: .broken("x"), provider: .codex, noClaude: true, noCodex: true)
+              && !Skip.installAllSkips(status: .installed, provider: .codex, noClaude: true, noCodex: true))
+    check("the page filters its set through that rule and shows no button when nothing is left",
+          settings.contains("IntegrationsStore.installAllSkips(")
+              && settings.contains("guard !missing.isEmpty else { return [] }")
+              && settings.contains("integrations.removeCodexSessionHooks, .codex, true)"))
+
     // (n) B-4197: the failure banner is remembered as the CLI's own, so a later refresh can take back
     // that text (and only that text) once the link exists. refresh() reads the real disk, so the
     // clearing is asserted as source and the remembering by driving the store.
@@ -445,7 +532,8 @@ func runCLIToolChecks(tmp: URL) throws {
     check("after refresh() the stored shell-integration, skill and CLI statuses equal what the disk says",
           IntegrationsStore.Shim.allCases.allSatisfy { live.shimStatus($0) == Store.detectShim($0) }
               && live.skillStatus == Store.detectSkill()
-              && live.cliToolStatus == Store.detectCLITool(Store.detectCLIToolPresence()))
+              && live.cliToolStatus == Store.detectCLITool(Store.detectCLIToolPresence(),
+                                                         remembered: Store.manifestPaths(Store.completionManifest)))
     let harnessRow = (try? String(contentsOf: root.appendingPathComponent("Tally/Views/SettingsCodexHarness.swift"),
                                   encoding: .utf8)) ?? ""
     check("the Harness row inspects again on the same return to the front",

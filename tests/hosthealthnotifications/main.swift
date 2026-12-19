@@ -51,6 +51,21 @@ func L(_ value: String) -> String { value }
         guard FileManager.default.homeDirectoryForCurrentUser.path == ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"] else {
             fatalError("test home is not isolated")
         }
+        // Two writers share host-health.log from different threads: concurrent appends must neither
+        // lose nor tear a line. A fresh file each run, so the first write is a racing create too.
+        let racing = FileManager.default.temporaryDirectory
+            .appendingPathComponent("append-race-" + UUID().uuidString).appendingPathComponent("race.log")
+        defer { try? FileManager.default.removeItem(at: racing.deletingLastPathComponent()) }
+        DispatchQueue.concurrentPerform(iterations: 8) { writer in
+            for n in 0..<200 { HostHealthMonitor.append("writer-\(writer)-line-\(n)-end\n", to: racing) }
+        }
+        let written = ((try? String(contentsOf: racing, encoding: .utf8)) ?? "")
+            .split(separator: "\n").map(String.init)
+        let wanted = Set((0..<8).flatMap { writer in (0..<200).map { "writer-\(writer)-line-\($0)-end" } })
+        guard written.count == 1600, Set(written) == wanted else {
+            print("FAIL: concurrent appends must keep every line whole (\(written.count) of 1600, \(Set(written).intersection(wanted).count) distinct intact)")
+            exit(1)
+        }
         let suiteName = "host-health-alert-tests-" + UUID().uuidString
         let isolated = UserDefaults(suiteName: suiteName)!
         defer { isolated.removePersistentDomain(forName: suiteName) }
@@ -77,8 +92,10 @@ func L(_ value: String) -> String { value }
             }
         }
         let start = Date()
-        // The final sample changes the leader after the ten-minute handover interval.
-        for minute in [0, 1, 2, 12] {
+        // The final sample changes the leader after the ten-minute handover interval. The unread run
+        // samples five minutes in a row instead, long enough for the sustained-load gate.
+        let unread = ProcessInfo.processInfo.environment["TALLY_TEST_UNREAD"] == "1"
+        for minute in unread ? [0, 1, 2, 3, 4] : [0, 1, 2, 12] {
             let now = start.addingTimeInterval(Double(minute) * 60)
             HostHealthMonitor.shared.tick(now: now)
             var published = false
@@ -108,6 +125,17 @@ func L(_ value: String) -> String { value }
                 exit(1)
             }
             print("PASS: unread CPU raised nothing and wrote one cpu-unread line")
+            // 157 on 8 cores for four minutes of real (unfaked) readings: the gate raises once, and
+            // this build, which nobody installed, writes it down without running anything.
+            let gate = log.split(separator: "\n").filter { $0.contains("host-load-gate=") }
+            guard gate.count == 1,
+                  gate[0].hasSuffix("host-load-gate=raise load1=157.0 cores=8 over_s=240 command=unshipped"),
+                  defaults.object(forKey: "HostLoadGateLastRaisedAt") == nil
+            else {
+                print("FAIL: sustained load must write one unsent raise (\(gate))")
+                exit(1)
+            }
+            print("PASS: sustained load wrote one host-load-gate line, ran nothing and stored nothing")
             return
         }
         guard report.state == .alarmed else { fatalError("muting must not stop health reporting") }
@@ -115,6 +143,11 @@ func L(_ value: String) -> String { value }
               report.lastAlarm?.cpuTop?.isEmpty == false,
               hostHealthAlarmBody(report, localized: L).hasPrefix("CPU 97% (8 cores)") else {
             print("FAIL: a CPU alarm must publish the share, name the busiest and say CPU 97%")
+            exit(1)
+        }
+        let faked = (try? String(contentsOf: hostHealthLogFile, encoding: .utf8)) ?? ""
+        guard !faked.contains("host-load-gate=") else {
+            print("FAIL: a faked CPU run must not feed the sustained-load gate")
             exit(1)
         }
         guard SystemAlert.titles.count == expected else {

@@ -1,3 +1,8 @@
+await runOperationTimingChecks()
+runRowFlowChecks()
 runRenewCooldownChecks()
 runIdentityHoldChecks()
+runLaunchHomeChecks()
+runPendingRemovalChecks()
+runAdoptionChecks()
 runAccountRowChecks()

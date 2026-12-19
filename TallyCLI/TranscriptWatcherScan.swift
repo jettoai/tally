@@ -14,6 +14,7 @@ extension TranscriptWatcher {
     /// what the full scan would have done with them.
     mutating func sawCapHit() -> Bool {
         locateFile()
+        capWithheld = false
 #if canImport(TallyRustCore)
         if !forceStringLineView, let file, let hit = sawCapHitOnRust(file) { return hit }
 #endif
@@ -58,14 +59,18 @@ extension TranscriptWatcher {
             pending.append(block)
             guard let newline = transcriptLastNewline(in: pending, from: searchFrom) else { continue }
             let complete = pending.prefix(newline + 1)
-            if scanCompleteLines(complete, sinceKey: sinceKey) { hit = true }
+            var heldAt: Int?
+            if scanCompleteLines(complete, sinceKey: sinceKey, heldAt: &heldAt) { hit = true }
+            if let heldAt { offset += UInt64(heldAt); caughtUp = false; return hit }  // left UNREAD
             offset += UInt64(complete.count)
             pending = Data(pending.suffix(from: newline + 1))
         }
         // Keep an incomplete final JSON record on disk for the next poll, including a split UTF-8
         // scalar. Complete records without a trailing newline are valid transcript fixtures too.
         if atEnd, !pending.isEmpty, (try? JSONSerialization.jsonObject(with: pending)) != nil {
-            if scanCompleteLines(pending, sinceKey: sinceKey) { hit = true }
+            var heldAt: Int?
+            if scanCompleteLines(pending, sinceKey: sinceKey, heldAt: &heldAt) { hit = true }
+            if let heldAt { offset += UInt64(heldAt); caughtUp = false; return hit }
             offset += UInt64(pending.count)
         }
         // A trailing record still being written does not count as unread: it is not a line yet.
@@ -101,8 +106,14 @@ extension TranscriptWatcher {
         }
         let all = UnsafeRawBufferPointer(start: block.bytes, count: block.bytes_len)
         var hit = false
+        let base = offset
         for index in 0..<block.line_count {
             if applyRustLine(block.lines[index], in: all, sinceKey) { hit = true }
+            if capWithheld {   // left UNREAD: the offset stops in front of it
+                offset = base + UInt64(block.lines[index].off)
+                caughtUp = false
+                return hit
+            }
         }
         offset = block.new_offset
         if block.at_end != 0, block.has_tail != 0 {
@@ -110,6 +121,7 @@ extension TranscriptWatcher {
             let bytes = Data(all[Int(tail.off)..<Int(tail.off + tail.len)])
             if (try? JSONSerialization.jsonObject(with: bytes)) != nil {
                 if applyRustLine(tail, in: all, sinceKey) { hit = true }
+                if capWithheld { offset = base + UInt64(tail.off); caughtUp = false; return hit }
                 offset += UInt64(tail.len)
             }
         }
@@ -151,7 +163,8 @@ extension TranscriptWatcher {
 
     /// Every non-empty line in `bytes`, each consumed by the history path or decoded and scanned.
     /// A line that is not valid UTF-8 is skipped on its own rather than taking its block with it.
-    private mutating func scanCompleteLines(_ bytes: Data, sinceKey: [UInt8]) -> Bool {
+    private mutating func scanCompleteLines(_ bytes: Data, sinceKey: [UInt8],
+                                            heldAt: inout Int?) -> Bool {
         var hit = false
         bytes.withUnsafeBytes { (all: UnsafeRawBufferPointer) in
             var lineStart = 0
@@ -166,6 +179,7 @@ extension TranscriptWatcher {
                 if !forceStringLineView, let fields = RustLineFields.read(line) {
                     guard fields.utf8_valid == 1 else { continue }
                     if scanLine(RustLineView(bytes: line, f: fields)) { hit = true }
+                    if capWithheld { heldAt = lineStart; return }
                     continue
                 }
                 // No needle table, or a panic in the Rust core: this line is read the way it
@@ -173,6 +187,7 @@ extension TranscriptWatcher {
 #endif
                 guard let text = String(bytes: line, encoding: .utf8) else { continue }
                 if scanLine(StringLineView(line: text[...])) { hit = true }
+                if capWithheld { heldAt = lineStart; return }
             }
         }
         return hit
@@ -208,6 +223,13 @@ extension TranscriptWatcher {
     /// is a genuine cap hit. The readers are the view's (TranscriptLineView.swift); the decisions
     /// are all here, once, whichever view answers.
     private mutating func scanLine<L: TranscriptLineView>(_ line: L) -> Bool {
+        // A wall in a file nobody showed to be THIS window's belongs to whoever wrote it: not read at
+        // all (cap or reset sentence), and the scan stops in front of it until the file is vouched for.
+        if line.has(.apiError), sessionID(for: "cap") == nil,
+           capEvent(inLine: line.text, since: since) != nil {
+            capWithheld = true
+            return false
+        }
         // `observe` opens with the same gate; asking it here first spares building `text`.
         if loginSignals.requiredAt != nil || line.has(.authFailed) {
             loginSignals.observe(line.text, since: since, sessionID: transcriptSessionID)
@@ -407,23 +429,14 @@ extension TranscriptWatcher {
            line.hasLimitResetToken(), let outcome = limitResetSignal(inLine: line.text) {
             lastLimitReset = (outcome, ts)
         }
-        guard line.has(.apiError) else { return false }
-        guard let object = try? JSONSerialization.jsonObject(with: Data(line.text.utf8))
-                  as? [String: Any],
-              let message = object["message"] as? [String: Any] else { return false }
-        let content = message["content"]
-        let body = (content as? String)
-            ?? ((content as? [[String: Any]])?.first?["text"] as? String) ?? ""
-        guard body.hasPrefix("You've"), body.contains("limit") else { return false }
         // Ignore events older than this child (a forked resume carries the previous
         // conversation's history - including the very cap event that triggered the handoff).
-        let when = (object["timestamp"] as? String).flatMap(parseISO)
-        if let when, when < since { return false }
+        guard line.has(.apiError), let cap = capEvent(inLine: line.text, since: since) else { return false }
         // Assigned unconditionally, nil included, so a reported cap always describes THIS
         // event rather than inheriting a stamp from one the caller already acted on. The wall
         // it names travels with it on the same terms and for the same reason.
-        capHitAt = when
-        capHitScope = capScope(ofBody: body)
+        capHitAt = cap.at
+        capHitScope = cap.scope
         return true
     }
 }
@@ -468,5 +481,14 @@ extension TranscriptWatcher {
               let uuid = lineUUID(line), let ts = lineTimestamp(line), ts >= since
         else { return nil }
         return StoppedTaskNotice(at: ts, uuid: uuid, ids: taskNotificationIDs(line))
+    }
+}
+
+/// A resumed Claude Code's notice of unfinished background work; `ids` omits `__orphan_summary__`.
+struct StoppedTaskNotice: Equatable {
+    let at: Date, uuid: String, ids: Set<String>
+    func merged(with other: StoppedTaskNotice) -> StoppedTaskNotice {
+        StoppedTaskNotice(at: max(at, other.at), uuid: other.at >= at ? other.uuid : uuid,
+                          ids: ids.union(other.ids))
     }
 }

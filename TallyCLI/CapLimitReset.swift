@@ -40,8 +40,8 @@ import Foundation
 /// How long a typed `/limit-reset` is given to answer before the wait is abandoned and the handoff
 /// proceeds.
 ///
-/// TWENTY SECONDS, and the number is a budget rather than a measurement: nobody here can measure it
-/// (no account in this fleet is in the rollout). What bounds it is what the wait COSTS - a capped
+/// TWENTY SECONDS, and the number is a budget rather than a measurement: nobody here has measured
+/// it (since 2026-11-27 six logins here have `tengu_nifty_lemur` on, but no reply has been seen). What bounds it is what the wait COSTS - a capped
 /// session sitting still - against what it buys, a local command answering in a TUI that is
 /// otherwise idle. Ten poll ticks is generous for the second and barely noticeable for the first,
 /// and running out is not a failure: the session hands off, which is what it would have done
@@ -82,6 +82,25 @@ struct CapLimitResetState: Equatable {
     var attemptedCapAt: Date?
     /// When the line was typed, while its answer is still awaited. nil at every other moment.
     var injectedAt: Date?
+    /// The child a line was typed into, and when, from the moment the write succeeded. A
+    /// `/limit-reset` that opened 2.1.332's reset dialog writes nothing to the transcript, so until
+    /// an answer lands that child may be sitting on a dialog this supervisor cannot see
+    /// (`capLimitResetMenuSuspected`).
+    var unansweredChild: Int32?
+    var unansweredSince: Date?
+}
+
+/// Whether this child may be sitting on a reset dialog Tally's own `/limit-reset` opened: the line
+/// was typed into THIS child and nothing has answered since, from the typed line on rather than
+/// only after the answer wait ran out (the dialog is open from the first tick). Every automatic
+/// writer treats it as an open dialog, because the dialog's default choice spends a reset and any
+/// keystroke may pick it. A relaunch (new child) or any later answer (the person chose or
+/// cancelled) clears it.
+func capLimitResetMenuSuspected(_ state: CapLimitResetState, childPID: Int32,
+                                observed: (outcome: LimitResetOutcome, at: Date)?) -> Bool {
+    guard let child = state.unansweredChild, child == childPID,
+          let since = state.unansweredSince else { return false }
+    return !(observed.map { $0.at > since } ?? false)
 }
 
 /// The audit word this leaves in the input log (grep `input=limit-reset`). Its own outcome rather
@@ -93,6 +112,11 @@ let capLimitResetOutcome = "limit-reset"
 /// And the word when the terminal refused the write.
 let capLimitResetFailedOutcome = "limit-reset-failed"
 
+/// And the word when a wall that would have been answered was not, because this login's
+/// `/limit-reset` opens a reset dialog (`ClaudeLimitResetPath.menu`). Logged once per wall so a
+/// replay shows a stop rather than a silence.
+let capLimitResetMenuSkippedOutcome = "limit-reset-skipped-menu"
+
 /// Whether this wall may be answered by spending the account's weekly reset. Pure, so the whole
 /// table is assertable without a transcript, a snapshot or a terminal.
 ///
@@ -103,6 +127,8 @@ let capLimitResetFailedOutcome = "limit-reset-failed"
 ///    clear, and a model-tier wall is a different window entirely. nil is a cap this build could
 ///    not name, or one handed over by an older build across a self-update.
 ///  - `enabled`: the user's switch (`LimitResetSettings.autoReset`).
+///  - `pathOpen`: this login's command spends without a dialog (`ClaudeLimitResetPath.open`). A
+///    typed line on any other path is either an unknown command or a dialog Tally must not answer.
 ///  - `state`: `available`, or `unknown`. THE ONE DELIBERATE EXCEPTION in this file, and it is
 ///    bought rather than assumed: `unknown` is what an account reads before anything has ever been
 ///    observed about it, which on the day this ships is every account on the machine, so refusing
@@ -117,10 +143,10 @@ let capLimitResetFailedOutcome = "limit-reset-failed"
 ///  - `alreadyAttempted`: one wall, one attempt.
 ///  - `underReserve`: the account is under its owner's line (B-1213), so a reset spent here would
 ///    only buy more of the reserve.
-func capLimitResetAllowed(scope: CapScope?, enabled: Bool, state: LimitResetState,
+func capLimitResetAllowed(scope: CapScope?, enabled: Bool, pathOpen: Bool, state: LimitResetState,
                           weeklyRemaining: Double?, alreadyAttempted: Bool,
                           underReserve: Bool) -> Bool {
-    guard enabled, scope == .session, !alreadyAttempted, !underReserve else { return false }
+    guard enabled, pathOpen, scope == .session, !alreadyAttempted, !underReserve else { return false }
     guard state == .available || state == .unknown else { return false }
     guard let weeklyRemaining, weeklyRemaining >= capLimitResetWeeklyFloor else { return false }
     return true
@@ -227,14 +253,15 @@ func capLimitResetClearedNotice(account: String) -> String {
 /// picked for ten minutes). It is handed the model window the wall belongs to, and both layers of
 /// the record are the caller's to undo (`releaseQuarantine`, Quarantine.swift).
 func capLimitResetHold(_ state: inout CapLimitResetState, pendingCap: inout PendingCapRecovery?,
-                       accountID: String, accountLabel: String,
+                       accountID: String, accountLabel: String, pid: String, childPID: Int32,
+                       path: () -> ClaudeLimitResetPath,
                        resetState: () -> LimitResetState,
                        observed: (outcome: LimitResetOutcome, at: Date)?,
                        weeklyRemaining: () -> Double?,
                        clearQuarantine: (String?) -> Void,
                        underReserve: Bool,
                        settings: () -> LimitResetSettings = { readLimitResetSettings() },
-                       now: Date = Date(),
+                       now: Date = Date(), log: URL = sessionInputLog,
                        announce: (String) -> Void = { warn($0) }) -> Bool {
     if let injectedAt = state.injectedAt {
         if let observed, observed.at > injectedAt {
@@ -260,6 +287,9 @@ func capLimitResetHold(_ state: inout CapLimitResetState, pendingCap: inout Pend
             return false
         }
         if now.timeIntervalSince(injectedAt) > capLimitResetAnswerWait {
+            // NO ANSWER IS ITSELF A READING: a line that opened a reset dialog writes nothing, so
+            // the child it was typed into (`applyCapLimitReset`) stays suspected until it answers
+            // or is replaced. Only the handoff stops waiting here.
             state.injectedAt = nil
             return false
         }
@@ -268,9 +298,18 @@ func capLimitResetHold(_ state: inout CapLimitResetState, pendingCap: inout Pend
     guard let pending = pendingCap, pending.cappedAccountID == accountID,
           state.attemptedCapAt != pending.cappedAt,
           now.timeIntervalSince(pending.cappedAt) <= capLimitResetHoldWindow else { return false }
-    return capLimitResetAllowed(scope: pending.capScope, enabled: settings().autoReset,
-                                state: resetState(), weeklyRemaining: weeklyRemaining(),
-                                alreadyAttempted: false, underReserve: underReserve)
+    // The path is read with the other file-backed gates, after the cheap ones. A dialog path is
+    // the one refusal that is logged: every other gate held, so the wall would have been answered.
+    let path = path()
+    guard capLimitResetAllowed(scope: pending.capScope, enabled: settings().autoReset,
+                               pathOpen: path != .closed, state: resetState(),
+                               weeklyRemaining: weeklyRemaining(), alreadyAttempted: false,
+                               underReserve: underReserve) else { return false }
+    guard path == .menu else { return true }
+    state.attemptedCapAt = pending.cappedAt
+    appendSessionInputLine(sessionInputLogLine(pid: pid, outcome: capLimitResetMenuSkippedOutcome,
+                                               text: limitResetCommand, now: now), to: log)
+    return false
 }
 
 // MARK: - Where the line is typed
@@ -286,16 +325,17 @@ func capLimitResetHold(_ state: inout CapLimitResetState, pendingCap: inout Pend
 /// loop's `lastComposerWrite` moves for a tick that typed, and for no other.
 @discardableResult
 func applyCapLimitReset(_ state: inout CapLimitResetState, pendingCap: PendingCapRecovery?,
-                        pid: String, accountLabel: String, holding: Bool, typedAlready: Bool,
+                        pid: String, childPID: Int32, accountLabel: String, holding: Bool,
+                        typedAlready: Bool,
                         session: SupervisedState, quiet: SessionQuiet, turnEnded: () -> Bool,
                         keyboardIdle: Bool, relaunchPlanned: Bool, draftSuspected: Bool,
-                        waitingOnPerson: Bool, seen: SessionInputSeen? = nil,
+                        waitingOnPerson: @autoclosure () -> Bool, seen: SessionInputSeen? = nil,
                         settings: () -> LimitResetSettings = { readLimitResetSettings() },
                         now: Date = Date(), log: URL = sessionInputLog,
                         settingsURL: URL = limitResetSettingsURL,
                         announce: (String) -> Void = { warn($0) },
                         inject: (String, SessionInputDraftGuard) -> SessionInputInjection = {
-                            injectSessionInput($0, draft: $1)
+                            injectSessionInput($0, draft: $1, permit: unrequestedWritePermit())
                         }) -> String? {
     // `holding` is this station's own decision from earlier in the tick; `injectedAt` being nil is
     // what tells "hold because a candidate is waiting for a composer" from "hold because a line is
@@ -317,7 +357,7 @@ func applyCapLimitReset(_ state: inout CapLimitResetState, pendingCap: PendingCa
     // `SessionTick.dialogPossible`), rather than as a second spelling in the guard above.
     guard automaticSessionInputHold(state: session, quiet: quiet, turnEnded: turnEnded(),
                                     keyboardIdle: keyboardIdle, relaunchPlanned: relaunchPlanned,
-                                    dialogPossible: waitingOnPerson) == nil
+                                    dialogPossible: waitingOnPerson()) == nil
     else { return nil }
     // MARKED BEFORE THE WRITE, the rule every station on this track keeps: past this line the bytes
     // are on the terminal or the write has failed, and a failure that repeats every two seconds is
@@ -330,22 +370,27 @@ func applyCapLimitReset(_ state: inout CapLimitResetState, pendingCap: PendingCa
         told.noticeShown = true
         writeLimitResetSettings(told, url: settingsURL)
     }
-    let draft = sessionInputDraftGuard(dialog: waitingOnPerson, suspected: draftSuspected)
+    let draft = sessionInputDraftGuard(dialog: waitingOnPerson(), suspected: draftSuspected)
     let written = inject(limitResetCommand, draft)
     switch written {
-    case .held, .uncertain:
+    case .held, .uncertain, .stale, .expired:
         appendUnsentSessionInputLine(written, pid: pid, text: limitResetCommand, now: now, to: log,
                                      seen: seen)
     case .done:
         // A REFUSED WRITE STARTS NO WAIT. Nothing was typed, so no answer is coming, and the next
         // tick's hold falls through to the handoff - which is what the session would have done had
         // this station not existed.
+        // AND THE DIALOG IS SUSPECTED FROM THIS TICK, bound to the child that took the line: a
+        // dialog it opened is open now, not 20 seconds from now, and a child that replaces it
+        // during the wait never saw the line.
         state.injectedAt = now
+        state.unansweredChild = childPID
+        state.unansweredSince = now
         appendSessionInputLine(sessionInputLogLine(pid: pid, outcome: capLimitResetOutcome,
                                                   text: limitResetCommand, now: now, seen: seen),
                                to: log)
-    case .failed(let code):
-        appendSessionInputLine(quotaKnockFailureLine(pid: pid, code: code,
+    case .failed(let code, let state):
+        appendSessionInputLine(quotaKnockFailureLine(pid: pid, code: code, wrote: state,
                                                      outcome: capLimitResetFailedOutcome, now: now),
                                to: log)
     }

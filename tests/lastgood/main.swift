@@ -270,6 +270,30 @@ let retrying = ((catalogue?["strings"] as? [String: Any])?["Reading quota, retry
 check("the retrying line is in all four translations",
       ["zh-Hant", "zh-Hans", "ja", "ko"].allSatisfy { retrying[$0] != nil })
 
+// MARK: - An account with no plan (2026-12-14): known state, not a failure
+
+var noPlanRow = AccountUsage(id: "N", providerID: "claude", accountLabel: "N", metrics: [],
+                             refreshedAt: fetched, error: nil, noSubscription: true)
+let noPlanSnapshot = UsageSnapshot.make(accounts: [noPlanRow, fresh], launchHomes: ["N": "/tmp/N", "A": "/tmp/A"])
+check("a no-plan row publishes without a launch home, even though discovery gave it one",
+      noPlanSnapshot.accounts.first?.launchHome == nil && noPlanSnapshot.accounts.last?.launchHome == "/tmp/A")
+check("…and says why, only on that row",
+      noPlanSnapshot.accounts.first?.noSubscription == true && noPlanSnapshot.accounts.last?.noSubscription == nil)
+let noPlanRows = ((try? JSONSerialization.jsonObject(with: JSONEncoder().encode(noPlanSnapshot))) as? [String: Any])?["accounts"]
+    as? [[String: Any]] ?? []
+check("…as a plain boolean key a reader decodes, absent elsewhere",
+      noPlanRows.first?["noSubscription"] as? Bool == true && noPlanRows.last?["noSubscription"] == nil)
+check("the store keeps no numbers and no failure count for it: it returns before the fold",
+      storeSource.contains("if usage.noSubscription { lastGood[usage.id] = nil; failureStreak[usage.id] = nil; return usage }"))
+let noPlanString = ((catalogue?["strings"] as? [String: Any])?["No subscription"]
+    as? [String: Any])?["localizations"] as? [String: Any] ?? [:]
+func noPlanValue(_ language: String) -> String? {
+    (((noPlanString[language] as? [String: Any])?["stringUnit"]) as? [String: Any])?["value"] as? String
+}
+check("the no-plan line reads right in zh-Hant, zh-Hans, ja and ko",
+      noPlanValue("zh-Hant") == "沒有訂閱方案" && noPlanValue("zh-Hans") == "没有订阅方案"
+          && noPlanValue("ja") == "サブスクリプションなし" && noPlanValue("ko") == "구독 없음")
+
 runCacheChecks()
 
 print(failed == 0 ? "ALL \(passed) PASS" : "\(failed) FAILED")

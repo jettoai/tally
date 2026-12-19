@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-switch-identity-first",
+  "items": [
+    { "id": "rn-switch-identity-first", "decision": "列出", "impact": "任務中斷", "kind": "修正",
+      "basis": "A switch could report done and then reopen the window on the wrong conversation or a fresh one.",
+      "title": "Moving a window to another account keeps it on the conversation it was showing, after /clear, resume, a fork or the picker too." }
+  ]
+}

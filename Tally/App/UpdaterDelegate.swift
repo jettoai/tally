@@ -18,19 +18,18 @@ extension UpdaterController: SPUUpdaterDelegate {
         }
     }
 
-    /// The roster row in the busy count's terms. `blocked` is split on the notice TYPE, the same
-    /// reading `LimitResetStore.waitingOnPerson` keeps: a blocked row with no type stays hard
-    /// (`userWait` fails open to hard), so nothing that used to hold the install stops holding it
-    /// except the soft wait.
+    /// The roster row in the busy count's terms. Rust reads the state and the notice TYPE together
+    /// (claude-state/src/notice.rs `install_activity`): a blocked row with no type stays hard, so
+    /// nothing that used to hold the install stops holding it except the soft wait, and a sleeping
+    /// window has no Claude Code running, so an install has nothing to wait on.
     private static func activity(_ row: SessionRosterStore.SessionRow) -> IdleInstall.SessionActivity {
         guard let record = row.record else { return .unknown }
-        switch record.supervised {
-        case .idle: return .idle
-        case .working: return .working
-        case .unknown: return .unknown
-        case .blocked:
-            guard let type = record.noticeType else { return .waitingHard }
-            return userWait(notificationType: type) == .soft ? .waitingSoft : .waitingHard
+        switch noticeInstallActivity(state: record.supervised.rawValue, kind: record.noticeType) {
+        case "idle": return .idle
+        case "working": return .working
+        case "waitingSoft": return .waitingSoft
+        case "waitingHard": return .waitingHard
+        default: return .unknown
         }
     }
 

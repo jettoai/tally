@@ -431,6 +431,8 @@ runNamingChecks()
 runCPUChecks()
 // And the queue per core shown beside it (B-4171): queuechecks.swift.
 runQueueChecks()
+// And sustained load, told to the user's own command (B-5850): loadgatechecks.swift.
+runLoadGateChecks()
 
 print(failures == 0 ? "all host-health checks passed" : "\(failures) host-health checks failed")
 exit(failures == 0 ? 0 : 1)

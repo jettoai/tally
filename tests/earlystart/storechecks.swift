@@ -96,7 +96,7 @@ func runStoreChecks() {
     // AND AN EVALUATION IN A PROCESS NOBODY INSTALLED WRITES NOTHING, which is the gate named at the
     // top of this file. Handed an empty fleet, so that the day this assertion is ever wrong it is
     // wrong quietly rather than by spawning something.
-    relay.evaluate(accounts: [], launchHomes: [:])
+    relay.evaluate(accounts: [], launchHomes: [:]) { _ in nil }
     expect(defaults.data(forKey: stateKey) == seededData,
            "an evaluation with nothing to decide leaves the payload alone")
 

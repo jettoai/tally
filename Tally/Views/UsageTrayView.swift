@@ -107,11 +107,11 @@ extension PopoverRootView {
     private func trayPool(_ summary: FleetSummary, showsRefill: Bool = true) -> some View {
         if let pool = displayedPools(summary).first {
             if let remaining = pool.combinedAverage {
-                let tint = MetricSeverity.fromUsedPercent(100 - remaining).color
+                let poolSeverity = MetricSeverity.fromUsedPercent(100 - remaining)
                 HStack(spacing: 5) {
                     ZStack(alignment: .leading) {
-                        Capsule().fill(LayoutTint.track)
-                        Capsule().fill(tint).frame(width: max(2, 60 * remaining / 100))
+                        Capsule().fill(poolSeverity.groove)
+                        Capsule().fill(poolSeverity.color).frame(width: max(2, 60 * remaining / 100))
                     }
                     .frame(width: 60, height: 5)
                     Text(verbatim: "\(Int(remaining.rounded()))%")

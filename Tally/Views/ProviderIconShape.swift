@@ -252,8 +252,10 @@ struct TallyWordmarkView: View {
 /// (The menu-bar strip has its own: that one is rendered into a monochrome template image, so it is
 /// a stroke rather than a colour and cannot share this.)
 struct TallyDevTagView: View {
+    static var label: String { DemoUsage.isActive ? "DEMO" : "DEV" }
+
     var body: some View {
-        Text(verbatim: "DEV")
+        Text(verbatim: Self.label)
             .font(.system(size: 9, weight: .heavy))
             .foregroundStyle(TallyColor.warning)
             .padding(.horizontal, 4).padding(.vertical, 1)

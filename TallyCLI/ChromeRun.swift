@@ -24,6 +24,8 @@ import Foundation
 //     same object `--output-format json` printed, and stdout.json keeps exactly that (B-468).
 //     After the run, the tabs it opened and did not close are closed over AppleScript; a tab that
 //     was open before the run started is never closed.
+//   - a run whose `list_connected_browsers` found no browser on this Mac fails with status
+//     "not connected" (exit 1) and writes the signal the app notifies from (ChromeSettingSignal.swift).
 
 /// The model a run uses. A Chrome step is navigation and reading; the default model cost $1.61 for
 /// one twelve-turn probe.
@@ -258,28 +260,35 @@ private func chromeRunTabsMain(leftOpen: Int, closed: Int?, listedBefore: Bool) 
 private final class ChromeRunStreamBox: @unchecked Sendable {
     let lock = NSLock()
     var value = ChromeRunStream()
-    func scan(_ lines: [Data]) {
+    func scan(_ lines: [Data], now: Date) {
         lock.lock(); defer { lock.unlock() }
-        for line in lines { chromeRunScan(line: line, into: &value) }
+        for line in lines { chromeRunScan(line: line, into: &value, now: now) }
     }
     var snapshot: ChromeRunStream { lock.lock(); defer { lock.unlock() }; return value }
+}
+
+/// The status of a run that had no browser on this Mac, or nil. Pure.
+func chromeRunGapStatus(_ reach: ChromeRunReach) -> String? {
+    switch reach {
+    case .noBrowser: return "not connected: no browser on this Mac answered list_connected_browsers"
+    case .remoteOnly: return "not connected: only browsers on other machines answered list_connected_browsers"
+    case .reachable, .unknown: return nil
+    }
 }
 
 /// What the run answered, from its stdout (`--output-format json`: one object with `result`,
 /// `is_error`, `subtype`). Pure.
 func chromeRunOutcome(stdout: Data, exitCode: Int32, timedOut: Bool,
-                      timeout: TimeInterval = chromeRunTimeout()) -> ChromeRunOutcome {
+                      timeout: TimeInterval = chromeRunTimeout(),
+                      reach: ChromeRunReach = .unknown) -> ChromeRunOutcome {
     let object = (try? JSONSerialization.jsonObject(with: stdout)) as? [String: Any]
     let text = object?["result"] as? String ?? ""
     if timedOut {
         return ChromeRunOutcome(ok: false, status: "timed out after \(Int(timeout))s", text: text)
     }
-    guard let object else {
-        return ChromeRunOutcome(ok: false, status: "exit \(exitCode), no JSON result", text: "")
-    }
     // A refused call is the run's own verdict, not a model answer: it wins over "ok" and over any
     // other error, so the asking session can tell it from a plain failure without reading the text.
-    let refused = (object["permission_denials"] as? [[String: Any]] ?? []).map { entry -> String in
+    let refused = (object?["permission_denials"] as? [[String: Any]] ?? []).map { entry -> String in
         let name = entry["tool_name"] as? String ?? "unknown tool"
         let url = (entry["tool_input"] as? [String: Any])?["url"] as? String
         return url.map { "\(name) \($0)" } ?? name
@@ -289,6 +298,11 @@ func chromeRunOutcome(stdout: Data, exitCode: Int32, timedOut: Bool,
         return ChromeRunOutcome(ok: false,
                                 status: "denied (\(calls) refused by Claude Code's permission classifier)",
                                 text: text, denied: refused)
+    }
+    // No browser to work in: not ok, whatever the model replied.
+    if let gap = chromeRunGapStatus(reach) { return ChromeRunOutcome(ok: false, status: gap, text: text) }
+    guard let object else {
+        return ChromeRunOutcome(ok: false, status: "exit \(exitCode), no JSON result", text: "")
     }
     let isError = object["is_error"] as? Bool ?? true
     if exitCode == 0, !isError, !text.isEmpty { return ChromeRunOutcome(ok: true, status: "ok", text: text) }
@@ -395,9 +409,9 @@ func runChromeRun(args: [String],
                 let data = Data(chunk[0..<count])
                 try? streamHandle.write(contentsOf: data)
                 pending.append(data)
-                stream.scan(chromeRunTakeLines(&pending))
+                stream.scan(chromeRunTakeLines(&pending), now: Date())
             }
-            if !pending.isEmpty { stream.scan([pending]) }
+            if !pending.isEmpty { stream.scan([pending], now: Date()) }
             readerDone.signal()
         }
         if done.wait(timeout: .now() + timeout) == .timedOut {
@@ -422,7 +436,13 @@ func runChromeRun(args: [String],
     let resultData = scanned.result ?? Data()
     try? resultData.write(to: rawURL)  // stdout.json: the one result object, as before
     let result = outcome ?? chromeRunOutcome(stdout: resultData, exitCode: process.terminationStatus,
-                                             timedOut: timedOut, timeout: timeout)
+                                             timedOut: timedOut, timeout: timeout, reach: scanned.reach)
+    // Before the tab clean-up below, so the app hears of a gap as soon as the run is over.
+    let seen = chromeRunSignalReading(scanned, end: Date())
+    recordChromeSettingReach(seen.reach, account: account, now: seen.at, knock: postChromeSettingGapChanged)
+    if let gap = chromeRunGapStatus(scanned.reach), result.status == gap {
+        warn("tally chrome run: \(gap). Open Chrome and check that the Claude extension is signed in to that account.")
+    }
     // Closing is best effort: whatever happens here, the run's status and exit code stay as they are.
     let doomed = chromeRunTabsToClose(scanned, before: tabsBefore)
     let closed: Int? = doomed.isEmpty ? 0

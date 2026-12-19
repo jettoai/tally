@@ -88,7 +88,7 @@ struct NeutralSegmentedPicker<Value: Hashable>: View {
         .padding(NeutralSegmentedSize.trackInset)
         .background {
             Capsule().fill(PanelStyle.seg)
-            Capsule().strokeBorder(PanelStyle.segEdge, lineWidth: 1)
+            Capsule().strokeBorder(PanelStyle.segEdge, lineWidth: 0.5)
         }
         // Held at its ideal width, the one thing the native control did for free. Free to compress,
         // it hands a squeezed width to the header's width probe, and the fit test then reads "the
@@ -182,10 +182,11 @@ struct NeutralSegmentedPicker<Value: Hashable>: View {
             // track on a soft shadow.
             .background {
                 Capsule()
-                    .fill(fillColor(option, selected: isSelected))
-                    .shadow(color: isSelected ? PanelStyle.cardShadow : .clear, radius: 1.5, y: 1)
+                    .fill(LinearGradient(colors: fillColors(option, selected: isSelected),
+                                         startPoint: .top, endPoint: .bottom))
+                    .shadow(color: isSelected ? PanelStyle.segOnShadow : .clear, radius: 1.5, y: 1)
                 if isSelected {
-                    Capsule().strokeBorder(PanelStyle.segOnTop, lineWidth: 1)
+                    Capsule().strokeBorder(PanelStyle.segOnTop, lineWidth: 0.5)
                         .mask(alignment: .top) {
                             LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
                                 .frame(height: size.height / 2)
@@ -218,9 +219,10 @@ struct NeutralSegmentedPicker<Value: Hashable>: View {
     }
 
     /// Selection draws the chip, hover only hints at one - the same two-tier fill the other
-    /// hand-rolled pickers use, so they answer a pointer the same way.
-    private func fillColor(_ option: Value, selected: Bool) -> Color {
-        if selected { return PanelStyle.segOn }
-        return hovered == option ? Color.primary.opacity(0.07) : .clear
+    /// hand-rolled pickers use, so they answer a pointer the same way. The chip is a vertical
+    /// gradient from `segOn` to `segOnTo`; the hover hint is flat (one colour).
+    private func fillColors(_ option: Value, selected: Bool) -> [Color] {
+        if selected { return [PanelStyle.segOn, PanelStyle.segOnTo] }
+        return [hovered == option ? Color.primary.opacity(0.07) : .clear]
     }
 }

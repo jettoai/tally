@@ -1,8 +1,10 @@
 import Foundation
 
-// The typing half of the capacity-fallback net: one tick of it, through the same composer door as
+// The acting half of the capacity-fallback net: one tick of it, through the same composer door as
 // every other automatic writer. The decision is here (it reads the model gap attribution, which the
 // status line and worktree suites do not compile); the brake and the event are OverloadFallback.swift.
+// It drives the `/model` menu and presses `s` (this session only), as `tally session model` does:
+// a typed `/model <name>` is saved as the default for every session and writes the shared settings.json.
 
 let overloadRevertHourCap = 3
 
@@ -17,7 +19,7 @@ struct OverloadRevertInput: Equatable {
     let quiet: Bool
 }
 
-/// The model name is typed into a terminal, so only a plain alias or id may go.
+/// The model name is matched against the menu's entries, so only a plain alias or id may go.
 private func overloadRevertTypable(_ model: String) -> Bool {
     !model.isEmpty && model.allSatisfy { $0.isLetter || $0.isNumber || "-._[]".contains($0) }
 }
@@ -52,6 +54,8 @@ struct OverloadRevertState {
     var ownCommandSince: Date?
     /// What that line asked for, so a `/model` record is ours only when it names the same model.
     var ownCommandModel: String?
+    /// The line was a menu pick, whose record carries no argument (ModelGapMenuClaim.swift).
+    var ownCommandViaMenu = false
 }
 
 /// grep `overload-revert=` in the input log. Session pid, event key prefix and model only.
@@ -62,19 +66,27 @@ func overloadRevertLine(pid: String, outcome: String, eventKey: String, model: S
         + (reason.map { " reason=\($0)" } ?? "") + "\n"
 }
 
-/// One tick of the net. Returns the line typed, or nil. Same gates as every other writer into the
-/// composer (`automaticSessionInputHold`); the caller treats a non-nil as a composer write.
+/// The setting keys a refused pick says moved (names only), for the log.
+private func overloadRevertMovedKeys(_ detail: String?) -> String? {
+    guard let detail, let from = detail.range(of: "during the pick: "),
+          let to = detail.range(of: " (values not shown)") else { return nil }
+    return String(detail[from.upperBound ..< to.lowerBound]).replacingOccurrences(of: ", ", with: ",")
+}
+
+/// One tick of the net. Returns "/model" when the menu was opened, or nil. Same gates as every other
+/// writer into the composer (`automaticSessionInputHold`); the caller treats a non-nil as a composer
+/// write.
 @discardableResult
 func applyOverloadRevert(_ state: inout OverloadRevertState, ledger: inout ModelGapLedger,
                          pid: String, gap: ModelGapAttribution, providerID: String,
                          mode: OverloadRevertMode, hookInstalled: Bool,
                          typedAlready: Bool, session: SupervisedState, quiet: SessionQuiet,
                          turnEnded: () -> Bool, keyboardIdle: Bool, relaunchPlanned: Bool,
-                         draftSuspected: Bool, waitingOnPerson: Bool,
+                         draftSuspected: Bool, waitingOnPerson: @autoclosure () -> Bool,
                          seen: SessionInputSeen? = nil, now: Date = Date(),
                          log: URL = sessionInputLog,
-                         inject: (String, SessionInputDraftGuard) -> SessionInputInjection = {
-                             injectSessionInput($0, draft: $1)
+                         pickModel: (SessionInputRequest, SessionInputDraftGuard) -> SessionModelPickOutcome = {
+                             runSessionModelPick($0, draft: $1, environment: ProcessInfo.processInfo.environment)
                          }) -> String? {
     guard mode != .off else { return nil }
     // Did the line we typed land? A `/model` record after it says yes. No record within the window,
@@ -88,7 +100,7 @@ func applyOverloadRevert(_ state: inout OverloadRevertState, ledger: inout Model
             state.confirmedCommandAt = command
             appendSessionInputLine(overloadRevertLine(pid: pid, outcome: "done", eventKey: key,
                                                       now: now), to: log)
-        } else if waitingOnPerson || now.timeIntervalSince(typedAt) >= overloadRevertConfirmWindow {
+        } else if now.timeIntervalSince(typedAt) >= overloadRevertConfirmWindow || waitingOnPerson() {
             appendSessionInputLine(overloadRevertLine(pid: pid, outcome: "stuck-confirm",
                                                       eventKey: key, now: now), to: log)
         } else {
@@ -98,39 +110,52 @@ func applyOverloadRevert(_ state: inout OverloadRevertState, ledger: inout Model
         state.typedKey = nil
     }
     if case let .capacity(_, at) = gap.cause { state.brake = overloadRevertBrakeOnEvent(state.brake, at: at) }
-    let idle = !typedAlready
-        && automaticSessionInputHold(state: session, quiet: quiet, turnEnded: turnEnded(),
-                                     keyboardIdle: keyboardIdle, relaunchPlanned: relaunchPlanned,
-                                     dialogPossible: waitingOnPerson) == nil
+    // The composer gate LAST, and only once everything else says revert: it reads the screen, and
+    // this station is otherwise asked on every tick.
     guard case let .revert(model, key) = overloadRevertDecision(
-        OverloadRevertInput(gap: gap, providerID: providerID, quiet: idle),
-        brake: state.brake, now: now) else { return nil }
+        OverloadRevertInput(gap: gap, providerID: providerID, quiet: true),
+        brake: state.brake, now: now),
+        !typedAlready,
+        automaticSessionInputHold(state: session, quiet: quiet, turnEnded: turnEnded(),
+                                  keyboardIdle: keyboardIdle, relaunchPlanned: relaunchPlanned,
+                                  dialogPossible: waitingOnPerson()) == nil
+    else { return nil }
     // Spent BEFORE the write: a failure that repeats every tick must not type twice. The ledger holds
     // the key, so the next tick's attribution hands the gap to nobody.
     ledger.handleCapacity(key)
+    func note(_ outcome: String, reason: String? = nil) {
+        appendSessionInputLine(overloadRevertLine(pid: pid, outcome: outcome, eventKey: key,
+                                                  model: model, reason: reason, now: now), to: log)
+    }
     guard mode == .act || (mode == .auto && hookInstalled) else {
-        appendSessionInputLine(overloadRevertLine(pid: pid, outcome: "would-revert", eventKey: key,
-                                                  model: model, now: now), to: log)
+        note("would-revert")
         return nil
     }
-    let text = "/model \(model)"
-    let written = inject(text, sessionInputDraftGuard(dialog: waitingOnPerson,
-                                                      suspected: draftSuspected))
-    switch written {
-    case .done:
+    // The menu, not a typed `/model <name>`: the effort is left alone (a capacity fallback moves the model only).
+    let request = SessionInputRequest(epoch: Int(now.timeIntervalSince1970 * 1000), text: "/model",
+                                      intent: sessionModelRequestIntent, composerOnly: true,
+                                      model: model, effort: nil)
+    let picked = pickModel(request, sessionInputDraftGuard(dialog: waitingOnPerson(),
+                                                           suspected: draftSuspected))
+    switch picked.outcome {
+    case .modelSet:
+        // `now` is the start of this tick, before the pick ran, so the record the pick leaves is newer.
         state.brake.reverts = state.brake.reverts.filter { now.timeIntervalSince($0) < 3600 } + [now]
         state.typedAt = now
         state.typedKey = key
         state.ownCommandSince = now
         state.ownCommandModel = model
-        appendSessionInputLine(overloadRevertLine(pid: pid, outcome: "typed", eventKey: key,
-                                                  model: model, now: now), to: log)
-    case .held:
-        // Nothing reached the terminal: offer it again next tick.
-        ledger.releaseCapacity(key)
-    case .uncertain, .failed:
-        appendSessionInputLine(overloadRevertLine(pid: pid, outcome: "unconfirmed", eventKey: key,
-                                                  model: model, now: now), to: log)
+        state.ownCommandViaMenu = true
+        note("typed")
+    case .modelSavedDefault:
+        // The shared settings were written after all: never retried, and named so it is not missed.
+        note("saved-default", reason: overloadRevertMovedKeys(picked.detail))
+    case .refusedModelScreen where !picked.typed, .refusedModelNoTmux:
+        // Not in tmux (or the screen cannot be read): nothing was typed. Not retried, because the
+        // alternative, typing `/model <name>`, is the write this exists to avoid.
+        note("no-screen")
+    default:
+        note("unconfirmed", reason: picked.outcome.rawValue)
     }
-    return written.sent ? text : nil
+    return picked.typed ? "/model" : nil
 }

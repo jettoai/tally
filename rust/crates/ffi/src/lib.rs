@@ -11,8 +11,56 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 
 pub use tally_core::*;
 
+mod uniffi_accounts;
+mod uniffi_automation;
+mod uniffi_edgestrip;
+mod uniffi_inbox;
+mod uniffi_eligibility;
+mod uniffi_pending_removal;
+mod uniffi_roster;
+mod uniffi_agent_census;
+mod uniffi_sendgemini;
+mod uniffi_claude_start;
+mod uniffi_claudestate;
+mod uniffi_claudestate_tasks;
+#[cfg(test)]
+mod uniffi_claudestate_replay;
+mod uniffi_codexstate;
+mod uniffi_conversationpin;
+mod uniffi_lastran;
+mod uniffi_idlesleep;
+mod uniffi_launchhomes;
+mod uniffi_interrupt;
+mod uniffi_ownerdialog;
 mod uniffi_reap;
+mod uniffi_route;
+mod uniffi_seen;
+mod uniffi_sendcontrol;
+mod uniffi_sendgrammar;
+mod uniffi_sendnative;
+mod uniffi_sendpreflight;
+mod uniffi_lineend;
+mod uniffi_notify;
+mod uniffi_sendwait;
+mod uniffi_sessionlist;
+mod uniffi_session_panel;
+mod uniffi_session_table;
+mod uniffi_sessionmachine;
+mod uniffi_sessionresolve;
+mod uniffi_sessionsend;
+mod uniffi_slots;
+mod uniffi_subagent_activity;
+mod uniffi_sharedfile;
+mod uniffi_resume;
+mod uniffi_restartrequest;
+mod uniffi_startmode;
+mod uniffi_terminalhost;
+mod uniffi_terminalhost_helpers;
+mod uniffi_waitevent;
 mod uniffi_tokenstats;
+mod uniffi_worktree;
+#[cfg(test)]
+mod uniffi_turn_tests;
 
 uniffi::setup_scaffolding!();
 

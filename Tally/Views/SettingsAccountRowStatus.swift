@@ -50,7 +50,7 @@ extension SettingsAccountsView {
             // than this row's: an expired credential and a signed-out home are one offer and two
             // sentences, and the panel's own expiry mark has to tell the same one.
             .tallyTooltipAroundControl(rowOwner(item, usage: usage),
-                                       detail: L(AccountSignIn.detailKey(isDormant: item.isDormant)))
+                                       detail: renew.unavailableReason(accountID: item.id, providerID: item.providerID, home: item.launchHome) ?? L(AccountSignIn.detailKey(isDormant: item.isDormant)))
         }
     }
 
@@ -118,6 +118,8 @@ extension SettingsAccountsView {
                 // Optimistic, same as the provider switch.
                 if on { store.showCachedAccounts(providerID: item.providerID) }
                 else { store.hideAccounts { $0.id == item.id } }
+                // The CLI is told in this same turn: switched off, even with no usage row to hide.
+                store.commitWithdrawal(of: on ? [] : [item.id])
                 Task { await store.refresh(userInitiated: false) }
             }
         )) { EmptyView() }

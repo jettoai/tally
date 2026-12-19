@@ -220,7 +220,8 @@ enum MenuBarSegments {
     /// `FleetMath.summaries(byPlan:)` uses.
     static func poolGroups(_ accounts: [AccountUsage],
                            summaries: [FleetSummary]) -> [MenuBarPoolGroup] {
-        providerGroups(accounts).flatMap { providerID, members -> [MenuBarPoolGroup] in
+        // An account with no plan is neither capacity nor a failure: it is in no pool's tally.
+        providerGroups(accounts.filter { !$0.noSubscription }).flatMap { providerID, members -> [MenuBarPoolGroup] in
             let mine = summaries.filter { $0.providerID == providerID }
             guard mine.contains(where: { $0.planTier != nil }) else {
                 return [MenuBarPoolGroup(providerID: providerID, members: members,

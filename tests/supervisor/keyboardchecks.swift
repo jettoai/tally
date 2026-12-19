@@ -215,7 +215,7 @@ func runKeyboardChecks() {
     // the argument and takes the permissive default, so the source carries the invariant: the three
     // non-urgent paths consult the keyboard, and the cap path is left alone. Same technique (and
     // the same repo-root assumption) as the follow-block guard in reloadchecks.swift.
-    let source = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let source = supervisorAllFiles()
     check("the supervisor source is readable from the keyboard checks", !source.isEmpty)
     func block(from opening: String, to closing: String) -> String? {
         guard let start = source.range(of: opening),
@@ -276,7 +276,7 @@ func runKeyboardChecks() {
     // moved to the single relaunch site so a pending update can fold into a restart already
     // happening), which changes nothing here: an upgrade nobody else is restarting for still has to
     // find the keyboard still.
-    if let update = block(from: "if selfUpdateDue(",
+    if let update = block(from: "if selfUpdateRequired(",
                           to: "RelaunchPlan(target: account, reason: \"self-update\"") {
         check("the self-update gate hands the keyboard answer to reloadQuiet",
               update.contains("keyboardQuiet: keyboard.idle(followIdleSeconds)"))

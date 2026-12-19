@@ -47,6 +47,8 @@ struct SettingsLaunchAtLoginRow: View {
     /// not already explain itself. Filtered through `LaunchAtLoginState.surviving` on every write
     /// AND every refresh, never assigned past it.
     @State private var failure: LaunchAtLoginFailure?
+    /// Counts refreshes; only the read the latest one asked for may reach `apply` (see `refresh`).
+    @State private var generation = 0
 
     /// The fixture this row stands on for a dev preview launch (`-TallyLoginItemPreview`,
     /// LoginItemPreview), and nil on every normal launch. Non-nil is the single thing that diverts
@@ -135,8 +137,24 @@ struct SettingsLaunchAtLoginRow: View {
     /// The real read happens even where the row cannot be operated: a locally built Release shares
     /// the installed app's identity, so the honest thing to show is that app's real login item,
     /// greyed out.
+    ///
+    /// The macOS read runs off the main thread: it is a synchronous XPC call that has held the main
+    /// thread past two seconds on a machine short of memory (Sentry TALLY-AC). Every refresh bumps
+    /// `generation`, and a read that comes back to find it moved on is dropped, so an earlier read
+    /// landing late cannot paint over a newer one (or over the re-read after a write). A preview
+    /// asks macOS nothing and stays synchronous, so its first frame is already the fixture.
     private func refresh() {
-        apply(fixture?.state ?? LaunchAtLoginService.current)
+        generation += 1
+        if let fixture {
+            apply(fixture.state)
+            return
+        }
+        let asked = generation
+        Task {
+            let settled = await Task.detached { LaunchAtLoginService.current }.value
+            guard asked == generation else { return }
+            apply(settled)
+        }
     }
 
     /// The one place what is on screen is decided. Every path ends here, an attempt and a preview
@@ -168,7 +186,11 @@ struct SettingsLaunchAtLoginRow: View {
         failure = thrown.map {
             LaunchAtLoginFailure(wanted: registered, message: $0.localizedDescription)
         }
-        refresh()
+        // Re-read synchronously, unlike `refresh`: the write above already held the main thread on
+        // the same XPC service, and an async read would let the switch spring back and show the
+        // unfiltered failure until it landed. Bumping `generation` drops any read still in flight.
+        generation += 1
+        apply(LaunchAtLoginService.current)
     }
 
     /// On a normal launch this opens System Settings. On a preview launch it stands in for having

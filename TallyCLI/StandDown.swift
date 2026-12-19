@@ -103,8 +103,19 @@ func relaunchHeldByUnresolvedFork(reason: String, unresolvedFork: Bool) -> Bool 
 /// planners each asked their own gate, and restarting then resumes the id from before it
 /// (TranscriptFork.swift). It may also adopt a fork that has just stamped its marker, which is the
 /// same insurance seen from the other side.
-func relaunchIsHappening(plan: RelaunchPlan?, watcher: inout TranscriptWatcher) -> Bool {
+///
+/// A CHILD STILL ON THE CONVERSATION PICKER gets one more look first (`lastLook`, jettoai/tally#30):
+/// the plan was made while nobody had chosen, and a choice the status line reports between the
+/// plan and this point is a conversation that move must not be done to. It is the same stand-down
+/// the fork hold uses - nothing is consumed, and the next tick judges the chosen conversation by
+/// the ordinary quiet and holder gates.
+func relaunchIsHappening(plan: RelaunchPlan?, watcher: inout TranscriptWatcher,
+                         lastLook: ((inout TranscriptWatcher) -> Void)? = nil) -> Bool {
     guard let plan else { return false }
+    if watcher.bareResumePicker, watcher.sessionID(for: "pin") == nil, let lastLook {
+        lastLook(&watcher)
+        if watcher.sessionID(for: "pin") != nil { return false }
+    }
     watcher.locateFile(forceForkCheck: true)
     return !relaunchHeldByUnresolvedFork(reason: plan.reason,
                                          unresolvedFork: watcher.hasUnresolvedFork)
@@ -155,4 +166,60 @@ func preSpawnAdmits(_ plan: RelaunchPlan, provider: Provider, from: Snapshot.Acc
         clearPendingNotice(pid: pid, dir: stateDir)
     }
     return true
+}
+
+// MARK: - c11: no trusted identity, no end of a child (package 1)
+
+/// What the supervisor may do with this window's conversation when `plan` would stop its child: one
+/// of `carry`, `picker`, `fresh`, `wait` (Rust, `terminal-host` identity.rs `decide`). Asked at the
+/// execution point, before the child is touched, for every door that ends one: a switch, a handoff,
+/// a cap, a preventive move, a model rescue, a reload, a self-update, a fallback. A reason printed
+/// beside a blank window is not an answer to it.
+///
+/// `typedSinceLaunch` is the keyboard's own word that somebody has used this window: it is the only
+/// evidence that a bare `--resume` menu is STILL open, because a conversation chosen from it writes
+/// nothing and reports nothing until something is typed. Silence of the status line proves no such
+/// thing, so it is never read as "not chosen yet".
+func resumeDecision(plan: RelaunchPlan, watcher: TranscriptWatcher, from: Snapshot.Account,
+                    launchArgs: [String], typedSinceLaunch: Bool, identityBlocked: Bool = false) -> String {
+    let readable = watcher.file.map { FileManager.default.isReadableFile(atPath: $0.path) } ?? false
+    return terminalHostResumeDecision(facts: FfiResumeFacts(
+        fresh: plan.fresh,
+        flagsKeepConversation: plan.target.id == from.id && launchResumesConversation(launchArgs),
+        pickerLaunch: watcher.bareResumePicker,
+        pickerUntouched: !typedSinceLaunch,
+        carryVouched: watcher.sessionID(for: "carry") != nil,
+        fileReadable: readable,
+        identityBlocked: identityBlocked))
+}
+
+/// The one log line a held relaunch leaves (grep `wait=identity`): said once per plan, to the log
+/// and a status badge, never to the terminal, which belongs to the child (PendingNotice.swift).
+func identityWaitLine(pid: String, reason: String, from: String, to: String, cwd: String,
+                      now: Date = Date()) -> String {
+    "\(ISO8601DateFormatter().string(from: now)) pid=\(pid) wait=identity reason=\(reason) "
+        + "\(from)->\(to) cwd=\(cwd) kept=child,request,pin\n"
+}
+
+func identityWaitBadge(to: String) -> PendingBadge {
+    PendingBadge("waiting for this window's conversation",
+                 detail: "the move to \(to) is kept: it happens once the conversation in this window is confirmed; until then the window stays where it is")
+}
+
+/// The held move as a file beside the other supervisor state (`<pid>.identity-wait`): which plan waits
+/// and how many times the supervisor has looked again since it began, so a wait is something a
+/// reader (and a test) can see being re-decided and not only a log line said once. Removed when the
+/// move happens or is withdrawn.
+func identityWaitFile(pid: String, dir: URL = supervisorStateDir) -> URL {
+    dir.appendingPathComponent(pid + ".identity-wait")
+}
+
+func writeIdentityWait(pid: String, reason: String, to: String, checks: Int, dir: URL = supervisorStateDir) {
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let body = "{\"reason\":\"\(reason)\",\"to\":\"\(to)\",\"checks\":\(checks)}\n"
+    try? body.write(to: identityWaitFile(pid: pid, dir: dir), atomically: true, encoding: .utf8)
+}
+
+func clearIdentityWait(pid: String, dir: URL = supervisorStateDir) {
+    try? FileManager.default.removeItem(at: identityWaitFile(pid: pid, dir: dir))
 }

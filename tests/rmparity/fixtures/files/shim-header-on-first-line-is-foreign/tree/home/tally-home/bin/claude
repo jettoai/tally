@@ -1,0 +1,2 @@
+# tally-shim v6: claude
+exec real-claude "$@"

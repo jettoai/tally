@@ -17,6 +17,8 @@ _tally_worktree_command() {
   subcommands=(
     "tree:the main repo and its worktrees as one overview, marking where you are"
     "root:print the main repo absolute path, one line for scripts"
+    "create:make the worktree of a branch and print its path, git only"
+    "open:open the existing worktree of a branch in Claude, never creates"
     "list:one tab-separated line per worktree, for grep and pipes"
     "remove:tear down a merged worktree, killing its agents and deleting its branch"
   )
@@ -25,6 +27,8 @@ _tally_worktree_command() {
     (sub) _describe -t worktree-commands "worktree command" subcommands ;;
     (args)
       case $words[1] in
+        (create) _arguments "1:new branch name: " ;;
+        (open) _arguments ":worktree:_tally_worktrees" ;;
         (remove)
           # --keep-transcripts is deliberately not offered: it is accepted for the scripts that
           # still carry it, and it asks for what happens anyway.

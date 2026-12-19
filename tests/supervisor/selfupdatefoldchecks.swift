@@ -152,7 +152,7 @@ func runSelfUpdateFoldChecks() {
     // Neither end of the fold can be reached without spawning a child, so the source carries the
     // invariants (the same technique the follow dead end and the fuse carry use). Run from the repo
     // root (run-supervisor-tests.sh cds there), and a missing file FAILS rather than quietly passing.
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     check("the supervisor source is readable from this suite", !loop.isEmpty)
     func at(_ needle: String, in haystack: String) -> Int? {
         haystack.range(of: needle).map { haystack.distance(from: haystack.startIndex,
@@ -173,7 +173,7 @@ func runSelfUpdateFoldChecks() {
               block.contains("carriedCap = capCarriedAcrossRelaunch(pendingCap, reason: plan.reason)"))
         let decided = at("selfUpdateFold(", in: block)
         let killed = at("performHandoff(", in: block)
-        let rewritten = at("launchArgs = planLaunchArgs(", in: block)
+        let rewritten = at("launchArgs = effectiveRelaunchArgs(", in: block)
         let exec = at("execPlannedSelfUpdate(", in: block)
         check("the fold is decided before the child is terminated",
               decided != nil && killed != nil && decided! < killed!)
@@ -226,4 +226,141 @@ func runSelfUpdateFoldChecks() {
     check("an unknown supervisor still asks for a restart",
           SupervisionStatus.unknown.note?.contains("restart") == true)
     check("a healthy supervisor still says nothing", SupervisionStatus.ok.note == nil)
+
+    runSelfUpdateFloorChecks()
+}
+
+/// A routine update leaves the running child alone; a release that raised the floor does not.
+func runSelfUpdateFloorChecks() {
+    // 25b. The floor, cell by cell.
+    func required(_ captured: String?, _ floor: String?) -> Bool {
+        selfUpdateRequired(captured: captured, floor: floor)
+    }
+    check("floor: a supervisor below it is replaced", required("0.85.141", "0.85.142"))
+    check("floor: one on it stays", !required("0.85.142", "0.85.142"))
+    check("floor: one above it stays", !required("0.85.150", "0.85.142"))
+    check("floor: none declared is a routine update", !required("0.85.141", nil))
+    check("floor: a build with no version is never replaced", !required(nil, "0.85.142"))
+    check("floor: an unreadable one is a routine update", !required("0.85.141", "v0.86"))
+    check("floor: compared by component, not as text",
+          required("0.9.0", "0.10.0") && !required("0.10.0", "0.9.0"))
+    check("floor: a required fix is also due for the exec",
+          selfUpdateDue(captured: "0.85.141", attempted: nil, isQuiet: true, relaunchPlanned: false,
+                        uptime: selfUpdateMinUptime, home: "/h", installed: "0.85.142",
+                        binary: "/b")?.target == "0.85.142")
+
+    // 25c. A restart already happening still carries a routine update.
+    check("floor: the fold takes a routine update without one",
+          selfUpdateFold(captured: "0.85.150", attempted: nil, home: "/h", installed: "0.85.152",
+                         binary: "/b")?.target == "0.85.152")
+    let helper = (try? String(contentsOfFile: "TallyCLI/SelfUpdate.swift", encoding: .utf8)) ?? ""
+    let fold = helper.range(of: "func selfUpdateFold(").map { start -> String in
+        let rest = helper[start.lowerBound...]
+        return String(rest[..<(rest.range(of: "\n}\n")?.upperBound ?? rest.endIndex)])
+    } ?? ""
+    check("floor: and the fold never asks about it",
+          fold.contains("selfUpdateDue(") && !fold.contains("floor") && !fold.contains("Required"))
+
+    // 25d. The idle station is behind the floor, from the tick's one reading.
+    let loop = supervisorAllFiles()
+    let station = loop.range(of: "let childAge = Date().timeIntervalSince(launchedAt)").flatMap { start in
+        loop.range(of: "RelaunchPlan(target: account, reason: \"self-update\"",
+                   range: start.upperBound ..< loop.endIndex)
+            .map { String(loop[start.upperBound ..< $0.lowerBound]) }
+    } ?? ""
+    check("floor: the idle self-update requires the floor AND the idle gates",
+          station.contains("if selfUpdateRequired(captured: supervisorVersion, floor: installedFloor),\n"
+                           + "           selfUpdateDue("))
+    check("floor: there is one idle plan, and no other way into it",
+          loop.components(separatedBy: "reason: \"self-update\"").count == 2
+              && !station.contains("else"))
+    check("floor: the floor comes from the tick's reading of the installed build",
+          loop.contains("let (installedVersion, installedFloor) = installedBuild()"))
+    check("floor: the tick writes the deferred line",
+          loop.contains("let line = selfUpdateDeferredLine("))
+
+    // 25e. One line per installed build.
+    var logged: String?
+    func deferred(_ installed: String?, floor: String? = "0.85.143") -> String? {
+        selfUpdateDeferredLine(pid: "7", captured: "0.85.150", installed: installed, floor: floor,
+                               logged: &logged, now: Date(timeIntervalSince1970: 0))
+    }
+    check("deferred: a routine update leaves one line",
+          deferred("0.85.151") == "1970-01-01T00:00:00Z pid=7 self-update deferred "
+              + "running=0.85.150 installed=0.85.151 floor=0.85.143\n")
+    check("deferred: and not one per tick", deferred("0.85.151") == nil)
+    check("deferred: the next build gets its own", deferred("0.85.152") != nil)
+    check("deferred: a required fix writes none", deferred("0.85.153", floor: "0.85.153") == nil)
+    check("deferred: nor does the build already running", deferred("0.85.150") == nil)
+
+    // 25f. What each window is told.
+    func state(_ running: String?, _ installed: String?, _ floor: String?,
+               provider: String = "claude") -> SupervisorUpdateState {
+        supervisorUpdateState(provider: provider, running: running, installed: installed, floor: floor)
+    }
+    check("state: older than the gate replaces itself whatever the floor",
+          state("0.85.141", "0.85.150", nil) == .updating)
+    check("state: gated but below the floor is updating",
+          state("0.85.143", "0.85.150", "0.85.145") == .updating)
+    check("state: gated and on the floor is deferred",
+          state("0.85.145", "0.85.150", "0.85.145") == .deferred)
+    check("state: the installed build is current", state("0.85.150", "0.85.150", nil) == .current)
+    check("state: Codex only ever takes it on restart",
+          state("0.85.141", "0.85.150", "0.85.150", provider: "codex") == .deferred)
+    check("state: no stamp is unknown, no bundle is current",
+          state(nil, "0.85.150", nil) == .unknown && state("0.85.150", nil, nil) == .current)
+    check("state: the status line says when a deferred update lands",
+          supervisionStatus(steered: true, supervised: true, supervisorVersion: "0.85.143",
+                            installedVersion: "0.85.150") == .deferred
+              && SupervisionStatus.deferred.note == "update applies when this window restarts"
+              && (SupervisionStatus.deferred.note?.count ?? 999) <= 40)
+    check("state: a request to a deferred supervisor is read by that supervisor",
+          requestHonourability(supervisorVersion: "0.85.143", installedVersion: "0.85.150")
+              == .honoured
+              && requestHonourability(supervisorVersion: "0.85.143", installedVersion: "0.85.150",
+                                      floor: "0.85.150") == .afterSelfUpdate)
+    let row = sessionUpdate(provider: "claude", running: "0.85.143",
+                            installed: ("0.85.150", "0.85.145"))
+    check("state: status --json names the reason",
+          row.state == "updating" && row.reason == "required fix (floor 0.85.145)"
+              && sessionUpdate(provider: "claude", running: "0.85.145",
+                               installed: ("0.85.150", "0.85.145")).reason
+                  == "routine update; applies when this window restarts")
+
+    // 25g. The argv the first gated build execs with. A deferred window may jump from it to any
+    // later release, so this literal must keep parsing.
+    let gated = parseResuperviseArgs(["--id", "a", "--label", "A", "--home", "/h", "--follow",
+                                      "--fuse", "100", "--session-pin", "p", "--pin-override", "q",
+                                      "--last-conversation", "c", "--spend-reserve",
+                                      "--", "--resume", "abc"])
+    check("gate argv: every field still reads",
+          gated.id == "a" && gated.label == "A" && gated.home == "/h" && gated.follow
+              && gated.recoveries == [Date(timeIntervalSince1970: 100)] && gated.sessionPin == "p"
+              && gated.pinOverride == "q" && gated.lastConversation == "c" && gated.spendReserve
+              && gated.childArgs == ["--resume", "abc"])
+
+    // 25h. The build refuses a bundle whose floor is missing, unreadable or above its version.
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("tally-floor-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    func passes(_ floor: String?) -> Bool {
+        var plist = ["CFBundleShortVersionString": "0.85.150"]
+        plist["TallySupervisorFloor"] = floor
+        let url = dir.appendingPathComponent("Info.plist")
+        guard (plist as NSDictionary).write(to: url, atomically: true) else { return false }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = ["scripts/check-supervisor-floor.sh", url.path]
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return false }
+        process.waitUntilExit()
+        return process.terminationStatus == 0
+    }
+    check("build gate: a floor at or below the version passes", passes("0.85.150") && passes("0.85.9"))
+    check("build gate: missing, unreadable or higher floors fail",
+          !passes(nil) && !passes("v1") && !passes("0.85.151"))
+    check("build gate: build-release.sh runs it",
+          ((try? String(contentsOfFile: "scripts/build-release.sh", encoding: .utf8)) ?? "")
+              .contains("\nscripts/check-supervisor-floor.sh \"$APP/Contents/Info.plist\"\n"))
 }

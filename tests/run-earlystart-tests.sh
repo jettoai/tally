@@ -17,12 +17,17 @@ out=$(mktemp -d)/run
 # variant that decides whether this process may send at all, and the demo fixtures that gate reads.
 # The file list is longer for it, and what it buys is the difference between asserting the store and
 # asserting a paragraph about the store.
-swiftc -o "$out" tests/earlystart/main.swift tests/earlystart/quiethourschecks.swift \
+export PATH="$HOME/.cargo/bin:$PATH"
+export MACOSX_DEPLOYMENT_TARGET=14.0
+cargo build --quiet --locked --manifest-path rust/Cargo.toml -p tally_ffi
+swiftc -import-objc-header rust/include/tally_uniffi.h -L rust/target/debug -ltally_ffi -o "$out" \
+    rust/generated/swift/tally_ffi.swift Tally/Core/ClaudeStatePath.swift \
+    tests/earlystart/main.swift tests/earlystart/quiethourschecks.swift \
     tests/earlystart/relaychecks.swift tests/earlystart/statechecks.swift \
     tests/earlystart/spawnchecks.swift tests/earlystart/storechecks.swift \
     tests/earlystart/storeharness.swift Tally/Core/EarlyStart.swift \
     Tally/Core/EarlyStartState.swift Tally/Core/EarlyStartQuietHours.swift \
     Tally/Core/EarlyStartCommand.swift Tally/Core/RenewLoginCommand.swift \
     Tally/Providers/ProviderModels.swift Tally/Stores/EarlyStartStore.swift \
-    Tally/Core/BuildVariant.swift Tally/Core/CLIRunner.swift Tally/Core/CLISearchPath.swift Tally/Core/ClaudeStableExecutable.swift Tally/Core/ProviderCLI.swift
+    Tally/Core/BuildVariant.swift Tally/Core/CLIRunner.swift Tally/Core/AccountOperationTiming.swift Tally/Core/CLISearchPath.swift Tally/Core/ClaudeStableExecutable.swift Tally/Core/ProviderCLI.swift
 "$out"

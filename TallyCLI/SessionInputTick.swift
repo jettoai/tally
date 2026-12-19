@@ -137,26 +137,75 @@ enum SessionInputRepick: Equatable {
 /// reads it.
 @discardableResult
 func applySessionInput(_ state: inout SessionInputState, session: SupervisedState,
-                       quiet: SessionQuiet, turnEnded: () -> Bool, keyboardIdle: Bool,
+                       quiet: SessionQuiet, turnEnded: () -> Bool,
+                       // A model pick waits for the turn to CLOSE, not just end (`sessionTurnSettled`).
+                       // False by default: a caller that forgot it falls back to the 30s silence.
+                       turnSettled: () -> Bool = { false }, keyboardIdle: Bool,
                        relaunchPlanned: Bool, draftSuspected: Bool, waitingOnPerson: Bool,
                        seen: SessionInputSeen? = nil, stashComposer: Bool = true, inputRefusal: ((SessionInputRequest) -> String?)? = nil,
-                       composerOnlyDialog: Bool = true,
-                       confirmInput: () -> Bool = { true }, dir: URL = sessionInputDir,
+                       composerOnlyDialog: @autoclosure () -> Bool = true,
+                       menuOpen: () -> Bool = { false },
+                       confirmInput: () -> Bool = { true },
+                       // A `--wait` line's receipt carries who pressed Return (`SessionWaitEvidence`):
+                       // `codex` picks the release row, `confirmedTurn` is the native turn the relay saw.
+                       codex: Bool = false,
+                       confirmedTurn: () -> String? = { nil },
+                       // A PINNED request is judged by these two, and refused when either is missing:
+                       // `exact` answers why a pin no longer names this window (nil = it does), and
+                       // `injectExact` types with a check just before Return.
+                       exact: ((SessionInputPin) -> String?)? = nil,
+                       injectExact: ((String, SessionInputDraftGuard, () -> Bool) -> SessionInputInjection)? = nil,
+                       // The permit of the line being typed is put in this box for the writers (`inject`,
+                       // `injectExact`) to write through; it is empty again when the landing ends.
+                       gate: SessionWritePermitBox = SessionWritePermitBox(),
+                       dir: URL = sessionInputDir,
                        log: URL = sessionInputLog, now: Date = Date(),
+                       // The wall clock read at the moment of writing for the deadline check, which `now` (the tick's
+                       // start) is not. nil follows `now`, so a caller that fixes `now` (a harness) keeps one time.
+                       clock: (() -> Date)? = nil,
                        agents: (String) -> Int? = { readSessionAgents(pid: $0)?.reportable },
                        clearBoundary: () -> Snapshot.Account? = { nil },
                        reopen: () -> String? = { nil },
-                       inject: (String, SessionInputDraftGuard) -> SessionInputInjection = {
-                           injectSessionInput($0, draft: $1)
-                       }) -> SessionInputAction {
+                       // Before `inject` so that the trailing closure every caller writes stays its.
+                       pickModel: (SessionInputRequest, SessionInputDraftGuard) -> SessionModelPickOutcome = {
+                           runSessionModelPick($0, draft: $1, environment: ProcessInfo.processInfo.environment)
+                       },
+                       inject injectLine: ((String, SessionInputDraftGuard) -> SessionInputInjection)? = nil)
+    -> SessionInputAction {
+    // The default writer writes through the permit in `gate`; with none it writes nothing.
+    let inject = injectLine ?? { text, draft in
+        guard let permit = gate.permit else { return .held }
+        return injectSessionInput(text, draft: draft, permit: permit)
+    }
     let pid = state.sessionKey
-    // Read once, and nothing to decide without one: every branch below is about a request, so the
-    // absent case is answered here rather than in each of them.
-    guard let request = readSessionInputRequest(sessionKey: pid, dir: dir) else {
+    // READ ONCE AS A CLAIM, and nothing to decide without one: every branch below is about a request,
+    // so the absent case is answered here rather than in each of them. The claim keeps the bytes and
+    // the identity that were read; the answer, the withdrawal check and the removal below all go
+    // through it, so a request that arrives in the other slot meanwhile is never the one touched.
+    guard let (claim, request) = claimSessionInput(sessionKey: pid, dir: dir) else {
+        return SessionInputAction()
+    }
+    // A pinned request is judged by its id, a plain one by its epoch (`servedBar`).
+    let served = state.servedBar(for: request)
+    // A pinned request this supervisor already served is only a leftover whose unlink failed: try
+    // that again and look at nothing else.
+    if served == Int.max {
+        removeSessionInputRequest(SessionInputSlot(request: request, kind: .exact, sessionKey: pid,
+                                                   data: Data(claim.bytes())), dir: dir)
+        return SessionInputAction()
+    }
+    // THE SHARED ANSWER FILE IS A PINNED CALLER'S UNTIL IT IS READ OR EXPIRES: a plain line (a
+    // handoff's own resume line) waits for the answer this supervisor just wrote to a pinned request,
+    // rather than writing over it, which would turn that caller's receipt into a timeout.
+    if request.pin == nil, request.epoch > served, let held = state.pinnedAnswerEpoch,
+       let answer = readSessionInputResult(sessionKey: pid, dir: dir), answer.epoch == held,
+       !sessionInputExpired(epoch: answer.epoch, now: now, ttl: sessionInputAnswerLife(answer)) {
         return SessionInputAction()
     }
     let outcome: SessionInputOutcome
     var detail: String?
+    var menuText: String?
+    var receiptRead: String?
     /// The line that reached the terminal, set on the one branch where that happened.
     var typed: String?
     /// …and what that means for the window repick: arm on it, leave it alone, or cancel a standing
@@ -170,6 +219,14 @@ func applySessionInput(_ state: inout SessionInputState, session: SupervisedStat
     /// happened.
     var moveTo: Snapshot.Account?
     var reopenAs: String?
+    /// What a `--wait` line's Return proved, on the one branch that typed it (`SessionWaitEvidence`).
+    var waitEvidence: SessionWaitEvidence?
+    /// The permit `begin_write` gave this line, once it was taken: from then on the request is no longer
+    /// withdrawable, and what became of the terminal is "possibly written" rather than "withdrawn".
+    var permit: FfiWritePermit?
+    /// What this request's writes left in the terminal, as the writer reported it (the injection's own
+    /// `written`, or the model pick's); `.nothing` on every branch that wrote no byte.
+    var written = FfiWriteState.nothing
     /// What this landing was allowed to do about a draft in that composer, and what it therefore has
     /// to say about it in the log. Decided before the landing rather than inside it, because the
     /// account question reads the same value (SessionInputLanding.swift).
@@ -180,16 +237,42 @@ func applySessionInput(_ state: inout SessionInputState, session: SupervisedStat
     /// the case whose draft is sitting in a kill buffer nobody has been told about, while a landing
     /// that moved the session never went near that composer.
     var touchedComposer = false
-    switch sessionInputDecision(request: request, servedEpoch: state.servedEpoch, state: session,
-                                quiet: quiet, turnEnded: turnEnded(), keyboardIdle: keyboardIdle,
-                                relaunchPlanned: relaunchPlanned, now: now) {
+    // A PINNED LINE IS CHECKED BEFORE ANY GATE, a wait included: a window that moved while the line
+    // queued is answered at once, with nothing written, instead of at the end of its wait.
+    let staleReason = request.pin.flatMap { pin -> String? in
+        guard request.epoch > served else { return nil }
+        guard let exact, injectExact != nil else { return "this supervisor cannot check which window the line was addressed to" }
+        return exact(pin)
+    }
+    // What the hold table was told about the turn, kept for the receipt's release row.
+    var turnOver = false
+    switch staleReason.map({ SessionInputDecision.refuse(.staleTarget, $0) })
+        ?? sessionInputDecision(request: request, servedEpoch: served, state: session,
+                                quiet: quiet,
+                                turnEnded: { () -> Bool in
+                                    turnOver = request.intent == sessionModelRequestIntent
+                                        ? turnSettled() : turnEnded()
+                                    return turnOver
+                                }(),
+                                keyboardIdle: keyboardIdle,
+                                relaunchPlanned: relaunchPlanned, now: now, menuOpen: menuOpen) {
     // NOTHING IS WRITTEN ON EITHER, which is what makes a wait a wait: the request stays on disk
     // exactly as it was, no answer appears for a caller to read, and `servedEpoch` does not move.
     // Every one of those happens below this return.
+    // THE ONE WAIT THAT IS RECORDED, once per request: nothing else shows why a line to an idle
+    // window has not been sent.
+    case .wait(.menu):
+        if state.menuHeldEpoch != request.epoch {
+            state.menuHeldEpoch = request.epoch
+            appendSessionInputLine(sessionInputLogLine(pid: pid, outcome: "held-menu",
+                                                       text: request.text, now: now, seen: seen),
+                                   to: log)
+        }
+        return SessionInputAction()
     case .ignore, .wait:
-        // The hold the wait carries is not written anywhere on purpose: it is this tick's reading
-        // and the next tick decides again from scratch, so recording it would be publishing a
-        // reason that may already be false. It reaches the caller through the refusal, which is
+        // Any other hold the wait carries is not written anywhere on purpose: it is this tick's
+        // reading and the next tick decides again from scratch, so recording it would be publishing
+        // a reason that may already be false. It reaches the caller through the refusal, which is
         // taken at the moment the wait ends.
         return SessionInputAction()
     case .refuse(let refusal, let why):
@@ -200,7 +283,7 @@ func applySessionInput(_ state: inout SessionInputState, session: SupervisedStat
         // that may be open in front of the composer is consumed with nothing written, and its
         // caller is told why (`sessionInputComposerOnlyRefusal`). `waitingOnPerson` is this
         // line's known-open reading and only picks the sentence.
-        if let refusal = sessionInputComposerOnlyRefusal(asked, dialogPossible: composerOnlyDialog,
+        if let refusal = sessionInputComposerOnlyRefusal(asked, dialogPossible: composerOnlyDialog(),
                                                          dialogOpen: waitingOnPerson) {
             outcome = .refusedDialog
             detail = refusal
@@ -211,12 +294,39 @@ func applySessionInput(_ state: inout SessionInputState, session: SupervisedStat
             detail = refusal
             break
         }
+        // A MODEL PICK IS NOT A LINE TO TYPE: it opens the /model menu and walks it, which is a
+        // sequence of keys decided by what the screen shows (SessionModelPick.swift). Taken here,
+        // after every gate above and before the landing, so it is refused or held by exactly the
+        // rules a line is, and `typed` stays nil because it arms no window repick.
+        if asked.intent == sessionModelRequestIntent {
+            let picked = pickModel(asked, draft)
+            outcome = picked.outcome
+            detail = picked.detail
+            menuText = picked.menuText
+            receiptRead = picked.receiptRead
+            touchedComposer = picked.typed
+            written = picked.written
+            break
+        }
         // THE ONE PLACE A LINE IS CARRIED OUT, gathered into a function of its own rather than
         // performed here (SessionInputLanding.swift states what else that buys). It has two
         // endings and this switch is the whole of the difference between them here.
+        let pinned = asked.pin.flatMap { pin in injectExact.map { send in (pin, send) } }
         let landing = landSessionInput(asked, sessionKey: pid, state: session, draft: draft,
                                        agents: agents, boundary: clearBoundary, reopen: reopen,
-                                       inject: inject)
+                                       inject: { text, guarded in
+            // BEGIN_WRITE IS THE LAST THING BEFORE THE FIRST BYTE and only on the branch that types: it
+            // ends the sender's right to withdraw and hands out the permit every write below asks.
+            // Refused when the deadline has passed (`now >= deadline`) or the sender took the line back
+            // in the meantime, and in both nothing has been written.
+            let began = claim.beginWrite(deadlineMs: sessionInputWriteDeadlineMs(asked), nowMs: Int64((clock?() ?? now).timeIntervalSince1970 * 1000))
+            guard let granted = began.permit else { return began.refusal == "expired" ? .expired : .held }
+            permit = granted
+            gate.permit = granted
+            defer { gate.permit = nil }
+            guard let (pin, send) = pinned, let exact else { return inject(text, guarded) }
+            return send(text, guarded, { exact(pin) == nil })
+        })
         // ONE READING OF WHAT IT COST, taken from the landing rather than re-derived per branch:
         // "a write the terminal refused ended nothing" is a rule, and a rule spelled once here and
         // again in a pattern below is two rules waiting to disagree.
@@ -224,16 +334,29 @@ func applySessionInput(_ state: inout SessionInputState, session: SupervisedStat
         // AND WHETHER IT WENT TO THE TERMINAL AT ALL, taken from the landing for the same reason
         // and in the same place: both endings that typed leave the same draft line, and reading
         // that off two of the arms below is two copies of one rule.
-        if case .typed = landing { touchedComposer = true }
+        // A refusal before the first byte never reached the composer, so there is no draft to report.
+        if case .typed(let injection, _) = landing {
+            written = injection.written
+            if injection != .stale, injection != .expired { touchedComposer = true }
+        }
         switch landing {
         // THE ONE WRITE THAT SENT NOTHING LEADS, so the arm under it can be everything else: a
         // terminal that refused a byte BEFORE the Return.
         case .typed(.held, _):
+            // Nothing was written: the permit goes back, so the request is still withdrawable and the
+            // next tick claims it again (a marker left behind would have it dropped unanswered).
+            if permit != nil { claim.abortWrite() }
             return SessionInputAction()
+        case .typed(.stale, _):
+            outcome = .staleTarget
+            detail = "the window this line was addressed to moved before anything was typed"
+        case .typed(.expired, _):
+            outcome = .refusedExpired
+            detail = "its deadline passed before the first byte, so nothing was typed"
         case .typed(.uncertain, _):
             outcome = .unconfirmedInput
-            detail = "Codex may contain partially written input. Inspect the session and restart its supervisor before retrying."
-        case .typed(.failed(let code), _):
+            detail = "The session may contain partially written input. Inspect the session and restart its supervisor before retrying."
+        case .typed(.failed(let code, _), _):
             outcome = .failedTTY
             detail = "errno \(code): \(String(cString: strerror(code)))"
         // AND THE OTHER SIDE OF IT: every byte got out, so the conversation has the line. There is
@@ -251,6 +374,9 @@ func applySessionInput(_ state: inout SessionInputState, session: SupervisedStat
             }
             outcome = .submitted
             typed = asked.text
+            waitEvidence = sessionWaitEvidence(
+                for: asked, releasedBy: sessionInputReleasedBy(codex: codex, state: session, turnEnded: turnOver),
+                returnAtMs: permit?.returnAtMs(), turnId: confirmedTurn(), codex: codex)
             // THE ONE PLACE THE TWO SIGNALS PART. Everything about delivery is above this line;
             // this is about what may be done to the child AFTERWARDS, and a draft is a reason not
             // to restart it (`SessionInputRepick`). A suspected draft under a line that closes the
@@ -301,26 +427,47 @@ func applySessionInput(_ state: inout SessionInputState, session: SupervisedStat
     // line below records that the text DID land, which is the sentence somebody needs when a
     // session turns out to have been typed into twice by a caller that retried (codex review of
     // 18b3174).
-    state.servedEpoch = request.epoch
+    if let pin = request.pin {
+        state.servedExactId = pin.requestId
+        state.pinnedAnswerEpoch = request.epoch
+    } else {
+        state.servedEpoch = request.epoch
+    }
     // THE CALLER'S OWN WAIT RIDES BACK ON THE ANSWER, copied rather than decided here: it says for
     // how long this receipt is somebody's to collect, and the only end that knows is the end that
     // is waiting (`SessionInputRequest.waitSeconds`). A request from a CLI that predates the field
     // carries nil and the answer says nil, which reads as the longest wait, exactly as before.
-    let lostReceipt = writeSessionInputResult(
-        SessionInputResult(epoch: request.epoch, outcome: outcome.rawValue, detail: detail,
-                           waitSeconds: request.waitSeconds),
-        sessionKey: pid, dir: dir)
-    // Unlinked only when the file still holds the request that was SERVED, the rule
-    // `PendingSwitchConsumption.commit` states: injection takes seconds, and a second `tally session
-    // send` written in that window is a newer stamp at the same path. An unconditional unlink would
-    // delete an instruction nobody has carried out; leaving it means the next tick serves it,
-    // because `servedEpoch` records the epoch that was served rather than "whatever is pending".
-    if readSessionInputRequest(sessionKey: pid, dir: dir)?.epoch == request.epoch {
-        clearSessionInputRequest(sessionKey: pid, dir: dir)
+    // ONE STEP THROUGH THE CLAIM (Rust `Claim::report`): the answer is published under this request's
+    // own id (pinned) or the supervisor's shared file (plain), then exactly THIS request is removed, and
+    // only while the slot still holds it. Injection takes seconds, and a second `tally session send`
+    // written in that window is a newer request at the same path or in the other slot: an
+    // unconditional unlink would delete an instruction nobody has carried out; leaving it means the next
+    // tick serves it, because the served stamp records the request that was served rather than
+    // "whatever is pending". A request withdrawn before anything was written is `.lost`: its sender has
+    // already left, so no answer is published for it.
+    // Typed bytes may sit in the terminal without a clean delivery: uncertain, failed, and written whole but
+    // never confirmed all end as one of these two outcomes (`SessionInputResult.writeMayHaveOccurred`).
+    // The writer's own state decides it (`written`), not a count taken here; a model pick has no permit
+    // from `begin_write`, so `permit != nil` alone would call a pick that typed `/model` a withdrawn line.
+    let mayHaveWritten = written != .nothing && !outcome.delivered
+    var lostReceipt: String?
+    if let answer = sessionInputData(SessionInputResult(
+        epoch: request.epoch, outcome: outcome.rawValue, detail: detail, waitSeconds: request.waitSeconds,
+        menuText: menuText, waitEvidence: waitEvidence,
+        writeMayHaveOccurred: mayHaveWritten ? true : nil, written: sessionInputWrittenWord(written))) {
+        if claim.report(answer: answer, wrote: permit != nil || written != .nothing) == .failed { lostReceipt = "the answer could not be written" }
+    } else {
+        lostReceipt = "the answer could not be encoded"
     }
+    // `wrote=` only on a line that was not delivered: a delivered line is whole by definition.
     appendSessionInputLine(sessionInputLogLine(pid: pid, outcome: outcome.rawValue,
-                                               text: request.text, now: now, seen: seen),
+                                               text: request.text, now: now, seen: seen,
+                                               wrote: outcome.delivered ? .nothing : written),
                            to: log)
+    if request.intent == sessionModelRequestIntent, let detail {
+        appendSessionInputLine(sessionModelDetailLine(pid: pid, outcome: outcome.rawValue,
+                                                      detail: detail, receiptRead: receiptRead, now: now), to: log)
+    }
     // AND WHAT THE LINE COST, on a line of its own beside it (the shape `receipt-lost` uses, and for
     // the same reason: the served line's business is what was typed). This is the one consequence of
     // a send that nobody standing at the address will read - the caller of a `/clear` is the session

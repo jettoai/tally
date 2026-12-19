@@ -18,7 +18,7 @@ extension IntegrationsStore {
     /// keep the old text are exactly the ones that have been running longest. The text and this
     /// number are pinned to each other (tests/integrations/skillversionchecks.swift), so a
     /// forgotten bump is a red suite rather than a silent one.
-    nonisolated static let skillVersion = 28
+    nonisolated static let skillVersion = 36
 
     /// The skill Tally installs into every Claude account's skills folder: Claude Code loads
     /// it on demand and learns to read `tally status --json` instead of guessing at quota.
@@ -27,7 +27,7 @@ extension IntegrationsStore {
         """
         ---
         name: tally-quota
-        description: Read this machine's AI subscription quota through Tally (every Claude and Codex account's 5-hour, weekly and flagship-model windows, resets, the pooled fleet view, and the usage advisor's verdict) and act on it: choose or switch the account a conversation runs on, set which model a project launches with, open and tear down the git worktrees parallel sessions run in, and type a line such as /clear or an answer to a prompt into a supervised session, this one included. Use for questions about quota, limits, resets, which account to use, or usage trends; before heavy multi-agent work; when the account under a session runs low; and whenever one of those actions is wanted.
+        description: Read this machine's AI subscription quota through Tally (every Claude and Codex account's 5-hour, weekly and flagship-model windows, resets, the pooled fleet view, and the usage advisor's verdict) and act on it: choose or switch the account or the model this conversation runs on, set which model a project launches with, open and tear down the git worktrees parallel sessions run in, and type a line such as /clear or an answer to a prompt into a supervised session, this one included, and list every window Tally supervises with the name or address that reaches it. Use for questions about quota, limits, resets, which account to use, or usage trends; which window is which and how to send to another one; before heavy multi-agent work; when the account under a session runs low; and whenever one of those actions is wanted.
         ---
 
         <!-- tally-skill v\(skillVersion), managed by Tally.app (Settings -> Integrations); safe to delete -->
@@ -211,18 +211,25 @@ extension IntegrationsStore {
         call above rather than typing `/tally` through `tally session send`.
 
         When the user asks to switch WITHOUT naming an account ("move me to whichever has
-        room", "switch accounts"), read the fleet and let them choose rather than choosing
-        for them: run `tally status`, then ask with AskUserQuestion, one option per Claude
-        account, the account's label as the option and its remaining session, weekly and
-        model windows as the description, the account with the most headroom first and
-        marked Recommended. Then run `tally account` on the one they picked. This is the
-        path for a request made IN CONVERSATION, where a turn is already running and the
-        picker is the fastest way to answer it; `/tally` typed by the user is the free path
-        and needs nothing from you. Tally's own running-low line (the last section) is a
-        different case: Tally has already picked the account it names by headroom, so it is
-        answered as that section says rather than with a picker.
+        room", "switch to an account with quota", "I am out of quota, move me"), do not
+        ask which one and do not choose one yourself from `tally status`. Run this once:
 
-        What happens next, and what to tell the user:
+        ```
+        tally account --handoff       # Tally picks the account, no pin
+        ```
+
+        Tally picks the target with the rules a hard cap uses (quota left, the owners'
+        reserves, accounts that just capped, the model this session runs), moves this
+        session there when the current turn ends with the conversation intact, and leaves
+        automatic selection in charge afterwards: it does NOT pin, so there is nothing to
+        release and the next low-quota move happens by itself. When no account has quota to
+        spare it still exits 0 and waits; the move happens on its own once one does, so
+        relay that instead of running it again. It takes no account name and no other flag,
+        and it is for Claude Code windows (a Codex window is moved by name). `/tally
+        --handoff` typed by the user does the same with no turn. Tally's own running-low
+        line (the last section) is answered the same way.
+
+        What happens next for a NAMED account, and what to tell the user:
 
         - The move happens when the current turn ends, not while you are running the
           command: the request waits for the session to stop writing, which includes the
@@ -263,6 +270,8 @@ extension IntegrationsStore {
         future launches in this repo land. They stack in that order, so a session pin beats
         the project profile, which beats the app's own pin or smart pick.
 
+        \(sessionsSkillSection)
+
         # Typing a line into a session, including this one
 
         A conversation cannot type into its own composer, so the things that only a
@@ -270,10 +279,10 @@ extension IntegrationsStore {
         default) are out of reach from inside a turn. `tally session send` is the way in:
 
         ```
-        tally session clear                      # clear this window: a /clear, a hand-over
-        tally session send "/clear"              # type those six characters, nothing more
-        tally session send                       # press Return alone
-        tally session send "2" --session 65949   # another session, by its pid
+        tally session clear                           # clear this window: a /clear, a hand-over
+        tally session send "/clear"                   # type those six characters, nothing more
+        tally session send                            # press Return alone
+        tally session send "2" --target crm/claude    # another window, by its name (tally session list)
         ```
 
         Use `tally session clear` whenever the point is to clear a window, whether the user
@@ -330,11 +339,12 @@ extension IntegrationsStore {
         it: the conversation being mid-turn, a restart of it being pending, somebody typing
         in that terminal, and a session that is not reporting what it is doing at all.
 
-        `--session` names any session this machine supervises, by either of its pids: the
-        Claude Code that `tally status --json` reports as `sessions[].pid`, or the Tally
-        supervising it. Look the target up in that output by `project` or `worktree` rather
-        than by memory, and read its `state` first: `blocked` is a session waiting on a
-        person, which is the one this is most often for.
+        To reach another window, find it with `tally session list` (above) rather than by memory,
+        and send with the selector its REACH column prints: `--target <name>` or
+        `--target <address>`. Use `--session <pid>` only when REACH itself prints it; for any other
+        window REACH is the answer, and a pid looked up in `tally status --json` is refused the same
+        way. Read its STATE first: `blocked` is a session waiting on a person, which is the one
+        this is most often for.
 
         What it costs to get wrong, and how to tell:
 
@@ -342,17 +352,20 @@ extension IntegrationsStore {
           typed when the target session comes out of its turn, or (for `session clear`)
           that the window was closed by moving the session instead. The one line on stdout
           says which.
-        - Exit 3 means nothing was queued, and the reason is on stderr: the text is over
-          200 bytes of UTF-8, the pid names nothing this machine supervises, the session
-          never reached a moment the line could be typed at (the refusal names what stood
-          in the way), or another send is still in flight there. One send at a time per
-          session, and a second is refused rather than replacing the first.
+        - Exit 3 means \(sendExitLegend(verb: .send)). A refusal that typed nothing says so
+          on stderr: the text is over 200 bytes of UTF-8, the pid names nothing this machine
+          supervises, the session never reached a moment the line could be typed at (the
+          refusal names what stood in the way), or another send is still in flight there.
+          One send at a time per session, and a second is refused rather than replacing the
+          first.
+        - Exit 8 means a name or a directory matched more than one window. Every candidate is
+          listed with its address; send again with `--target <address>`.
         - Exit 4 means that session has exited while its line was queued. It does not say
           the line was not typed, because it cannot know: the supervisor types before it
           writes the receipt. Read `~/.tally/logs/input.log` before sending the same line
           again, or the session may get it twice.
         - Exit 2 is a usage error and exit 1 is something broken here. Read the message
-          rather than retrying: a retry answers none of these four.
+          rather than retrying: a retry answers none of these.
 
         Keep the line short. This is for a slash command or an answer to a prompt, not for
         a prompt: anything longer belongs in the conversation itself.
@@ -450,19 +463,20 @@ extension IntegrationsStore {
         Two answers, and the line carries what you need to choose between them:
 
         - Wrap up and switch. Finish or checkpoint what is in flight (commit, write the
-          hand-over), then run `tally account "<the account it named>"`. The move happens
-          at the end of the turn and the conversation continues there with its context.
-          That command pins the session like any other `tally account`, since it is the
-          one verb that moves a running conversation, so say so in your answer along with
-          `tally account --auto`: the user who would rather choose, or have automatic
-          selection back, is then one command away from it.
+          hand-over), then run `tally account --handoff`. Tally picks the account, the
+          move happens at the end of the turn and the conversation continues there with
+          its context. It does not pin the session, so automatic selection stays in
+          charge. Tally chooses the account when the move happens, after your answer and
+          not necessarily the alternative this line names, so relay what the command
+          printed rather than naming an account yourself. A user who would rather choose
+          one names it: `tally account "<account>"` pins it there.
         - Wait for the reset, which is right when the reset is close and little else is
           drawing on that window. Both numbers are in the line for that judgement: three
           sessions on one account drain it three times as fast as the percentage reads,
           so "40m" with three sessions on it is not the same runway as "40m" alone.
 
         `out of quota` in place of `running low` means the next turn is the one that hits
-        the wall. That line names the exact command to run (`tally account "<account>"`)
+        the wall. That line names the exact command to run (`tally account --handoff`)
         instead of offering both answers.
 
         `No account has headroom` in place of an alternative means every sibling is as

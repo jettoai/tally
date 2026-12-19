@@ -409,7 +409,25 @@ runComfortChecks()
 runClearanceChecks()
 runLoadChecks()
 runLoadMoveChecks()
+runWorkingLoadChecks()
+runWorkingClearanceChecks()
 runSharedLoginChecks()
+runLaunchHomeChainChecks()
+runWithdrawalChecks()
+runRemovedRefusalChecks()
+
+// An account signed in with no plan (2026-12-14). The row keeps a launch home here on purpose: the
+// app publishes none, but the flag alone has to keep it out, so an older snapshot cannot leak it.
+var noPlan = account("N", session: (100, nil), weekly: (100, inHours(150)))
+noPlan.noSubscription = true
+let planned = account("P", session: (50, nil), weekly: (40, inHours(150)))
+check("a no-plan account is not eligible, whatever its fields say", !eligible(noPlan) && eligible(planned))
+check("…is never the smart pick", pick([noPlan, planned]) == "P")
+check("…and naming it finds nothing to launch",
+      accountMatching("N", provider: "claude",
+                      in: Snapshot(version: 2, generatedAt: now, accounts: [noPlan, planned])) == .none)
+check("…and it is not a seat of the usage advisor",
+      advisorLiveAccounts(Snapshot(version: 2, generatedAt: now, accounts: [noPlan, planned])) == ["P"])
 
 // MARK: - launchPick: the pick every PREVIEW has to agree with (quarantine included)
 //

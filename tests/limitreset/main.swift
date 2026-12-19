@@ -10,6 +10,10 @@ func expect(_ condition: Bool, _ name: String) {
 }
 
 runLimitResetChecks()
+runGrantChecks()
+runGrantStockChecks()
+runLocalFactsChecks()
+runHeldRowChecks()
 
 print(failures == 0 ? "ALL PASS" : "\(failures) FAILURES")
 exit(failures == 0 ? 0 : 1)

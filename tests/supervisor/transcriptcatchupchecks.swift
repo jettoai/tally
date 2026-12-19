@@ -316,9 +316,9 @@ func runTranscriptCatchUpChecks() {
     let live = catchUpLive(stamp)
     let fileB = dir.appendingPathComponent("b.jsonl")
     writeCatchUp(history.lines + live.lines, tail: live.tail, to: fileB)
-    var fastB = TranscriptWatcher(projectDir: dir, file: fileB, since: launch)
+    var fastB = TranscriptWatcher(projectDir: dir, file: fileB, since: launch, resumeID: "b")
     fastB.scanBudgetBytes = budget
-    var slowB = slowCatchUp(TranscriptWatcher(projectDir: dir, file: fileB, since: launch))
+    var slowB = slowCatchUp(TranscriptWatcher(projectDir: dir, file: fileB, since: launch, resumeID: "b"))
     let fastBHits = drainCatchUp(&fastB) ?? []
     let slowBHits = drainCatchUp(&slowB) ?? []
     check("a session with post-launch events ends where the full scan does",

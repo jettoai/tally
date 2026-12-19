@@ -18,6 +18,9 @@ struct ChildReaper {
     let pid: pid_t
     /// nil until the child has been reaped; the raw `waitpid` status afterwards.
     private var status: Int32?
+    /// Whether a `waitpid` call actually returned THIS pid. `wait` also settles on ECHILD, which
+    /// proves nothing about the child; a window is recorded as ended only on this (B-6051).
+    private(set) var reaped = false
 
     init(pid: pid_t) { self.pid = pid }
 
@@ -29,7 +32,7 @@ struct ChildReaper {
     mutating func poll() {
         guard status == nil else { return }
         var collected: Int32 = 0
-        if waitpid(pid, &collected, WNOHANG) == pid { status = collected }
+        if waitpid(pid, &collected, WNOHANG) == pid { status = collected; reaped = true }
     }
 
     /// The child's exit status, blocking until it has one. EINTR is retried rather than reported: a
@@ -38,7 +41,9 @@ struct ChildReaper {
     mutating func wait() -> Int32 {
         if let status { return status }
         var collected: Int32 = 0
-        while waitpid(pid, &collected, 0) == -1, errno == EINTR {}
+        var answer: pid_t
+        repeat { answer = waitpid(pid, &collected, 0) } while answer == -1 && errno == EINTR
+        reaped = answer == pid
         status = collected
         return collected
     }

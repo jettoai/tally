@@ -2,10 +2,10 @@ import SwiftUI
 
 /// The first-run welcome window: one screen at a time, each with one job (WelcomeScreen). The
 /// store derives which; this only draws it. Width is fixed at 560; the height follows the screen
-/// and is reported up so the window can fit it (WelcomeWindowController).
+/// and is reported up so the window can fit it (WelcomeWindowController, through its SurfaceSizer).
 struct WelcomeView: View {
     @Bindable var store: WelcomeStore
-    let onHeight: (CGFloat) -> Void
+    let onContentSize: (CGSize) -> Void
 
     var body: some View {
         let screen = store.screen
@@ -13,14 +13,11 @@ struct WelcomeView: View {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable().interpolation(.high)
                 .frame(width: 68, height: 68)
-                .padding(.top, 16)   // under the 28pt title bar strip: 44pt from the window's top
-            HStack(spacing: 10) {
-                Text(title(screen))
-                    .font(.system(size: 22, weight: .semibold))
-                    .multilineTextAlignment(.center)
-                if screen == .detecting { OverlayApp.welcomeTitleBadge }
-            }
-            .padding(.top, 22)
+                .padding(.top, 44)   // the sizer drops the title bar's safe area, so this is the distance from the window's top
+            Text(title(screen))
+                .font(.system(size: 22, weight: .semibold))
+                .multilineTextAlignment(.center)
+                .padding(.top, 22)
             if let sub = subtitle(screen) {
                 Text(sub)
                     .font(.system(size: 13.5)).foregroundStyle(.secondary)
@@ -35,15 +32,18 @@ struct WelcomeView: View {
         .padding(.bottom, 28)
         .frame(width: 560)
         .fixedSize(horizontal: false, vertical: true)
-        .background(GeometryReader { Color.clear.preference(key: WelcomeHeightKey.self, value: $0.size.height) })
-        .onPreferenceChange(WelcomeHeightKey.self) { onHeight($0) }
+        // `onChange(initial:)` like the dashboard's reporter (PopoverRootView.sizeReporter): a preference
+        // key reported 0x0 once and never again inside the sizer's hosting view (B-4829).
+        .background(GeometryReader { proxy in
+            Color.clear.onChange(of: proxy.size, initial: true) { _, size in onContentSize(size) }
+        })
     }
 
     // MARK: Words
 
     private func title(_ screen: WelcomeScreen) -> String {
         switch screen {
-        case .detecting: return OverlayApp.welcomeTitle ?? L("Tally is in your menu bar")
+        case .detecting: return L("Tally is in your menu bar")
         case .found:
             let n = store.rows.count
             return n == 1 ? L("Found 1 account") : String(format: L("Found %lld accounts"), n)
@@ -98,6 +98,7 @@ struct WelcomeView: View {
         case .found:
             rowsCard.padding(.top, 26)
             note(L("Tally only reads usage. It never sees your password or sign-in token."))
+            assistantRow
             loginRow
         case .needsCLI(let p):
             let rechecked = store.recheckedMissing == p
@@ -173,6 +174,11 @@ struct WelcomeView: View {
         case .success:
             rowsCard.padding(.top, 26)
             if let email = store.rows.first?.email { note(email) }
+            // Asked once per render, like the sign-in page's answer was.
+            if let advice = store.pathAdvice(store.finishedProviderID) {
+                PathFixBlock(advice: advice, copy: store.copyText).padding(.top, 18)
+            }
+            assistantRow
             loginRow
         case .failed:
             EmptyView()
@@ -190,7 +196,7 @@ struct WelcomeView: View {
             case .found:
                 link(L("Add another account")) { store.secondary() }
                 Spacer()
-                prominent(L("Show My Usage")) { store.primary() }
+                prominent(store.installAssistant ? L("Finish and Set Up") : L("Show My Usage")) { store.primary() }
             case .needsCLI(let p):
                 link(L("Check again")) { store.checkAgain(p) }
                     .padding(.trailing, 6)
@@ -221,7 +227,7 @@ struct WelcomeView: View {
             case .success:
                 Spacer()
                 plain(L("Add Another Account")) { store.secondary() }
-                prominent(L("Show My Usage")) { store.primary() }
+                prominent(store.installAssistant ? L("Finish and Set Up") : L("Show My Usage")) { store.primary() }
             case .failed:
                 Spacer()
                 plain(L("Cancel")) { store.secondary() }.keyboardShortcut(.cancelAction)
@@ -368,6 +374,20 @@ struct WelcomeView: View {
 
     /// The box a finishing button reads (WelcomeStore.commitLoginChoice): no card around it, so it
     /// reads as a setting rather than as information.
+    private var assistantRow: some View {
+        Toggle(isOn: $store.installAssistant) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(L("Set up AI assistant integration")).font(.system(size: 13.5))
+                Text(L("Install ty, the assistant guide, and inbox hooks when you finish. Project rules are not changed. Manage this later in Settings > Integrations."))
+                    .font(.system(size: 12.5)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .toggleStyle(.checkbox)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 18)
+    }
+
     private var loginRow: some View {
         Toggle(isOn: $store.openAtLogin) {
             VStack(alignment: .leading, spacing: 2) {
@@ -405,11 +425,6 @@ struct WelcomeView: View {
         Button(action: action) { Text(label).font(.system(size: 14)).foregroundStyle(Color.accentColor) }
             .buttonStyle(.plain)
     }
-}
-
-private struct WelcomeHeightKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
 /// The soft rounded box every block on these screens sits in.

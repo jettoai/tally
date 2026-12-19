@@ -74,6 +74,13 @@ struct Snapshot: Decodable {
         /// True while the provider's own usage read said this account is not logged in. Stronger
         /// than a failed poll, so a launch need not wait out the debounce. nil from an older app.
         var usageLoginRejected: Bool?
+        /// True on a Claude account signed in with no plan: no numbers, never a launch target.
+        /// nil from an older app and on every other row.
+        var noSubscription: Bool?
+        /// Who this home was meant for while a sign-in for it is open, as sha256 hex (never the
+        /// values). `readSnapshot` drops `launchHome` when the home's own file now says somebody else.
+        var loginClaim: LoginClaim? = nil
+        struct LoginClaim: Decodable, Equatable { var uuid: String?; var email: String? }
     }
 
     var version: Int
@@ -81,6 +88,12 @@ struct Snapshot: Decodable {
     var accounts: [Account]
     /// Account ids in the panel's order (the user's drag order); absent from older apps = as-is.
     var accountOrder: [String]?
+    /// Accounts the app has taken out of the launchable set and says so by name: removing, disabled,
+    /// signed out, no subscription (AccountRevocation.swift). Absent from older apps = nothing named.
+    var withdrawn: [Revoked]?
+    /// Which write of the app's published state this file belongs to; the policy file carries the
+    /// same number. Absent from older apps (AccountRevocation.swift).
+    var revision: UInt64?
     /// User preference: the status line renders the full quota line even when wrapping a
     /// custom status line (absent in old snapshots → minimal signal).
     var statuslineFullQuota: Bool?
@@ -189,7 +202,7 @@ func launchPolicy(_ providerID: String) -> LaunchPolicy {
             fresh.fallbackModel = "opus"
             fresh.fallbackEffort = "ultracode"
         } else {
-            fresh.model = "gpt-5.6-sol"
+            fresh.model = "sol"
             fresh.effort = "xhigh"
         }
         return fresh
@@ -225,6 +238,20 @@ let noAccountsYetNextStep = "open Tally from the menu bar to sign in, or run `ta
 /// wires the real probe at entry (main.swift), as `wireClearanceSessionCounter` does.
 nonisolated(unsafe) var snapshotAppRunning: () -> Bool = { false }
 
+/// Whether a home's state file now names somebody else than its login claim. Defaults to "no" for the
+/// same reason as above; the binary wires the real check at entry (LoginClaimCheck.swift).
+nonisolated(unsafe) var snapshotLoginClaimDisplaced: (_ home: String, _ claim: Snapshot.Account.LoginClaim) -> Bool = { _, _ in false }
+
+/// Which rows (indices) name a home the user removed in Tally, and which withdrawn entries sit at
+/// one. Defaults to "none" for the same reason; the binary wires the real check at entry
+/// (RemovedHomesCheck.swift). A snapshot written before the removal, or one a stale app never
+/// rewrote, can still name the account: its row is dropped here and its withdrawal is kept as a
+/// removal. A signed-out row has no `launchHome`; its home is on its withdrawal.
+nonisolated(unsafe) var snapshotRemovedEntries: (
+    _ rows: [(id: String, provider: String, home: String?)],
+    _ withdrawn: [(id: String, provider: String, home: String?)]
+) -> (rows: Set<Int>, withdrawn: Set<Int>) = { _, _ in ([], []) }
+
 func readSnapshot(url: URL = snapshotURL, appRunning: () -> Bool = snapshotAppRunning) -> SnapshotRead {
     let data: Data
     do { data = try Data(contentsOf: url) } catch {
@@ -239,7 +266,27 @@ func readSnapshot(url: URL = snapshotURL, appRunning: () -> Bool = snapshotAppRu
     }
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
-    guard let snapshot = try? decoder.decode(Snapshot.self, from: data) else { return .unreadable }
+    guard var snapshot = try? decoder.decode(Snapshot.self, from: data) else { return .unreadable }
+    // A row at a home the user removed is not an account at all (only a home the snapshot itself names
+    // can be matched: no id or folder name is guessed into a path). Its withdrawal stays, read as
+    // `removing`: the launch's last look and a typed name refuse on it, so a launch chosen before the
+    // removal cannot recreate the folder it left.
+    let removed = snapshotRemovedEntries(
+        snapshot.accounts.map { ($0.id, $0.provider, $0.launchHome) },
+        (snapshot.withdrawn ?? []).map { ($0.id, $0.provider, $0.home) })
+    snapshot.accounts = snapshot.accounts.enumerated().filter { !removed.rows.contains($0.offset) }.map(\.element)
+    for i in removed.withdrawn { snapshot.withdrawn?[i].reason = accountEligibilityName(value: .removing) }
+    // THE check that a home is still who it was meant for; a refused home reads as unlaunchable (nil).
+    for i in snapshot.accounts.indices where snapshot.accounts[i].provider == "claude" {
+        if let claim = snapshot.accounts[i].loginClaim, let home = snapshot.accounts[i].launchHome,
+           snapshotLoginClaimDisplaced(home, claim) { snapshot.accounts[i].launchHome = nil }
+    }
+    // A row the app has also named as withdrawn is not launchable, whatever else the row says (a
+    // republish can carry a held-over row beside the withdrawal).
+    for i in snapshot.accounts.indices
+    where revokedReason(id: snapshot.accounts[i].id, home: nil, in: snapshot) != nil {
+        snapshot.accounts[i].launchHome = nil
+    }
     let age = Date().timeIntervalSince(snapshot.generatedAt)
     if age > snapshotMaxAge {
         return .loaded(snapshot, stale: "snapshot is \(Int(age / 60))m old - is Tally.app running?")
@@ -281,7 +328,17 @@ func shortETA(_ seconds: TimeInterval) -> String {
 /// second spelling of the prefix is exactly how it would stop doing so.
 let warnPrefix = "[tally] "
 
+/// Hears every `warn` of this process. Only a suite sets it now: a send records how it ended and in which
+/// sentence on its `SessionLineTrace`, so nothing in the product reads what was warned.
+nonisolated(unsafe) var warnTee: ((String) -> Void)?
+
+/// Set by the supervisor for the ticks a move is held for want of a trusted conversation (c11): the
+/// planners would otherwise print the same "switching" line into the live child's terminal every tick.
+nonisolated(unsafe) var warnMuted = false
+
 func warn(_ message: String) {
+    warnTee?(message)
+    if warnMuted { return }
     FileHandle.standardError.write(Data("\(warnPrefix)\(message)\n".utf8))
 }
 
@@ -407,7 +464,7 @@ let claudeEntrypointKey = "CLAUDE_CODE_ENTRYPOINT"
 
 func clearsEntrypointMarker(provider: Provider, args: [String], stdoutIsTTY: Bool) -> Bool {
     provider.id == "claude" && stdoutIsTTY
-        && !optionsOnly(args).contains(where: { printFlags.contains($0) })
+        && !resumeSelectors(args).print
 }
 
 /// `args` with Tally's own flags inserted where they will be READ: before the first bare `--`, not
@@ -434,20 +491,7 @@ func removingOption(_ args: [String], _ flag: String) -> [String] {
 /// `--resume`'s value is the next word unless it looks like another flag. Here with `removingOption`
 /// because both the launch (LaunchResume.swift) and the worktree path (Worktree.swift) strip it.
 func removingHandTypedSession(_ args: [String]) -> [String] {
-    let options = optionsOnly(args)
-    var kept: [String] = []
-    var index = 0
-    while index < options.count {
-        let argument = options[index]
-        index += 1
-        if argument == "--continue" || argument == "-c" { continue }
-        if argument == "--resume" || argument == "-r" {
-            if index < options.count, !options[index].hasPrefix("-") { index += 1 }
-            continue
-        }
-        kept.append(argument)
-    }
-    return kept + args[options.count...]
+    terminalHostRemovingHandTypedSession(args: args)
 }
 
 /// The value following `flag` in an argument vector (nil when absent or dangling). Read from the
@@ -461,6 +505,29 @@ func flagValue(_ args: [String], _ flag: String) -> String? {
     let options = optionsOnly(args)
     guard let index = options.firstIndex(of: flag), index + 1 < options.count else { return nil }
     return options[index + 1]
+}
+
+/// What the OPTIONS say about `--resume` / `-r`, read ONE way for every caller (jettoai/tally#30:
+/// each reader used to take "the next word" itself, so `--resume --model sonnet` was an id to some
+/// of them and the picker to others). `--resume` is commander's `[value]`: the next word is its
+/// value only when it is not itself a flag, and `--resume=<value>` carries its own. A bare flag
+/// opens Claude Code's conversation picker and has no value; an empty `--resume=` offers neither.
+/// The reading itself is Rust (`start_mode::selectors`, terminal-host), shared with the launch lock
+/// and the relaunch; this only hands the arguments over.
+func resumeSelectors(_ args: [String]) -> FfiResumeSelectors {
+    terminalHostResumeSelectors(args: args)
+}
+
+/// Whether the launch opens Claude Code's conversation picker: a bare `--resume` / `-r` and no
+/// selector anywhere beside it. The only start mode whose conversation is chosen LATER, by a person.
+func opensResumePicker(_ args: [String]) -> Bool {
+    terminalHostOpensResumePicker(args: args)
+}
+
+/// What a hand-typed `--resume` / `-r` names: its next word, unless that word is another flag. A search
+/// term after it is still a value. nil when no spelling carries one, which is also how a bare flag reads.
+func typedResumeValue(_ args: [String]) -> String? {
+    resumeSelectors(args).chosen
 }
 
 /// The model an argument vector will actually run under, in whichever spelling that provider uses:
@@ -547,14 +614,10 @@ func fmt(_ value: Double?) -> String {
     value.map { "\(Int($0.rounded()))%" } ?? "—"
 }
 
-/// The transcript-directory slug Claude Code uses for a working directory: "/" and "." become "-",
-/// on the fully-resolved path (/tmp → /private/tmp). POSIX realpath, NOT Foundation's
-/// resolvingSymlinksInPath - the latter deliberately strips the /private prefix and would produce
-/// a slug that doesn't match Claude Code's directory.
+/// The transcript-directory slug Claude Code uses for a working directory: `claudeProjectDirName`
+/// of the path `claudeRealPath` resolves (/tmp → /private/tmp).
 func projectSlug(forCwd rawCwd: String) -> String {
-    var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
-    let cwd = realpath(rawCwd, &buffer).map { String(cString: $0) } ?? rawCwd
-    return cwd.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ".", with: "-")
+    claudeProjectDirName(claudeRealPath(rawCwd))
 }
 
 func parseISO(_ string: String) -> Date? {
@@ -563,4 +626,18 @@ func parseISO(_ string: String) -> Date? {
     if let date = fractional.date(from: string) { return date }
     let plain = ISO8601DateFormatter()
     return plain.date(from: string)
+}
+
+// Lives here so the launch decision and the start mode can name it without linking the pin store
+// (ConversationPin.swift, which makes it).
+/// What a launch of a conversation with a saved pin does.
+enum ConversationPinChoice: Equatable {
+    /// Land on this account, supervised, with the pin carried into the session.
+    case account(Snapshot.Account)
+    /// The pinned account cannot take it right now: the launch is refused with this sentence and the
+    /// pin is kept. Landing somewhere else would put the conversation on an account that is not its.
+    case refusal(String)
+    /// The pin can never apply again (the account left the fleet, or its home now belongs to another
+    /// login); it was dropped and the launch goes on as if there had been none.
+    case dropped(String)
 }

@@ -179,6 +179,14 @@ func runKnockHookChecks(tmp: URL) throws {
     check("#5 ...an older install the same, since the CLI is the repair it needs first",
           IntegrationsStore.requiringCLI(.broken(L("Older version installed")),
                                          cliDeliverable: noCLI) == missing)
+    // A directory has the x bit and passes `isExecutableFile`, but /bin/sh answers it with exit 126
+    // ("is a directory"): Codex hook registrations named `<repo>/Tally` that way.
+    let linkToSh = tmp.appendingPathComponent("knock-link-to-sh").path
+    try? FileManager.default.removeItem(atPath: linkToSh)
+    try FileManager.default.createSymbolicLink(atPath: linkToSh, withDestinationPath: "/bin/sh")
+    check("a directory is not a deliverable CLI; a real binary and a link to one are",
+          !quotaKnockCLIDeliverable(at: tmp.path) && !isRunnableFile(tmp.path)
+              && quotaKnockCLIDeliverable(at: "/bin/sh") && quotaKnockCLIDeliverable(at: linkToSh))
     check("#5 ...nothing on disk stays nothing on disk",
           IntegrationsStore.requiringCLI(.notInstalled, cliDeliverable: noCLI) == .notInstalled)
     check("#5 ...and with the CLI runnable nothing changes",

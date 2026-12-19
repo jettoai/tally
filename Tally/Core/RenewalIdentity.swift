@@ -6,8 +6,8 @@ import Foundation
 /// browser was signed in as albert4 left Claude 4 holding albert4, with nothing noticing.
 ///
 /// Tally cannot stop that write (it never touches the credential), so the check is the last thing
-/// that can: read who the home says it now is and compare with who it was. Foundation-only and
-/// pure apart from the injected reader, so tests/renewlogin drives it against stub CLIs that write
+/// that can: read who the home says it now is and ask Rust to compare it with who it was.
+/// The injected reader lets tests/renewlogin drive it against stub CLIs that write
 /// a `.claude.json` of their own.
 ///
 /// An email and an account uuid are identities. They are compared in memory and the verdict carries
@@ -34,14 +34,9 @@ enum RenewalIdentity {
     /// compared and are `unconfirmed`, never a guess.
     static func verdict(expected: Who?, landed: Who?) -> Verdict {
         guard let expected, !expected.isEmpty else { return .match }
-        guard let landed, !landed.isEmpty else { return .unconfirmed }
-        if let a = expected.uuid, !a.isEmpty, let b = landed.uuid, !b.isEmpty {
-            return a == b ? .match : .mismatch(signedIn: landed.email)
-        }
-        if let a = expected.email, !a.isEmpty, let b = landed.email, !b.isEmpty {
-            return a.caseInsensitiveCompare(b) == .orderedSame ? .match : .mismatch(signedIn: b)
-        }
-        return .unconfirmed
+        guard let matches = accountLoginClaimMatches(claimUuid: expected.uuid, claimEmail: expected.email,
+                                                     uuid: landed?.uuid, email: landed?.email) else { return .unconfirmed }
+        return matches ? .match : .mismatch(signedIn: landed?.email)
     }
 
     /// Who the home says it is, and when its state file last changed.
@@ -96,7 +91,7 @@ enum RenewalIdentity {
     static func expectedIdentity(remembered: String?, profile: Who?) -> Who? {
         let profile = profile.flatMap { $0.isEmpty ? nil : $0 }
         guard let remembered, !remembered.isEmpty else { return profile }
-        let sameAddress = profile?.email?.caseInsensitiveCompare(remembered) == .orderedSame
+        let sameAddress = verdict(expected: Who(email: remembered), landed: profile) == .match
         return Who(email: remembered, uuid: sameAddress ? profile?.uuid : nil)
     }
 }

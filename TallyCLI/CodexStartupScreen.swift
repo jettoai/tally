@@ -54,6 +54,12 @@ struct CodexStartupScreen {
     /// An escape sequence or UTF-8 character cut at the end of the last packet.
     private var carry: [UInt8] = []
     private static let wideTail: Character = "\u{0}"
+    /// The three whole-grid reads, kept until `observe` or `resize` swaps in a fresh box (the clock is
+    /// no version: resize and `unreliable` change without it). A copy shares its box, never a later grid's.
+    private final class Reads { var reachedPrompt: Bool?; var title: String??; var menuLines: [String]?? }
+    private var reads = Reads()
+    /// Whole-grid marker scans so far; lets a test count rescans.
+    nonisolated(unsafe) static var scans = 0
     /// libc's column width under a UTF-8 locale (what the recorded tmux frames agree with). The
     /// `_l` functions are not imported into Swift, so they are reached through `dlsym`; without them
     /// every character counts as one column, which can only misplace a marker, never type a key.
@@ -88,6 +94,7 @@ struct CodexStartupScreen {
             (0..<newCols).map { c in r < rows && c < cols ? stamps[r][c] : 0 }
         }
         rows = newRows; cols = newCols
+        reads = Reads()
         row = min(row, rows - 1); col = min(col, cols - 1)
         top = 0; bottom = rows - 1
         wrapPending = false
@@ -104,6 +111,7 @@ struct CodexStartupScreen {
     }
 
     mutating func observe(_ bytes: [UInt8]) {
+        reads = Reads()
         let input = carry + bytes
         carry = []
         var i = 0
@@ -151,6 +159,13 @@ struct CodexStartupScreen {
 
     /// A composer placeholder drawn after the last blocking screen (or with none drawn at all).
     var reachedPrompt: Bool {
+        if let kept = reads.reachedPrompt { return kept }
+        let value = computeReachedPrompt
+        reads.reachedPrompt = value
+        return value
+    }
+
+    private var computeReachedPrompt: Bool {
         guard let prompt = hits(Self.promptMarkers).map(\.stamp).max() else { return false }
         let named = namedHits.map(\.stamp).max() ?? 0
         return named <= prompt && (picker?.stamp ?? 0) <= prompt
@@ -159,6 +174,13 @@ struct CodexStartupScreen {
     /// The screen's name for a wait summary: a named screen drawn since the last composer, else the
     /// selected picker row, nil when nothing recognisable is up.
     var title: String? {
+        if let kept = reads.title { return kept }
+        let value = computeTitle
+        reads.title = .some(value)
+        return value
+    }
+
+    private var computeTitle: String? {
         let prompt = hits(Self.promptMarkers).map(\.stamp).max() ?? 0
         let named = namedHits.filter { $0.stamp > prompt }
         if let first = Self.screenMarkers.first(where: { marker in named.contains { $0.marker == marker } }) {
@@ -173,6 +195,13 @@ struct CodexStartupScreen {
     /// title, the announcement (whose heading names a model, so no fixed word marks it) from its
     /// first drawn row, the trust screen from its "Folder access" heading above the title.
     var menuLines: [String]? {
+        if let kept = reads.menuLines { return kept }
+        let value = computeMenuLines
+        reads.menuLines = .some(value)
+        return value
+    }
+
+    private var computeMenuLines: [String]? {
         let named = namedHits
         guard !unreliable, let title, Self.publishable.contains(title),
               !named.contains(where: { $0.marker != title }),
@@ -271,6 +300,7 @@ struct CodexStartupScreen {
     /// Every visible occurrence of `markers`, stamped with the newest cell it covers: a word whose
     /// cells were partly kept from an older frame was drawn when its newest cell was.
     private func hits(_ markers: [String]) -> [(stamp: Int, row: Int, marker: String)] {
+        Self.scans += 1
         var found: [(stamp: Int, row: Int, marker: String)] = []
         for r in 0..<rows {
             let visible = (0..<cols).filter { cells[r][$0] != Self.wideTail }
@@ -407,7 +437,8 @@ struct CodexStartupScreen {
 func codexStartupStall(screen: CodexStartupScreen, launchedAt: Date, bindingLanded: Bool,
                        now: Date, threshold: TimeInterval = codexStartupStallThreshold)
     -> (since: Date, title: String?)? {
-    guard !screen.reachedPrompt, !bindingLanded, now.timeIntervalSince(launchedAt) >= threshold else { return nil }
+    // Cheap checks first: `reachedPrompt` rescans the whole screen on every tick, and a bound window never needs it.
+    guard !bindingLanded, now.timeIntervalSince(launchedAt) >= threshold, !screen.reachedPrompt else { return nil }
     return (launchedAt, screen.title)
 }
 

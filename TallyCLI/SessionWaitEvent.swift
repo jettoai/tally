@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 // THE ONE EVENT SHAPE THIS FEATURE EMITS, published one line at a time to `~/.tally/events/spool.jsonl`
@@ -134,7 +133,7 @@ struct SessionWaitRequest: Codable, Equatable {
 // UserNotice.swift's clock section spells out why in full): two events one second apart would
 // decode to the same whole second, and a consumer measuring "did the transcript move after this
 // wait began" would read a write that happened before the wait as its answer.
-private func sessionWaitClockString(_ date: Date) -> String {
+func sessionWaitClockString(_ date: Date) -> String {
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     return formatter.string(from: date)
@@ -160,18 +159,12 @@ func sessionWaitEventDecoder() -> JSONDecoder {
 
 // MARK: - Identity and idempotency
 
-/// The first 16 hex characters (8 bytes) of a SHA-256 digest, the same shape `AppRelaunch.swift:313`
-/// and `ClaudeLoginExpiry.swift:67` already produce for a short, stable, collision-resistant key.
-private func sha256Hex16(_ input: String) -> String {
-    SHA256.hash(data: Data(input.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
-}
-
 /// §3.2a. Stable for the SAME dialog (same session, same kind, same notice type, same instant it
 /// started) and different the moment any of those change: `since` alone is enough to distinguish
 /// two waits of the same kind and type that happen not to overlap, because `UserNotice.at` is
 /// millisecond-precise and a new dialog always gets a new `at`.
 func sessionWaitRequestID(sessionKey: String, kind: String, noticeType: String?, since: Date) -> String {
-    sha256Hex16("\(sessionKey)|\(kind)|\(noticeType ?? "-")|\(sessionWaitClockString(since))")
+    waitRequestId(sessionKey: sessionKey, kind: kind, noticeType: noticeType, clock: sessionWaitClockString(since))
 }
 
 /// §3.2b. Keyed off the RESULT of an event (which request, which kind of event, which resolution)
@@ -185,8 +178,8 @@ func sessionWaitRequestID(sessionKey: String, kind: String, noticeType: String?,
 /// spooled line, so its key still never changes.
 func sessionWaitIdempotencyKey(requestID: String?, sessionKey: String, kind: String,
                                resolution: String?, seq: Int? = nil) -> String {
-    let base = "\(requestID ?? sessionKey)|\(kind)|\(resolution ?? "-")"
-    return sha256Hex16(seq.map { "\(base)|\($0)" } ?? base)
+    waitIdempotencyKey(requestId: requestID, sessionKey: sessionKey, kind: kind, resolution: resolution,
+                       seq: seq.map(Int64.init))
 }
 
 /// §3.2's cap on `request.summary`: at most `byteLimit` UTF-8 bytes, and an ellipsis appended when

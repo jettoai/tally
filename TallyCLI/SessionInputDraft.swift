@@ -238,7 +238,7 @@ struct SessionInputDraftGuard: Equatable {
 /// 2026-09-05 this function asked the second of those itself. It is the regression the movers had
 /// fixed a fortnight earlier, arriving here (SessionStateSync.swift carries the codex review of
 /// e52a436): Claude Code fires `idle_prompt` about sixty seconds after it stops speaking, and
-/// `supervisedSessionState` folds that SOFT wait into `blocked` for a session that is otherwise
+/// the state machine of the time folded that SOFT wait into `blocked` for a session that is otherwise
 /// quiet. So on every machine with the notification hook installed, an ordinary idle session read
 /// as a dialog. Nothing was stashed in a composer that was sitting right there, and every line
 /// landing in it was typed one key at a time: at `sessionInputByteGap` a 200-byte payload is six
@@ -327,7 +327,8 @@ func sessionInputInjectionPlan(text: String, draft: SessionInputDraftGuard,
             // The cost is what a dialog answer is: an option number, one or two bytes, so 30ms or
             // 60ms. Nothing a person waits on, and `.none` (a caller with no reading to offer)
             // takes this branch too, which is the safe direction for an answer nobody vouched for.
-            plan += payload.flatMap { [SessionInputStep.press($0), .wait(gap)] }
+            // One wait per character, never between the UTF-8 bytes of one.
+            plan += text.unicodeScalars.flatMap { String($0).utf8.map { .press($0) } + [.wait(gap)] }
         }
     }
     // AND THE RETURN, which ends the plan: past this byte the line is somebody's turn, and there is

@@ -18,6 +18,14 @@ import Foundation
 //
 // Runs as a function main.swift calls, which owns the shared harness (`check`).
 
+/// The realpath of `path` as libc gives it: the spelling Claude Code keys projects by. Asked of
+/// libc directly, not through TrustSeed.swift, so an expectation never runs through the code it checks.
+func trustKeyRealPath(_ path: String) -> String {
+    guard let resolved = realpath(path, nil) else { return path }
+    defer { free(resolved) }
+    return String(cString: resolved)
+}
+
 func runTrustRelaunchChecks(root: URL) {
     let fm = FileManager.default
 
@@ -48,7 +56,7 @@ func runTrustRelaunchChecks(root: URL) {
     func project(_ name: String) -> (path: String, key: String) {
         let dir = root.appendingPathComponent(name)
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        return (dir.path, dir.resolvingSymlinksInPath().path)
+        return (dir.path, trustKeyRealPath(dir.path))
     }
 
     // MARK: - A home with no state file yet
@@ -185,7 +193,7 @@ func runTrustRelaunchChecks(root: URL) {
         try? fm.createSymbolicLink(at: alias, withDestinationURL: real)
         check("a symlinked directory is keyed by what it points at",
               seedFolderTrust(forDirectory: alias.path, inConfigDir: dir)
-                  && trusted(dir, real.resolvingSymlinksInPath().path))
+                  && trusted(dir, trustKeyRealPath(real.path)))
         check("…and not by the link it was handed", !trusted(dir, alias.path))
         check("a trailing slash names the same directory, so there is nothing left to do",
               !seedFolderTrust(forDirectory: real.path + "/", inConfigDir: dir))
@@ -318,13 +326,213 @@ func runTrustRelaunchChecks(root: URL) {
                   && projects(entryDir)[key] as? String == "not an object")
     }
 
+    // MARK: - A first launch another account already answered for
+
+    // The shape of the failure: a project window opens on account B, B has no answer for the folder,
+    // account A already accepted it, and the session stops on a dialog nobody is there to answer. A
+    // real `claude` cannot be spawned from here, so each row asserts what B's state file looks like
+    // at the moment the spawn would happen, in the order the supervisor runs it.
+
+    /// A directory that is its own git root, the shape most project windows open in.
+    func repo(_ name: String) -> (path: String, key: String) {
+        let made = project(name)
+        try? fm.createDirectory(atPath: made.path + "/.git", withIntermediateDirectories: true)
+        return made
+    }
+    func mtimeOf(_ dir: URL) -> Date? {
+        (try? fm.attributesOfItem(atPath: claudeStateFile(forConfigDir: dir).path))?[.modificationDate]
+            as? Date
+    }
+
+    do {
+        let a = home("trust-sibling-a")
+        let b = home("trust-sibling-b")
+        let d = repo("trust-sibling-cwd")
+        write(["oauthAccount": ["emailAddress": "a@example.com"],
+               "projects": [d.key: ["hasTrustDialogAccepted": true, "lastVersionBase": "2.1.258",
+                                    "allowedTools": ["Bash(git:*)"]]]], into: a)
+        write(["oauthAccount": ["emailAddress": "b@example.com"], "numStartups": 7,
+               "projects": [String: Any]()], into: b)
+        let aBefore = raw(a)
+        let aStamp = mtimeOf(a)
+        let voucher = folderTrustVoucher(forDirectory: d.path, target: b, siblings: [a])
+        check("a sibling that accepted the folder vouches for an account with no answer",
+              voucher == a)
+        check("the seed then reports the write",
+              voucher != nil && seedFolderTrust(forDirectory: d.path, inConfigDir: b))
+        check("the target now carries the trust", trusted(b, d.key))
+        check("the sibling's file is not touched, bit for bit or by date",
+              raw(a) == aBefore && mtimeOf(a) == aStamp && aStamp != nil)
+        check("only the flag crossed: none of the sibling's other fields for that folder",
+              entry(b, d.key).count == 1)
+        check("the target's own identity and counters are given back as they were",
+              (state(b)["oauthAccount"] as? NSDictionary)
+                  == ["emailAddress": "b@example.com"] as NSDictionary
+                  && state(b)["numStartups"] as? Int == 7)
+    }
+
+    do {
+        let a = home("trust-sibling-nofile-a")
+        let b = home("trust-sibling-nofile-b")
+        let d = repo("trust-sibling-nofile-cwd")
+        write(["projects": [d.key: ["hasTrustDialogAccepted": true]]], into: a)
+        check("a target with no state file yet is a target with no answer",
+              folderTrustVoucher(forDirectory: d.path, target: b, siblings: [a]) == a
+                  && seedFolderTrust(forDirectory: d.path, inConfigDir: b)
+                  && state(b).count == 1 && entry(b, d.key).count == 1)
+    }
+
+    // The target's own refusal is never overturned, wherever on the walk it sits, and a value this
+    // does not recognise is treated the same way.
+    do {
+        let a = home("trust-sibling-no-a")
+        let d = repo("trust-sibling-no-cwd")
+        write(["projects": [d.key: ["hasTrustDialogAccepted": true]]], into: a)
+        let b = home("trust-sibling-no-b")
+        write(["projects": [d.key: ["hasTrustDialogAccepted": false]]], into: b)
+        let bBefore = raw(b)
+        check("a folder the target DECLINED gets no voucher",
+              folderTrustVoucher(forDirectory: d.path, target: b, siblings: [a]) == nil)
+        check("…and the target's file is exactly as it was", raw(b) == bBefore)
+
+        let sub = d.path + "/sub"
+        try? fm.createDirectory(atPath: sub, withIntermediateDirectories: true)
+        let subKey = trustKeyRealPath(sub)
+        write(["projects": [subKey: ["hasTrustDialogAccepted": true]]], into: a)
+        write(["projects": [d.key: ["hasTrustDialogAccepted": false]]], into: b)
+        check("a refusal on an ANCESTOR is still a refusal",
+              folderTrustVoucher(forDirectory: sub, target: b, siblings: [a]) == nil)
+
+        let c = home("trust-sibling-no-c")
+        write(["projects": [d.key: ["hasTrustDialogAccepted": "yes"]]], into: c)
+        check("a flag the target holds that is not a boolean gets no voucher",
+              folderTrustVoucher(forDirectory: d.path, target: c, siblings: [a]) == nil)
+    }
+
+    do {
+        let a = home("trust-sibling-has-a")
+        let b = home("trust-sibling-has-b")
+        let d = repo("trust-sibling-has-cwd")
+        let sub = d.path + "/sub"
+        try? fm.createDirectory(atPath: sub, withIntermediateDirectories: true)
+        write(["projects": [d.key: ["hasTrustDialogAccepted": true]]], into: a)
+        write(["projects": [d.key: ["hasTrustDialogAccepted": true]]], into: b)
+        let before = raw(b)
+        check("a target that already trusts the folder, or an ancestor of it, needs no voucher",
+              folderTrustVoucher(forDirectory: d.path, target: b, siblings: [a]) == nil
+                  && folderTrustVoucher(forDirectory: sub, target: b, siblings: [a]) == nil
+                  && raw(b) == before)
+    }
+
+    // No sibling has an answer, so the question is still the user's to be asked.
+    do {
+        let b = home("trust-sibling-none-b")
+        let d = repo("trust-sibling-none-cwd")
+        let noFile = home("trust-sibling-none-nofile")
+        let flagless = home("trust-sibling-none-flagless")
+        write(["projects": [d.key: ["lastVersionBase": "2.1.258"]]], into: flagless)
+        check("no siblings at all gives no voucher",
+              folderTrustVoucher(forDirectory: d.path, target: b, siblings: []) == nil)
+        check("a sibling with no state file gives no voucher",
+              folderTrustVoucher(forDirectory: d.path, target: b, siblings: [noFile]) == nil)
+        check("a sibling with an entry for the folder but no answer in it gives no voucher",
+              folderTrustVoucher(forDirectory: d.path, target: b, siblings: [flagless]) == nil)
+        check("…and none of those left a state file behind on the target",
+              raw(b) == nil)
+    }
+
+    // A sibling's NEAREST answer decides, so a nearer refusal is not outvoted by a farther yes.
+    do {
+        let a = home("trust-sibling-near-a")
+        let b = home("trust-sibling-near-b")
+        let r = repo("trust-sibling-near-root")
+        let sub = r.path + "/sub"
+        try? fm.createDirectory(atPath: sub, withIntermediateDirectories: true)
+        let subKey = trustKeyRealPath(sub)
+        write(["projects": [subKey: ["hasTrustDialogAccepted": false],
+                            r.key: ["hasTrustDialogAccepted": true]]], into: a)
+        check("a sibling whose nearest answer is a refusal does not vouch, whatever is above it",
+              folderTrustVoucher(forDirectory: sub, target: b, siblings: [a]) == nil)
+    }
+
+    // A sibling file this cannot read is skipped, not fatal: the next sibling still gets to answer.
+    do {
+        let broken = home("trust-sibling-broken-a")
+        let c = home("trust-sibling-broken-c")
+        let b = home("trust-sibling-broken-b")
+        let d = repo("trust-sibling-broken-cwd")
+        try! "{\"projects\": {".write(to: claudeStateFile(forConfigDir: broken), atomically: true,
+                                     encoding: .utf8)
+        write(["projects": [d.key: ["hasTrustDialogAccepted": true]]], into: c)
+        check("an unparseable sibling is skipped and the next one can vouch",
+              folderTrustVoucher(forDirectory: d.path, target: b, siblings: [broken, c]) == c)
+        check("…and an unparseable sibling alone gives no voucher",
+              folderTrustVoucher(forDirectory: d.path, target: b, siblings: [broken]) == nil)
+        let brokenTarget = home("trust-sibling-broken-target")
+        try! "{\"projects\": {".write(to: claudeStateFile(forConfigDir: brokenTarget),
+                                     atomically: true, encoding: .utf8)
+        check("a target this cannot read is never seeded",
+              folderTrustVoucher(forDirectory: d.path, target: brokenTarget, siblings: [c]) == nil)
+    }
+
+    // The walk: an ancestor's trust counts, and the walk stops at the git root.
+    do {
+        let a = home("trust-sibling-walk-a")
+        let b = home("trust-sibling-walk-b")
+        let r = repo("trust-sibling-walk-root")
+        let deeper = r.path + "/sub/deeper"
+        try? fm.createDirectory(atPath: deeper, withIntermediateDirectories: true)
+        let deeperKey = trustKeyRealPath(deeper)
+        let walk = trustWalkPaths(forDirectory: deeper)
+        check("the walk is the directory, each parent, and stops at the git root",
+              walk.count == 3 && walk.first == deeperKey && walk.last == r.key)
+        write(["projects": [r.key: ["hasTrustDialogAccepted": true]]], into: a)
+        check("a sibling that trusts the repository vouches for a directory inside it",
+              folderTrustVoucher(forDirectory: deeper, target: b, siblings: [a]) == a)
+        check("…and the seed is keyed by the directory itself, not by the ancestor",
+              seedFolderTrust(forDirectory: deeper, inConfigDir: b)
+                  && trusted(b, deeperKey) && projects(b)[r.key] == nil)
+
+        let parent = (r.key as NSString).deletingLastPathComponent
+        write(["projects": [parent: ["hasTrustDialogAccepted": true]]], into: a)
+        let b2 = home("trust-sibling-walk-b2")
+        check("trust on a parent of the git root is out of the walk, so it does not vouch",
+              folderTrustVoucher(forDirectory: deeper, target: b2, siblings: [a]) == nil)
+    }
+
+    do {
+        let a = home("trust-sibling-nogit-a")
+        let b = home("trust-sibling-nogit-b")
+        _ = project("trust-sibling-nogit")
+        let inner = project("trust-sibling-nogit/inner")
+        let outer = (inner.key as NSString).deletingLastPathComponent
+        // If the scratch root sits under a git checkout this row is red, which means the environment
+        // does not fit the row, not that the feature is wrong.
+        check("outside a repository the walk climbs all the way to /",
+              trustWalkPaths(forDirectory: inner.path).last == "/")
+        write(["projects": [outer: ["hasTrustDialogAccepted": true]]], into: a)
+        check("so an ancestor's trust vouches for a directory that is not in a repository",
+              folderTrustVoucher(forDirectory: inner.path, target: b, siblings: [a]) == a)
+    }
+
+    // What the read is allowed to see: the one field, and no way to carry the rest anywhere.
+    do {
+        let source = (try? String(contentsOfFile: "Tally/Core/TrustSeed.swift", encoding: .utf8)) ?? ""
+        let body = (source.components(separatedBy: "func folderTrustAnswer(").last ?? "")
+            .components(separatedBy: "\nfunc ").first ?? ""
+        check("the sibling read finds its own function body", body.contains("hasTrustDialogAccepted"))
+        check("…and that body never names the identity, writes, or prints",
+              !body.contains("oauthAccount") && !body.contains(".write(") && !body.contains("print("))
+    }
+
     // MARK: - The call site, which is the whole feature
 
     // None of the above is reachable from a test: it happens inside the supervisor's spawn loop,
     // which spawns a real `claude`. What the rules above are worth therefore rests on WHERE they are
     // called from, and the failure this would wear best is being called from nowhere: every launch
     // would work and the dialog would simply keep appearing.
-    let supervisor = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift",
+    // The spawn loop is SupervisorChild.swift (the start of a child), so the rules above are read there.
+    let supervisor = (try? String(contentsOfFile: "TallyCLI/SupervisorChild.swift",
                                   encoding: .utf8)) ?? ""
     check("the harness really read the supervisor", supervisor.contains("spawnChild("))
     check("the supervised launch seeds this directory's trust",
@@ -334,7 +542,8 @@ func runTrustRelaunchChecks(root: URL) {
     // answer is theirs to give. Every pass after it is one this supervisor decided to take.
     let leadIn = (supervisor.components(separatedBy: "seedFolderTrust(forDirectory:").first ?? "")
         .split(separator: "\n").suffix(2).joined(separator: " ")
-    check("…only on a pass the supervisor itself decided on", leadIn.contains("if relaunching,"))
+    check("…only on a relaunch, or on a first pass a sibling account vouched for",
+          leadIn.contains("if relaunching || vouchedBy != nil,"))
     // Before the spawn, or the child it is for reads the file without it.
     let spawn = supervisor.range(of: "guard let childPID = spawnChild(")
     let seed = supervisor.range(of: "seedFolderTrust(forDirectory:")
@@ -355,9 +564,59 @@ func runTrustRelaunchChecks(root: URL) {
               && seededBlock.contains("to: handoffLog)"))
     check("…naming the home it seeded and the session the child is about to resume",
           seededBlock.contains("home: seedHome, cwd: cwd)")
-              && seededBlock.contains("flagValue(launchArgs, \"--resume\")"))
+              && seededBlock.contains("typedResumeValue(launchArgs)"))
     // And the account seed next door is NOT what the supervisor calls: that one writes a whole file
     // and refuses an existing one, which against a live home would silently do nothing at all.
+    let supervisorFilesText = supervisorSourceNames.map(supervisorFile)
     check("the supervisor never reaches for the whole-file account seed",
-          !supervisor.contains("seedFolderTrust(from:"))
+          supervisorFilesText.allSatisfy { !$0.contains("seedFolderTrust(from:") })
+    check("a first pass asks for a voucher and a relaunch never reads a sibling's file",
+          supervisor.contains("let vouchedBy = relaunching ? nil"))
+    let voucherAsk = supervisor.range(of: "firstLaunchTrustVoucher(")
+    check("…and asks before it seeds",
+          voucherAsk != nil && seed != nil && voucherAsk!.upperBound <= seed!.lowerBound)
+    check("…and the audit line names the account that vouched",
+          seededBlock.contains("vouchedBy: vouchedBy"))
+
+    let relaunchSource = (try? String(contentsOfFile: "TallyCLI/TrustSeedRelaunch.swift",
+                                      encoding: .utf8)) ?? ""
+    check("only Claude homes are seeded from a sibling",
+          relaunchSource.contains("guard provider.id == \"claude\""))
+    check("the siblings are the snapshot's fleet, never a directory scan",
+          relaunchSource.contains("claudeSeedingHomes(excluding: home)")
+              && !relaunchSource.contains("contentsOfDirectory"))
+
+    let mcpSource = (try? String(contentsOfFile: "TallyCLI/MCPAuthSync.swift",
+                                 encoding: .utf8)) ?? ""
+    let plainSeed = mcpSource.range(
+        of: "seedSiblingVouchedTrust(provider: provider, args: args, home: home)")
+    let plainExec = mcpSource.range(of: "exec(provider.cli")
+    check("a plain exec launch seeds a sibling's trust before it execs",
+          plainSeed != nil && plainExec != nil && plainSeed!.upperBound <= plainExec!.lowerBound)
+
+    // MARK: - The key is the realpath, the spelling Claude Code reads
+    //
+    // /tmp is a symlink to /private/tmp, and Claude Code keys projects by realpath. A cwd spelled
+    // /tmp/... was seeded under /tmp/... (Foundation's resolvingSymlinksInPath strips /private),
+    // which Claude Code never reads, so the account seeded from a sibling asked the question again.
+    do {
+        let name = "tally-trustkey-\(UUID().uuidString)"
+        let (spelled, real) = ("/tmp/" + name, "/private/tmp/" + name)
+        try? fm.createDirectory(atPath: real, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(atPath: real) }
+        let dir = home("trust-key-private")
+        let wrote = seedFolderTrust(forDirectory: spelled, inConfigDir: dir)
+        check("a seed for a /tmp spelling is written under the /private/tmp realpath",
+              wrote && trusted(dir, real) && projects(dir)[spelled] == nil)
+        let walk = trustWalkPaths(forDirectory: spelled)
+        check("the trust walk starts from that same key", walk.first == real)
+        check("and reads back as accepted through the walk",
+              folderTrustAnswer(along: walk, inConfigDir: dir) == .accepted)
+        // Nothing to resolve: the path is kept as it was written.
+        let missing = real + "-missing"
+        let dirMissing = home("trust-key-missing")
+        check("a directory that does not exist keeps its path as written",
+              seedFolderTrust(forDirectory: missing, inConfigDir: dirMissing)
+                  && trusted(dirMissing, missing))
+    }
 }

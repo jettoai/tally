@@ -40,7 +40,7 @@ try:
         report['turns'].append(client.turn(owner, prompt, root))
         rows = [json.loads(line) for line in (root / 'native-stop-inputs.jsonl').read_text().splitlines()]
         rows = [row for row in rows if row['session_id'] == owner]
-        expected = [False, True] * (index + 1)
+        expected = [False, True] + [False] * index
         assert [row['stop_hook_active'] for row in rows] == expected, rows
         assert tally('status', '--id', posted['id'])['state'] == 'pending'
     report.update(state='passed', stopInputs=rows, message=posted['id'])

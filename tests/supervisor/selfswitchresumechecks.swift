@@ -242,7 +242,7 @@ func runSelfSwitchResumeChecks() {
 
     // MARK: - T9. Wiring
 
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     let capArm = loop.range(of: "armCapResume(&capResume")
     let switchArm = loop.range(of: "armSwitchResume(&capResume")
     let exec = loop.range(of: "execPlannedSelfUpdate(upgrade")

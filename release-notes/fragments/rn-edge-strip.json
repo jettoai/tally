@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-edge-strip",
+  "items": [
+    { "id": "rn-edge-strip", "decision": "列出", "impact": "新功能", "kind": "新功能",
+      "basis": "The pinned view had three styles; none was a narrow strip that stays on a screen edge and opens each provider's accounts on hover.",
+      "title": "A new pinned style, Edge strip: a narrow bar on the right edge of the screen with one ring each for Claude and Codex. Point at a ring to see every account's weekly figure. Turn it on in Settings, under Pinned window.",
+      "rejudge": [{ "term": "Claude", "conclusion": "Kept: the ring is labelled with this provider's name, so the reader needs it to know which ring is which." }] }
+  ]
+}

@@ -177,8 +177,8 @@ func runProcessTreeLineChecks() {
                                    listeningPorts: [3000, 5173, 8080],
                                    portNames: [3000: "next-server", 5173: "node"])
     // THE PORTS ARE WHAT GIVE WAY, SO THE RULE IS A LADDER RATHER THAN A BUDGET. The card offers
-    // these to `ViewThatFits` beside an identity that asks for room first
-    // (`SessionCardView.sessionIdentityRow`), so which rung is drawn is decided by the real font at
+    // these to `SessionCardPorts`, which draws the first that fits in its column
+    // (`SessionMachineRow`), so which rung is drawn is decided by the real font at
     // the real width, and all this rule owns is the order and the spellings.
     check("the ports are offered most informative first, names going from the right",
           ProcessTree.portsSpellings(holding) == [
@@ -310,6 +310,8 @@ func runProcessTreeLineChecks() {
         .compactMap { try? String(contentsOfFile: $0, encoding: .utf8) }.joined()
     let boardCardSource = (try? String(contentsOfFile: "Tally/Views/SessionCardView.swift",
                                        encoding: .utf8)) ?? ""
+    let machineSource = (try? String(contentsOfFile: "Tally/Views/SessionMachineSection.swift",
+                                     encoding: .utf8)) ?? ""
     let boardSource = (try? String(contentsOfFile: "Tally/Views/SessionBoardView.swift",
                                    encoding: .utf8)) ?? ""
     // Both halves of the store, which was split at the repo's line cap: the sampling pass and the
@@ -319,7 +321,7 @@ func runProcessTreeLineChecks() {
                  "Tally/Stores/ProcessFootprintTiming.swift", "Tally/Core/FootprintMachineRead.swift"]
         .compactMap { try? String(contentsOfFile: $0, encoding: .utf8) }.joined()
     check("the four sources this suite reads are readable",
-          !cardSource.isEmpty && !boardCardSource.isEmpty && !boardSource.isEmpty
+          !cardSource.isEmpty && !boardCardSource.isEmpty && !machineSource.isEmpty && !boardSource.isEmpty
               && !storeSource.isEmpty)
     // THE FAST BEAT IS PAID FOR BY THE PAGE THAT SHOWS IT, and the page is still what asks for it.
     // What changed is what happens when it stops asking: the pass now goes on at a tenth of the
@@ -353,10 +355,13 @@ func runProcessTreeLineChecks() {
     check("the ports are read on a slower beat than the tree and its CPU",
           storeSource.contains("ticks % Self.portsEveryNTicks == 0")
               && storeSource.contains("static let portsEveryNTicks = 3"))
-    // A card in its own slot, drawn on every card whether or not it has numbers: a card that
-    // dropped the row would stand shorter than the ones beside it (`sessionCardLine`).
-    check("the card gives the footprint a line of its own, on every card",
-          boardCardSource.contains("sessionCardLine { sessionFootprint }"))
+    // The footprint's figures are columns of the window's load line, in a fixed order, each holding
+    // its place when empty so the rows line up down the list (`SessionMachineRow.figure`).
+    check("the load line gives each footprint figure a column of its own",
+          machineSource.contains("figure(segments, .processes, width: 48)")
+              && machineSource.contains("figure(segments, .cpu, width: 70)")
+              && machineSource.contains("figure(segments, .memory, width: 58)")
+              && machineSource.contains("Color.clear"))
     // The plurals are decided where the bundle is; the shape of the line is decided in the pure
     // function above, which is why this suite can state it at all.
     check("the card asks for the words and the pure rule builds the line",
@@ -496,41 +501,37 @@ func runProcessTreeLineChecks() {
     // is otherwise drawn from: that string being nil is how the card knows it has nothing at all to
     // say yet and turns a spinner instead (`sessionIsLoading`), so a session that had published
     // only a port would have kept spinning forever.
-    check("the ports are drawn beside the identity rather than written into it",
-          boardCardSource.contains("return joined([account, row.model, row.effort])")
-              && boardCardSource.contains("sessionCardLine { sessionIdentityRow }")
-              && boardCardSource.contains("!row.isReporting && sessionIdentityLine == nil"))
+    check("the ports are their own column of the window's one-line load row, never written into another figure",
+          machineSource.contains("SessionCardPorts(spellings: ports)")
+              && machineSource.contains("figure(segments, .processes, width: 48)")
+              && machineSource.contains(".frame(width: 104, height: 14)"))
     // THE IDENTITY ASKS FOR ROOM FIRST AND THE PORTS TAKE WHAT IS LEFT (Albert, 2026-09-28): the
     // identity carries the higher priority, and the ports are a `ViewThatFits` over non-truncating
     // spellings whose last candidate is empty, for a card whose identity alone fills the line.
     // Read off the row itself: the headline above keeps a `Spacer(minLength: 6)` of its own.
-    let identityRow = boardCardSource.components(separatedBy: "private var sessionIdentityRow")
-        .dropFirst().first?.components(separatedBy: "private var sessionIdentityLine").first ?? ""
     let portsView = ((try? String(contentsOfFile: "Tally/Views/SessionCardFootprint.swift",
                                   encoding: .utf8)) ?? "")
         .components(separatedBy: "struct SessionCardPorts: View {").dropFirst().first ?? ""
-    check("…the ports giving way for the identity rather than the other way round",
-          identityRow.contains(".lineLimit(1).truncationMode(.tail).layoutPriority(1)")
-              && portsView.contains(".frame(minWidth: 0, maxWidth: .infinity, alignment: .trailing)")
+    check("…the ports taking what the row leaves, as the widest spelling that fits whole",
+          portsView.contains(".frame(minWidth: 0, maxWidth: .infinity, alignment: .trailing)")
               && portsView.contains("spellings.first { (widths[$0] ?? .infinity) <= room }")
               && portsView.contains("if let chosen { Self.label(chosen) }")
               && portsView.contains(".lineLimit(1).fixedSize()")
-              && !boardCardSource.contains("layoutPriority(-1)")
-              && !identityRow.contains("Spacer(minLength: 6)"))
+              && !boardCardSource.contains("layoutPriority(-1)"))
     // TALLY-8Z: the card is laid out on every reading, and a `ViewThatFits` measures every
     // candidate on every pass. The candidates are hidden texts measured for their widths, and the
     // one spelling drawn is the first that fits.
     check("…and the candidates are measured for their widths, with one spelling drawn",
-          identityRow.contains("SessionCardPorts(spellings: spellings)")
-              && !(identityRow + portsView).contains("ViewThatFits {")
-              && !(identityRow + portsView).contains("ViewThatFits(")
+          machineSource.contains("SessionCardPorts(spellings: ports)")
+              && !(machineSource + portsView).contains("ViewThatFits {")
+              && !(machineSource + portsView).contains("ViewThatFits(")
               && portsView.contains("Self.label(spelling).hidden()")
               && portsView.contains(".onGeometryChange(for: CGFloat.self, of: \\.size.width) { widths[spelling] = $0 }")
               && portsView.contains(".onGeometryChange(for: CGFloat.self, of: \\.size.width) { room = $0 }"))
     check("…and no candidate list is left on this row to choose between them",
           !boardCardSource.contains("identityRow(ports:"))
     check("…and a listener told every name and every port the row had no room for",
-          boardCardSource.contains(".accessibilityLabel(sessionPortsSpoken")
+          machineSource.contains(".accessibilityLabel(card.sessionPortsSpoken")
               && cardSource.contains("ProcessTree.portsSpoken(footprint)"))
     check("…asked of the same pure rule the assertions above state",
           cardSource.contains("ProcessTree.portsSpellings(footprint)"))
@@ -541,7 +542,7 @@ func runProcessTreeLineChecks() {
           !ruleSource.isEmpty
               && !(cardSource + ruleSource + boardCardSource).contains("portsBudget")
               && !(cardSource + ruleSource + boardCardSource).contains("portsWidth"))
-    check("…drawn in the monospaced digits every other figure on the card uses",
-          boardCardSource.contains(".font(.caption2.monospacedDigit()).foregroundStyle"
-                                   + "(.tertiary)"))
+    check("…drawn in the monospaced digits every other figure on the row uses",
+          portsView.contains(".font(.caption2.monospacedDigit()).foregroundStyle(.tertiary)")
+              && machineSource.contains(".font(.caption2.monospacedDigit()).foregroundStyle(.secondary)"))
 }

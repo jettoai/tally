@@ -72,22 +72,18 @@ func runRebalanceChecks() {
     check("a session waiting on a person is not rebalanced", target(blocked: true) == nil)
     check("…and the same session is, once it is not", target(blocked: false)?.id == "B")
 
-    // WHICH KIND OF WAIT, asked through the real classification rather than a literal Bool. The
-    // board's word `blocked` is one answer to two situations and only one of them is a person
-    // (SessionStateSync.swift); this mover waits 120 seconds for silence, and the soft one is fired
-    // about sixty seconds INTO that silence, so reading the word turned the rebalance off outright
-    // on every machine with the notification hook installed (codex review of e52a436).
+    // WHICH KIND OF WAIT. Since window-state pack D the state judge (Rust) decides it: a soft idle
+    // prompt never raises `blocked` (the old trap this check used to pin), and only a dialog the
+    // registry confirms is somebody being waited for. The ticks below are what that judge publishes
+    // for the two notices (a confirmed dialog is `blocked` with `wait` hard).
     func waitingTick(_ type: String?) -> SessionTick {
-        let wait = userWait(notificationType: type)
-        return SessionTick(state: supervisedSessionState(wait: wait, hasTranscript: true,
-                                                         quiet: true),
-                           quiet: .quiet, wait: wait)
+        let confirmed = userWait(notificationType: type) == .hard
+        return SessionTick(state: confirmed ? .blocked : .idle, quiet: .quiet, wait: confirmed ? .hard : nil)
     }
     let idlePrompt = waitingTick("idle_prompt")
     let permission = waitingTick("permission_prompt")
-    check("the board calls a quiet session with an idle prompt blocked, which is the trap",
-          idlePrompt.state == .blocked)
-    check("…but nobody is being waited for there", !idlePrompt.waitingOnPerson)
+    check("a quiet session with an idle prompt reads idle, not blocked", idlePrompt.state == .idle)
+    check("…and nobody is being waited for there", !idlePrompt.waitingOnPerson)
     check("…while a permission prompt is somebody being waited for", permission.waitingOnPerson)
     check("so a session carrying only an idle prompt is rebalanced",
           target(blocked: idlePrompt.waitingOnPerson)?.id == "B")
@@ -99,7 +95,8 @@ func runRebalanceChecks() {
     check("…and so does one this build has never heard of",
           waitingTick("some_future_prompt").waitingOnPerson)
     check("exactly one notification type is soft, which is the whole of what was narrowed",
-          softWaitNotificationTypes == ["idle_prompt"])
+          notificationHookMatcher.split(separator: "|").map(String.init)
+              .filter { !noticeIsHard(kind: $0) } == ["idle_prompt"])
 
     // AND THROUGH THE REAL PUBLISHER, because everything above builds a `SessionTick` by hand and
     // therefore says nothing about the one place that fills the field in. A mutant that re-derived
@@ -108,48 +105,103 @@ func runRebalanceChecks() {
     // regression this narrowing repaired, arriving through the publisher instead of the caller.
     let stateDir = FileManager.default.temporaryDirectory
         .appendingPathComponent("tally-rebalance-wait-\(UUID().uuidString)")
-    let projectDir = FileManager.default.temporaryDirectory
-        .appendingPathComponent("tally-rebalance-wait-tx-\(UUID().uuidString)")
+    let configHome = FileManager.default.temporaryDirectory
+        .appendingPathComponent("tally-rebalance-wait-cfg-\(UUID().uuidString)")
+    let projectDir = configHome.appendingPathComponent("projects/p")
     try? FileManager.default.createDirectory(at: projectDir, withIntermediateDirectories: true)
+    try? FileManager.default.createDirectory(at: configHome.appendingPathComponent("sessions"),
+                                             withIntermediateDirectories: true)
     defer {
         try? FileManager.default.removeItem(at: stateDir)
-        try? FileManager.default.removeItem(at: projectDir)
+        try? FileManager.default.removeItem(at: configHome)
     }
-    /// One tick of the real publisher for a session holding a notice of `type`.
+    /// One tick of the real publisher for a session holding a notice of `type`, whose Claude Code
+    /// registry says `registryStatus` (and `waitingFor` while it is `waiting`).
     ///
-    /// The transcript is backdated two minutes so the quiet reading is the one the soft wait needs
-    /// to reach `blocked` at all (`supervisedSessionState` only lets a soft wait upgrade silence),
-    /// and the notice is stamped NOW so nothing in the file can read as an answer to it.
-    func published(_ type: String) -> SessionTick {
-        let pid = "rb-\(type)"
+    /// The notice is stamped NOW so nothing in the file can read as an answer to it. The state judge
+    /// (Rust) confirms a dialog from the registry only, so the permission case lays a registry that
+    /// says `waiting`; the idle prompt is the same notice over a registry that says `idle`.
+    ///
+    /// `registryStatus` nil leaves the registry file out (the unreadable case), `noticeAge` is how long
+    /// ago the notice fired, `version` is the build the registry names, and `burstAgo` a keyboard burst
+    /// after it. `tag` keeps one scenario's notice file from being another's.
+    func published(_ type: String, registryStatus: String?, waitingFor: String? = nil,
+                   version: String = "2.1.337", noticeAge: TimeInterval = 0,
+                   burstAgo: TimeInterval? = nil, tag: String = "") -> SessionTick {
+        let pid = "rb-\(type)\(tag)"
+        let child = registryStatus == nil ? 70002 : 70001
         let file = projectDir.appendingPathComponent("\(pid).jsonl")
         let line = "{\"type\":\"assistant\",\"isSidechain\":false,"
             + "\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"done\"}]}}"
         try? line.write(to: file, atomically: true, encoding: .utf8)
         try? FileManager.default.setAttributes(
             [.modificationDate: Date().addingTimeInterval(-120)], ofItemAtPath: file.path)
-        writeUserNotice(UserNotice(message: "", at: Date(), type: type), pid: pid, dir: stateDir)
+        if let registryStatus {
+            var registry: [String: Any] = ["pid": child, "status": registryStatus, "version": version,
+                                           "statusUpdatedAt": Int((Date().timeIntervalSince1970 - 5) * 1000)]
+            if let waitingFor { registry["waitingFor"] = waitingFor }
+            try? JSONSerialization.data(withJSONObject: registry)
+                .write(to: configHome.appendingPathComponent("sessions/\(child).json"))
+        }
+        writeUserNotice(UserNotice(message: "", at: Date().addingTimeInterval(-noticeAge), type: type),
+                        pid: pid, dir: stateDir)
         var watcher = TranscriptWatcher(projectDir: projectDir,
                                         since: Date().addingTimeInterval(-600), resumeID: pid)
         var writer = SessionStateWriter()
         return syncSessionState(&writer, pid: pid,
                                 project: PickProject(name: "p", path: projectDir.path),
-                                accountID: "claude:.claude", childPid: nil, model: nil,
+                                accountID: "claude:.claude", childPid: child, model: nil,
                                 supervisorVersion: nil,
-                                watcher: &watcher, keyboardBurstAt: nil, dir: stateDir)
+                                watcher: &watcher,
+                                keyboardBurstAt: burstAgo.map { Date().addingTimeInterval(-$0) },
+                                dir: stateDir)
     }
-    let publishedIdle = published("idle_prompt")
-    let publishedPermission = published("permission_prompt")
-    check("the publisher still draws an idle session with an idle prompt as blocked",
-          publishedIdle.state == .blocked)
-    check("…and hands the movers the soft wait it actually decided",
-          publishedIdle.wait == .soft && !publishedIdle.waitingOnPerson)
+    let publishedIdle = published("idle_prompt", registryStatus: "idle")
+    let publishedPermission = published("permission_prompt", registryStatus: "waiting",
+                                        waitingFor: "permission prompt")
+    check("the publisher draws an idle session with an idle prompt as idle, not blocked",
+          publishedIdle.state == .idle)
+    check("…and hands the movers no wait at all",
+          publishedIdle.wait == nil && !publishedIdle.waitingOnPerson)
     check("…so that session is rebalanced off a dying account",
           target(blocked: publishedIdle.waitingOnPerson)?.id == "B")
-    check("a permission prompt comes back from the same publisher as a hard wait",
+    check("a confirmed permission dialog comes back from the same publisher as a hard wait",
           publishedPermission.wait == .hard && publishedPermission.waitingOnPerson)
     check("…and that session is left where it stands",
           target(blocked: publishedPermission.waitingOnPerson) == nil)
+
+    // WHAT THE JUDGE'S CARD LETS GO OF, A RESTART MUST NOT (收線審 f75bce1). The card confirms a dialog
+    // only from a registry it can vouch for and lets an unconfirmed notice lapse after 60s, so these
+    // ticks read `waitingOnPerson == false` while a permission or question dialog may still be on
+    // screen, and a restart there answers it by destroying it. The mover asks `holdsRestart`.
+    // Hand-written expectation: before the judge existed, a hard notice with an unreadable registry
+    // held the mover for as long as the conversation stood still and nobody typed.
+    let noRegistryOld = published("permission_prompt", registryStatus: nil, noticeAge: 600, tag: "-noreg")
+    check("a permission notice 600s old with no registry to read holds the mover, though the card lapsed",
+          !noRegistryOld.waitingOnPerson && noRegistryOld.holdsRestart
+              && target(blocked: noRegistryOld.holdsRestart) == nil)
+    let unknownLabel = published("permission_prompt", registryStatus: "waiting",
+                                 waitingFor: "some future label", tag: "-label")
+    check("a registry saying waiting with a label this build does not know holds the mover",
+          unknownLabel.holdsRestart && target(blocked: unknownLabel.holdsRestart) == nil)
+    let oldBuild = published("permission_prompt", registryStatus: "waiting",
+                             waitingFor: "permission prompt", version: "2.1.279", tag: "-old")
+    check("a registry saying waiting from a build older than 2.1.280 holds the mover",
+          oldBuild.holdsRestart && target(blocked: oldBuild.holdsRestart) == nil)
+    let noVersion = published("permission_prompt", registryStatus: "waiting",
+                              waitingFor: "permission prompt", version: "", tag: "-nover")
+    check("…and so does one that names no version at all",
+          noVersion.holdsRestart && target(blocked: noVersion.holdsRestart) == nil)
+    // The controls: the same unreadable registry is not a hold once the notice is answered or soft.
+    let typedSince = published("permission_prompt", registryStatus: nil, noticeAge: 600,
+                               burstAgo: 100, tag: "-typed")
+    check("an unreadable registry plus a keyboard burst since the notice is not a hold",
+          !typedSince.holdsRestart && target(blocked: typedSince.holdsRestart)?.id == "B")
+    let softNoReg = published("idle_prompt", registryStatus: nil, noticeAge: 600, tag: "-soft")
+    check("an unreadable registry under a soft idle prompt is not a hold",
+          !softNoReg.holdsRestart && target(blocked: softNoReg.holdsRestart)?.id == "B")
+    check("a confirmed dialog and an idle session read the same through the new name",
+          publishedPermission.holdsRestart && !publishedIdle.holdsRestart)
 
     // THE ROLL CALL, WHICH OUTRANKS THE MTIME BESIDE IT (2026-08-21). `isQuiet` decides dispatched
     // work is over after `subagentIdleSeconds` of nothing being written under `subagents/`, and a
@@ -199,8 +251,9 @@ func runRebalanceChecks() {
     // was "the transcript is bound", and that stranded every brand new session on a dying account -
     // a launch that never asked to resume anything has nothing to lose by moving, because
     // `relaunchArgs` hands the move exactly the args a fresh start would have got anyway.
-    check("a launch that never asked to resume is carried by definition",
-          carryableSession(launchArgs: ["--model", "fable"], sessionLocated: false))
+    check("a launch that never asked to resume is NOT carried until a witness located it (c11)",
+          !carryableSession(launchArgs: ["--model", "fable"], sessionLocated: false)
+              && carryableSession(launchArgs: ["--model", "fable"], sessionLocated: true))
     check("a launch asking to continue is not, until its transcript is bound",
           !carryableSession(launchArgs: ["--continue", "--model", "fable"], sessionLocated: false))
     check("and is once it is", carryableSession(launchArgs: ["--continue"], sessionLocated: true))
@@ -266,10 +319,11 @@ func runRebalanceChecks() {
           autoFollowEnabled(args: ["--", "--no-follow"]))
     // The carry classification too: a prompt mentioning `--continue` must not make a brand new
     // session look like a resumed one it has to protect.
-    check("a resume flag after the marker does not make a session look resumed",
-          carryableSession(launchArgs: ["--", "--continue"], sessionLocated: false))
+    check("a resume flag after the marker does not make a session look resumed (located: movable)",
+          !resumeSelectors(["--", "--continue"]).continues && !resumeSelectors(["--", "--continue"]).picked
+              && carryableSession(launchArgs: ["--", "--continue"], sessionLocated: true))
     check("nor a print flag make it unmovable",
-          carryableSession(launchArgs: ["--", "-p"], sessionLocated: false))
+          !resumeSelectors(["--", "-p"]).print && carryableSession(launchArgs: ["--", "-p"], sessionLocated: true))
     // The slice itself, including the case that has no marker at all.
     check("with no marker the whole vector is options",
           optionsOnly(["--model", "fable"]) == ["--model", "fable"])
@@ -744,7 +798,7 @@ func runRebalanceChecks() {
 
     // The decision is reachable in a test; its placement in the tick is not, so the source carries
     // it (the technique the follow dead end, the fuse carry, and the self-update fold all use).
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     check("the supervisor source is readable from the rebalance checks", !loop.isEmpty)
     func at(_ needle: String) -> Int? {
         loop.range(of: needle).map { loop.distance(from: loop.startIndex, to: $0.lowerBound) }

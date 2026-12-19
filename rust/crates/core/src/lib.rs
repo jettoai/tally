@@ -6,8 +6,13 @@ mod iso;
 mod line;
 pub mod scan;
 pub mod tokenstats;
+pub mod accounts;
 pub mod git;
+pub mod inbox;
 pub mod reap;
+pub mod shared_file;
+pub mod subagent_activity;
+pub mod edge_strip;
 
 pub use line::{read_line, TallyNeedles};
 

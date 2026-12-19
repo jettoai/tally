@@ -48,7 +48,7 @@ func runRestartOwedChecks() {
     let zero = SessionAgentsRecord(live: [], trusted: true, updatedAt: owedLaunch, background: 0)
     let busy = SessionAgentsRecord(live: [], trusted: true, updatedAt: owedLaunch, background: 2)
     let reply = #"{"parentUuid":"p","isSidechain":false,"message":{"model":"claude-opus-5-5","role":"assistant","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn"},"type":"assistant","uuid":"b0a1c2d3-0000-4000-8000-00000000b001","timestamp":"2026-10-02T01:31:00.000Z","sessionId":"a00788bd-c439-42a6-912c-19955ed5c1ab"}"#
-    let idleLine = "[tally] Tally restarted Claude Code (self-update). Re-arm any monitors you had running and pick up pending work; if nothing was running, no action is needed."
+    let idleLine = "[tally] Tally restarted Claude Code (self-update). Re-arm monitors and resume pending work, if any; if you were waiting on the user, repost the question or acceptance link."
     func offer(_ note: RestartNote?, _ w: TranscriptWatcher) -> CapResumeState.Offer? {
         restartWakeOffer(state: RestartWakeState(), spawnedByTally: true, resumesConversation: true,
                          note: note, launchedAt: owedLaunch, notice: nil, answeredAt: nil,

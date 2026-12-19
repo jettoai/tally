@@ -92,6 +92,11 @@ func runPositionalChecks(account movedTo: Snapshot.Account) {
     check("a --resume with no value names nothing and leaves the next flag alone",
           resume(["--resume", "--model", "opus"])?.id == nil
               && resume(["--resume", "--model", "opus"])?.args == ["--model", "opus"])
+    check("an inline --resume=<id> is the name too, and a bare one beside it keeps its next flag",
+          resume(["--resume=\(uuid)", "--model", "opus"])?.id == uuid
+              && resume(["--resume=\(uuid)", "--model", "opus"])?.args == ["--model", "opus"]
+              && resume(["--resume", "--name", "x"])?.id == nil
+              && resume(["--resume", "--name", "x"])?.args == ["--name", "x"])
     check("a hand-typed --continue is the default already and goes",
           resume(["-c", "--model", "opus"])?.id == nil
               && resume(["--continue", "--model", "opus"])?.args == ["--model", "opus"])
@@ -107,6 +112,10 @@ func runPositionalChecks(account movedTo: Snapshot.Account) {
     check("two names are refused, not guessed at",
           refusal([uuid, "other"]) == .moreThanOneName([uuid, "other"])
               && refusal(["--resume", uuid, "other"]) == .moreThanOneName([uuid, "other"]))
+    check("two hand-typed session flags are refused, not the second silently dropped",
+          refusal(["--resume", uuid, "--resume", "other"]) == .moreThanOneName([uuid, "other"])
+              && refusal(["--resume", uuid, "-r", "other"]) == .moreThanOneName([uuid, "other"])
+              && refusal(["-r", uuid, "--model", "opus", "-r", "other"]) == .moreThanOneName([uuid, "other"]))
     check("…and the refusal says how to type it",
           ResumeArgError.moreThanOneName(["a", "b"]).message.contains("usage: tally resume [session-id]"))
 
@@ -165,10 +174,17 @@ func runPositionalChecks(account movedTo: Snapshot.Account) {
         check("Tally's own \"\(injected)\" is known to take no value",
               childFlagArity(injected) == .zero)
     }
-    for injected in ["--model", "--effort", "--fallback-model", "--permission-mode", "--resume"] {
+    for injected in ["--model", "--effort", "--fallback-model", "--permission-mode"] {
         check("Tally's own \"\(injected)\" is known to take one value",
               childFlagArity(injected) == .one)
     }
+    // `--resume` is the optional-value one (`[value]`): bare, it opens the picker (B-5891).
+    for injected in ["--resume", "-r"] {
+        check("\"\(injected)\" takes a value only when a non-flag follows",
+              childFlagArity(injected) == .optional)
+    }
+    check("the optional-value flags are in neither of the other sets",
+          optionalValueChildFlags.isDisjoint(with: zeroValueChildFlags.union(variadicChildFlags)))
 
     // The same boundary, for the two readers next door. `flagValue` answers with the flag the user
     // ASKED for, not one they mentioned.
@@ -185,7 +201,7 @@ func runPositionalChecks(account movedTo: Snapshot.Account) {
     // The supervisor strips Tally's OWN flags from the vector it hands the child, and that line is
     // only reachable with a real child, so the source carries it. It is the same edit as every other
     // one here: a `--no-handoff` past the marker is a word the user wrote, not a flag to consume.
-    let loopSource = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loopSource = supervisorAllFiles()
     check("the supervisor source is readable from the relaunch checks", !loopSource.isEmpty)
     check("the supervisor drops its own flags from the options only",
           loopSource.contains(#"removingOption(removingOption(args, "--no-handoff"), "--no-follow")"#))

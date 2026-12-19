@@ -12,8 +12,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)/run
-swiftc -o "$out" tests/logincheck/main.swift \
-  Tally/Core/LoginStatusCommand.swift Tally/Core/RenewLoginCommand.swift Tally/Core/CLIRunner.swift Tally/Core/CLISearchPath.swift Tally/Core/ClaudeStableExecutable.swift \
+export PATH="$HOME/.cargo/bin:$PATH"
+export MACOSX_DEPLOYMENT_TARGET=14.0
+# KnownAccounts.swift asks the Rust roster, so the UniFFI library comes along.
+cargo build --quiet --locked --manifest-path rust/Cargo.toml -p tally_ffi
+swiftc -import-objc-header rust/include/tally_uniffi.h -L rust/target/debug -ltally_ffi -o "$out" rust/generated/swift/tally_ffi.swift Tally/Core/RemovedHomes.swift tests/logincheck/main.swift \
+  Tally/Core/LoginStatusCommand.swift Tally/Core/RenewLoginCommand.swift Tally/Core/CLIRunner.swift Tally/Core/AccountOperationTiming.swift Tally/Core/CLISearchPath.swift Tally/Core/ClaudeStableExecutable.swift \
   Tally/Core/LoginProbeGate.swift \
   Tally/Core/KnownAccounts.swift Tally/Providers/ProviderModels.swift \
   Tally/Core/AccountRowCarry.swift

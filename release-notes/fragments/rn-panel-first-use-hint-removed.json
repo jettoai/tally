@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-panel-first-use-hint-removed",
+  "items": [
+    { "id": "rn-panel-first-use-hint-removed", "decision": "收進內部", "impact": "外觀細節", "reason": "Drops the one-time panel hint about the bars; the bars and the rest of the panel are unchanged." }
+  ]
+}

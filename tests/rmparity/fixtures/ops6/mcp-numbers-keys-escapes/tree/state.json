@@ -1,0 +1,2 @@
+{"zz": 1, "Zz": 2, "a_b": [1.0, 2.50, -0, 1e2, 12345678901234567890], "path": "/a/b\/c", "café": "x", "中文": {"k": null, "t": true},
+ "mcpServers": {"tally": {"type":"stdio","command":"/Applications/Tally.app/Contents/MacOS/tally","args":["mcp-serve"],"env":{}}}}

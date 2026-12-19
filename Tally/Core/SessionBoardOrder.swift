@@ -89,7 +89,9 @@ enum SessionBoardOrder {
         var seat = moved.makeIterator()
         let onScreen = Set(visible)
         let next = universe.map { onScreen.contains($0) ? (seat.next() ?? $0) : $0 }
-        return next == deduped(manualKeys) ? nil : next
+        // Not compared with the saved order: the rows on screen DID move (`moved != visible`), and a
+        // project that joined after the page opened may sit elsewhere than its saved seat.
+        return next
     }
 
     /// One entry per project, first mention winning, and nothing blank. A blank key is not a

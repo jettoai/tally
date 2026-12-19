@@ -35,6 +35,9 @@ final class LimitResetStore {
     /// Per Claude account, whether its flag cache opens the press path
     /// (`claudeLimitResetPressPathOpen`); absent reads as closed.
     private(set) var pathOpen: [String: Bool] = [:]
+    /// Per Claude account, what Claude Code saved about its resets (`claudeLocalResetFacts`), for
+    /// the list row's mark only: no decision here or in the supervisor reads it.
+    private(set) var localFacts: [String: ClaudeLocalResetFacts] = [:]
 
     private init() {
         settings = readLimitResetSettings()
@@ -94,26 +97,38 @@ final class LimitResetStore {
             if self.records != read.records { self.records = read.records }
             if self.flagsOff != read.flags.off { self.flagsOff = read.flags.off }
             if self.pathOpen != read.flags.pathOpen { self.pathOpen = read.flags.pathOpen }
+            if self.localFacts != read.flags.facts { self.localFacts = read.flags.facts }
         }
     }
 
     @ObservationIgnored private var flagsGeneration = 0
 
     /// Each Claude account's two reset flags, from the `.claude.json` Claude Code keeps beside its
-    /// config (`claudeStateFile`). Local, zero-credential, and only those two keys are read; the
-    /// file also holds personal fields, which are parsed past and never kept. One parse per file.
+    /// config (`claudeStateFile`), plus the display-only reset facts beside them
+    /// (`claudeLocalResetFacts`). Local and zero-credential; the file also holds personal fields,
+    /// which are parsed past and never kept. One parse per file.
     nonisolated private static func readFlags(homes: [(String, String)])
-        -> (off: [String: Bool], pathOpen: [String: Bool]) {
+        -> (off: [String: Bool], pathOpen: [String: Bool], facts: [String: ClaudeLocalResetFacts]) {
         var off: [String: Bool] = [:]
         var open: [String: Bool] = [:]
+        var facts: [String: ClaudeLocalResetFacts] = [:]
         for (id, home) in homes {
             guard let raw = try? Data(contentsOf: claudeStateFile(forConfigDir:
                                                         URL(fileURLWithPath: home))) else { continue }
-            let features = claudeCachedFeatures(inState: raw)
+            let root = claudeStateRoot(raw)
+            let features = claudeCachedFeatures(root: root)
             open[id] = claudeLimitResetPressPathOpen(features: features)
             if let flagsOff = claudeLimitResetFlagsOff(features: features) { off[id] = flagsOff }
+            facts[id] = claudeLocalResetFacts(root: root, now: Date())
         }
-        return (off, open)
+        return (off, open, facts)
+    }
+
+    /// What Claude Code saved about this account's resets, for the list row only. Empty facts when
+    /// nothing was read, which still lets the row quote a passed return date.
+    func localFacts(accountID: String, now: Date = Date()) -> ClaudeLocalResetFacts {
+        if DemoUsage.isActive { return DemoUsage.claudeLocalResetFacts(accountID: accountID, now: now) }
+        return localFacts[accountID] ?? ClaudeLocalResetFacts()
     }
 
     /// Whether this account's CLI takes a typed `/limit-reset`. Demo fixtures answer from the
@@ -130,6 +145,22 @@ final class LimitResetStore {
         if DemoUsage.isActive { return DemoUsage.limitReset(accountID: accountID)?.state ?? .unknown }
         return claudeResetState(observed: limitResetEffective(records[accountID], now: now),
                                 flagsOff: flagsOff[accountID])
+    }
+
+    /// What this account's granted resets read right now (`limitResetGrantsEffective` owns the
+    /// ageing), or nil when nothing worth showing has been read. Demo fixtures answer from the table.
+    func grants(accountID: String, now: Date = Date()) -> LimitResetGrants? {
+        let record = DemoUsage.isActive ? DemoUsage.limitReset(accountID: accountID, now: now)
+                                        : records[accountID]
+        return limitResetGrantsEffective(record, now: now)
+    }
+
+    /// This account's granted-resets stock as it stands now (`limitResetGrantStock`), which the list
+    /// row folds with what Claude Code saved. Demo fixtures answer from the table.
+    func grantStock(accountID: String, now: Date = Date()) -> GrantStock {
+        let record = DemoUsage.isActive ? DemoUsage.limitReset(accountID: accountID, now: now)
+                                        : records[accountID]
+        return limitResetGrantStock(record, now: now)
     }
 
     /// When this account's reset comes back, where a sentence named a date.
@@ -158,19 +189,15 @@ final class LimitResetStore {
     /// supervisor publishes.
     ///
     /// NEVER `state == .blocked` ON ITS OWN, which is the distinction memory
-    /// `tally-blocked-vs-dialog` records and the reason this is spelled out rather than read off
-    /// the state word: a soft `idle_prompt` is folded into `blocked` too, and a session that is
-    /// merely idle is exactly the one this feature wants to type into. The hard reading is the
-    /// notice TYPE (`userWait`, shared with the supervisor so there is one vocabulary).
-    ///
-    /// FAIL-OPEN TO "YES" for a blocked session that published no type, on the same rule
-    /// `notificationWaitsForUser` keeps: the cost of excluding a session that could have been typed
-    /// into is that a sibling gets the line, and the cost of the opposite is a slash command
-    /// answering somebody's permission dialog.
+    /// `tally-blocked-vs-dialog` records: a soft `idle_prompt` is folded into `blocked` too, and a
+    /// session that is merely idle is exactly the one this feature wants to type into. Rust reads
+    /// the notice TYPE first and the state word only when no type was published
+    /// (claude-state/src/notice.rs `blocks_limit_reset`), failing open to "yes" for a blocked
+    /// session with no type: excluding one costs a sibling the line, the opposite costs a slash
+    /// command answering somebody's permission dialog.
     private static func waitingOnPerson(_ row: SessionRosterStore.SessionRow) -> Bool {
         guard let record = row.record else { return false }
-        if let type = record.noticeType { return userWait(notificationType: type) == .hard }
-        return record.supervised == .blocked
+        return noticeBlocksLimitReset(state: record.supervised.rawValue, kind: record.noticeType)
     }
 
     // MARK: The preference
@@ -331,3 +358,23 @@ let limitResetPollInterval: TimeInterval = 2
 /// How long a card keeps showing what the press came to, matching the banked-reset outcome line
 /// beside it (`AccountCardView.startRedeem`).
 let limitResetOutcomeLinger: TimeInterval = 8
+
+extension DemoUsage {
+    /// The list row's saved-settings states (B-5647), on the fleet `-TallyDemoAccounts 14` pads out
+    /// (Claude 6 to 10), so one capture holds every mark beside the README nine, which stay as they
+    /// are. Here rather than in DemoUsage.swift for that file's size cap.
+    static func claudeLocalResetFacts(accountID: String, now: Date) -> ClaudeLocalResetFacts {
+        var facts = ClaudeLocalResetFacts(readAt: now.addingTimeInterval(-5 * 60))
+        switch accountID {
+        case "claude:demo-Claude 6":   // checked: an unused free reset, no count
+            (facts.holdsUnused, facts.unusedCheckedAt) = (true, now.addingTimeInterval(-50 * 60))
+        case "claude:demo-Claude 7":   // checked: none unused, free resets on
+            facts.cedarOn = true
+            (facts.holdsUnused, facts.unusedCheckedAt) = (false, now.addingTimeInterval(-3 * 3600))
+        case "claude:demo-Claude 8": facts.cedarOn = true   // free resets on, nothing read
+        case "claude:demo-Claude 9": facts.niftyOn = true   // weekly reset on, nothing read
+        default: break
+        }
+        return facts
+    }
+}

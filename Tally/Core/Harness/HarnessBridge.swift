@@ -71,7 +71,7 @@ enum HarnessBridge {
                 return HarnessHookResult(code: 0, output: nil, error: "")
             }
             var context: [String] = [], warning: [String] = []
-            var requiresApproval = false
+            var approvalReason: String?
             var rewritten: [String: Any]?
             let deadline = ProcessInfo.processInfo.systemUptime + entry.timeout
             for var item in inputs {
@@ -142,7 +142,8 @@ enum HarnessBridge {
                 }
                 if decision == "ask" {
                     guard eventName == "PreToolUse" else { throw HarnessError("Interactive source approvals are unsupported.") }
-                    requiresApproval = true
+                    // Keep evaluating the patch. A later hard denial takes precedence.
+                    if approvalReason == nil { approvalReason = reason }
                 } else if decision != nil && decision != "allow" {
                     throw HarnessError("Unknown source permission decision.")
                 }
@@ -160,10 +161,9 @@ enum HarnessBridge {
                     throw HarnessError("Legacy approval output requires explicit adaptation.")
                 }
             }
-            if requiresApproval {
-                return block(eventName, "Source hook requested interactive approval, which this Codex adapter does not support. "
-                    + "The operation remains blocked. Review the hook integration and the active Codex permissions separately; "
-                    + "Tally does not create approval tokens or open a native approval prompt.")
+            if let approvalReason {
+                let input = event["tool_input"] as? [String: Any]
+                return preToolDenial("ask", approvalReason, bash: tool == "Bash" ? input?["command"] as? String : nil)
             }
             return combined(eventName, context, warning, rewritten)
         } catch {
@@ -172,10 +172,20 @@ enum HarnessBridge {
     }
 
     static func block(_ event: String, _ reason: String) -> HarnessHookResult {
-        let output: [String: Any] = event == "PreToolUse"
-            ? ["hookSpecificOutput": ["hookEventName": event, "permissionDecision": "deny", "permissionDecisionReason": reason]]
-            : ["decision": "block", "reason": reason]
-        return HarnessHookResult(code: 0, output: output, error: "")
+        if event == "PreToolUse" { return preToolDenial("deny", reason, bash: nil) }
+        return HarnessHookResult(code: 0, output: ["decision": "block", "reason": reason], error: "")
+    }
+
+    // codex-hook owns the target. A payload cannot select another provider or
+    // claim that a native prompt is available. Codex would ignore a raw ask.
+    private static func preToolDenial(_ decision: String, _ reason: String, bash: String?) -> HarnessHookResult {
+        let result = harnessApproval(provider: "codex", decision: decision, reason: reason, interactive: false, bash: bash)
+        guard case .deny(let explanation) = result else {
+            return failure("PreToolUse", "This hook cannot open a native permission prompt.")
+        }
+        return HarnessHookResult(code: 0, output: ["hookSpecificOutput": [
+            "hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": explanation
+        ]], error: "")
     }
 
     static func combined(_ event: String, _ context: [String], _ warnings: [String],

@@ -22,13 +22,19 @@
 # what keeps this suite compiling a launch rather than a fleet.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export PATH="$PWD/tests/bin:$PATH" # the swiftc shim: rebuilds only the sources that changed
+export PATH="$HOME/.cargo/bin:$PATH"
+export MACOSX_DEPLOYMENT_TARGET=14.0
+# CodexLaunchArgs.swift reads a launch through the Rust core (claude-state codex::launch_args), so the
+# harness links it the way the CLI does.
+cargo build --quiet --locked --manifest-path rust/Cargo.toml -p tally_ffi
 out=$(mktemp -d)/run
-swiftc -o "$out" tests/smartpick/main.swift tests/smartpick/launchchecks.swift \
+swiftc -I rust/include -L rust/target/debug -o "$out" rust/generated/swift/tally_ffi.swift tests/smartpick/main.swift tests/smartpick/launchchecks.swift \
   tests/smartpick/conversationchecks.swift tests/smartpick/reservechecks.swift \
   tests/smartpick/codexstartchecks.swift tests/smartpick/comfortchecks.swift tests/smartpick/clearancechecks.swift \
-  tests/smartpick/loadchecks.swift tests/smartpick/sharedloginchecks.swift tests/smartpick/tiebreakchecks.swift \
-  TallyCLI/CodexStartMode.swift \
-  TallyCLI/Snapshot.swift Tally/Core/ClaudeStableExecutable.swift TallyCLI/CodexLaunchArgs.swift TallyCLI/AccountPick.swift TallyCLI/AccountPick+Handoff.swift \
+  tests/smartpick/loadchecks.swift tests/smartpick/sharedloginchecks.swift tests/smartpick/launchhomechecks.swift tests/smartpick/withdrawalchecks.swift tests/smartpick/removedrefusalchecks.swift Tally/Core/RemovedHomes.swift TallyCLI/RemovedHomesCheck.swift Tally/Core/AccountRevision.swift Tally/Core/LaunchHomes.swift Tally/Core/AccountIdentity.swift Tally/Core/UsageSnapshot.swift Tally/Core/RenewalIdentity.swift TallyCLI/LoginClaimCheck.swift Tally/Providers/ProviderModels.swift tests/smartpick/tiebreakchecks.swift \
+  TallyCLI/CodexStartMode.swift TallyCLI/CodexInitializationToken.swift \
+  TallyCLI/Snapshot.swift TallyCLI/AccountRevocation.swift Tally/Core/ClaudeStatePath.swift Tally/Core/ClaudeStableExecutable.swift TallyCLI/CodexLaunchArgs.swift Tally/Core/CodexModelFamily.swift TallyCLI/AccountPick.swift TallyCLI/AccountPick+Handoff.swift \
   TallyCLI/LaunchResume.swift TallyCLI/LastConversation.swift \
   TallyCLI/OpenTurn.swift TallyCLI/TranscriptSignals.swift \
   TallyCLI/AccountBinding.swift TallyCLI/AccountReserveReader.swift Tally/Core/AccountReserve.swift \

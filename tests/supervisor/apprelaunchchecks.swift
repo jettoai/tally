@@ -466,7 +466,7 @@ func runAppRelaunchChecks() {
 
     // The decision above is worth nothing if no tick asks it, and the supervisor loop is the one
     // caller. Asserted as source rather than run, the way the self-update's own ordering is.
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     check("the supervisor source is readable from this suite", !loop.isEmpty)
     check("the poll loop runs this station every tick",
           loop.contains("applyAppRelaunch(&appRelaunch, installed: installedVersion)"))
@@ -477,9 +477,9 @@ func runAppRelaunchChecks() {
     // deciding about different worlds - this station seeing the app alive under the old version
     // while the self-update beside it already read the new one (P2, 2026-09-05).
     check("…from one reading of the installed build, shared by every station that compares to it",
-          loop.contains("let installedVersion = supervisorBuildVersion()")
+          loop.contains("let (installedVersion, installedFloor) = installedBuild()")
               && loop.contains("uptime: childAge, home: account.launchHome,\n"
-                               + "                   installed: installedVersion)")
+                               + "               installed: installedVersion)")
               && loop.contains("home: plan.target.launchHome, installed: installedVersion)"))
     // The source with its comment lines taken out, the technique `supervisorfreshnesschecks` uses
     // for the same file: every rule here is also EXPLAINED in prose beside the code, and a count
@@ -488,7 +488,8 @@ func runAppRelaunchChecks() {
         .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
         .joined(separator: "\n")
     check("…and no station takes a second reading of its own inside that tick",
-          loopCode.components(separatedBy: "supervisorBuildVersion()").count - 1 == 2)
+          loopCode.components(separatedBy: "supervisorBuildVersion()").count - 1 == 1
+              && loopCode.components(separatedBy: "installedBuild()").count - 1 == 1)
 
     // MARK: - 31. A bundle swapped BETWEEN two readings inside one tick
 
@@ -547,7 +548,7 @@ func runAppRelaunchChecks() {
     check("…and one taken after it has both of them acting on the same new build",
           armed(installed: afterSwap) == "0.71.2" && upgrade(installed: afterSwap) == "0.71.2")
     check("and it carries the state across ticks rather than starting fresh",
-          loop.contains("var appRelaunch = AppRelaunchState()"))
+          loop.contains("let appRelaunch = AppRelaunchState()"))
     // Both places this process can replace itself read the arming, and `tally reload` is why the
     // second one matters: it is a request every supervisor answers in the same window, so a fold
     // left unguarded would exec every arming on the machine away at once.

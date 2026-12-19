@@ -1,0 +1,72 @@
+{
+  "model": "opus",
+  "env": {
+    "A": "1",
+    "B": "a/b"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(ls:*)"
+    ],
+    "deny": []
+  },
+  "hooks": {
+    "UserPromptExpansion": [
+      {
+        "matcher": "tally-switch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"/x/tally\" hook-switch"
+          },
+          {
+            "type": "mcp_tool",
+            "server": "tally",
+            "tool": "pick_account"
+          }
+        ]
+      },
+      {
+        "matcher": "tally-account",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "tally",
+            "tool": "pick_account"
+          },
+          {
+            "type": "command",
+            "command": "/Users/u/bin/my-hook.sh"
+          }
+        ]
+      },
+      {
+        "matcher": "tally-model",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"/x/tally\" hook-model --backstop"
+          }
+        ]
+      },
+      {
+        "matcher": "tally",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "tally",
+            "tool": "pick",
+            "input": {
+              "a": "b"
+            },
+            "timeout": 21600
+          },
+          {
+            "type": "command",
+            "command": "\"/Applications/Tally.app/Contents/MacOS/tally\" hook-tally --backstop"
+          }
+        ]
+      }
+    ]
+  }
+}

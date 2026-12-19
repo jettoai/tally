@@ -50,7 +50,8 @@ extension IntegrationsStore {
         /// The row's own title, through the same localized key the pane uses, so the sentence the
         /// user reads and the row they go looking for can never name it differently.
         let title: () -> String
-        let status: (IntegrationsStore) -> Status
+        /// nil = unknown (the file behind the word could not be read): the launch pass defers it.
+        let status: (IntegrationsStore) -> Status?
         let install: (IntegrationsStore) -> Void
         let remove: (IntegrationsStore) -> Void
         /// Whether what the install registers could actually run, asked before installing it.
@@ -78,7 +79,7 @@ extension IntegrationsStore {
     static var autoFollowComponents: [AutoFollowComponent] {
         [AutoFollowComponent(component: knockHookManifest,
                              title: { L("Claude quota warning") },
-                             status: { $0.knockHookStatus },
+                             status: { $0.knockHookAutoFollowStatus },
                              install: { $0.installKnockHooks() },
                              remove: { $0.removeKnockHooks() },
                              deliverable: { quotaKnockCLIDeliverable() && cliToolIsAppManaged() })]
@@ -104,7 +105,7 @@ extension IntegrationsStore {
     /// machine with no config homes, no manifest and no `tally` on its PATH.
     struct AutoFollowCandidate: Equatable {
         let component: String
-        let status: Status
+        let status: Status?
         let deliverable: Bool
     }
 
@@ -130,7 +131,10 @@ extension IntegrationsStore {
         let settled = Set(handled)
         var plan = AutoFollowPlan()
         for candidate in candidates where !settled.contains(candidate.component) {
-            guard candidate.status == .notInstalled else {
+            // UNKNOWN IS NEITHER SETTLED NOR INSTALLED: recording a guess about an unreadable file
+            // would outlive the permission problem and skip the install once it is fixed.
+            guard let status = candidate.status else { continue }
+            guard status == .notInstalled else {
                 plan.settle.append(candidate.component)
                 continue
             }

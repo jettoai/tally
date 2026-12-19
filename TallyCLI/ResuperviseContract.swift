@@ -127,6 +127,10 @@ let resuperviseCapResumeFlag = "--cap-resume"
 /// A session launched with `--spend-reserve` (B-1213): a bare flag, carried so an upgrade does not
 /// start holding a session its owner told to spend the reserve. Absent means it was not.
 let resuperviseSpendReserveFlag = "--spend-reserve"
+/// The move this exec continues (HandoffExit.swift): one opaque token Rust spells and reads, so the
+/// child the new image starts can report its end. Optional by construction: a build before it never
+/// writes it and an absent flag means the child is not reported as a resumed one.
+let resuperviseMovedFlag = "--moved"
 
 /// Written beside `--no-follow` by every build that opts a session out on the user's own word
 /// alone: a hand-typed --model or --effort, --no-follow, or TALLY_AUTO_FOLLOW=0 (B-1091). Builds
@@ -225,35 +229,6 @@ func decodePendingCap(_ raw: String) -> PendingCapRecovery? {
                               capScope: scope)
 }
 
-/// The pinned pair as a flag value: one JSON object naming only the axes that are pinned, so a pin
-/// on the model alone spells `{"model":"opus"}` rather than claiming an effort nobody chose. nil for
-/// a pin that says nothing, which writes no flag - the same thing an unpinned session writes.
-func encodeSessionModel(_ pin: SessionModelPin) -> String? {
-    guard !pin.isEmpty else { return nil }
-    var fields: [String: Any] = [:]
-    if let model = pin.model { fields["model"] = model }
-    if let effort = pin.effort { fields["effort"] = effort }
-    return encodeResuperviseFields(fields)
-}
-
-/// The pinned pair a previous build wrote, or none. Same standard of proof as the pending cap: a key
-/// that is PRESENT but not a usable axis value discards the whole pin rather than half of it, since
-/// half a pin is a session running one axis the user chose and one they did not. `isLaunchAxisValue`
-/// is asked here as well as at the command, because this value crossed a process boundary and the
-/// entrance check that refused it belongs to a build we cannot see (ProjectPolicy.swift). An empty
-/// object, or one naming only keys this build has never heard of, is no pin at all.
-func decodeSessionModel(_ raw: String) -> SessionModelPin? {
-    guard let object = decodeResuperviseFields(raw) else { return nil }
-    func axis(_ key: String) -> String?? {
-        guard let value = object[key] else { return .some(nil) }
-        guard let text = value as? String, isLaunchAxisValue(text) else { return nil }
-        return .some(text)
-    }
-    guard let model = axis("model"), let effort = axis("effort") else { return nil }
-    let pin = SessionModelPin(model: model, effort: effort)
-    return pin.isEmpty ? nil : pin
-}
-
 /// Cap resume's state as a flag value, epoch seconds like the pending cap. nil for an empty state,
 /// which writes no flag.
 func encodeCapResume(_ state: CapResumeState) -> String? {
@@ -262,6 +237,9 @@ func encodeCapResume(_ state: CapResumeState) -> String? {
         fields["at"] = offer.at.timeIntervalSince1970
         fields["conversation"] = offer.conversation
         fields["line"] = offer.line
+        // B-5936: a build that predates these two keys ignores them and reads an ordinary offer.
+        if offer.capWall { fields["capWall"] = true }
+        if let pending = offer.pendingAt { fields["pendingAt"] = pending.timeIntervalSince1970 }
     }
     if let last = state.lastCapAt { fields["lastCapAt"] = last.timeIntervalSince1970 }
     if let nudged = state.nudgedAt { fields["nudgedAt"] = nudged.timeIntervalSince1970 }
@@ -281,13 +259,14 @@ func decodeCapResume(_ raw: String) -> CapResumeState? {
     }
     guard let object = decodeResuperviseFields(raw),
           let last = seconds(object["lastCapAt"]), let nudged = seconds(object["nudgedAt"]),
-          let at = seconds(object["at"]) else { return nil }
+          let at = seconds(object["at"]), let pending = seconds(object["pendingAt"]) else { return nil }
     var offer: CapResumeState.Offer?
     if let at {
         guard let conversation = object["conversation"] as? String,
               isTranscriptSessionID(conversation),
               let line = object["line"] as? String, !line.isEmpty else { return nil }
-        offer = CapResumeState.Offer(at: at, conversation: conversation, line: line)
+        offer = CapResumeState.Offer(at: at, conversation: conversation, line: line,
+                                     capWall: object["capWall"] as? Bool == true, pendingAt: pending)
     } else if object["conversation"] != nil || object["line"] != nil {
         return nil
     }
@@ -312,7 +291,7 @@ func decodeCapResume(_ raw: String) -> CapResumeState? {
 /// which is what makes the round-trip tests assert a format rather than a dictionary ordering.
 /// Shared by the two flags that carry structured state, so neither can drift into a different
 /// spelling of the same idea.
-private func encodeResuperviseFields(_ fields: [String: Any]) -> String? {
+func encodeResuperviseFields(_ fields: [String: Any]) -> String? {
     guard let data = try? JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys]),
           let text = String(data: data, encoding: .utf8) else { return nil }
     return text
@@ -320,7 +299,7 @@ private func encodeResuperviseFields(_ fields: [String: Any]) -> String? {
 
 /// The other half: an argv token back to an object, or nil for anything that is not one (a value
 /// truncated by a shell, a JSON array, a shape from a build we do not know).
-private func decodeResuperviseFields(_ raw: String) -> [String: Any]? {
+func decodeResuperviseFields(_ raw: String) -> [String: Any]? {
     guard let data = raw.data(using: .utf8) else { return nil }
     return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
 }
@@ -340,7 +319,8 @@ func selfUpdateArgv(binary: String, id: String, label: String, home: String,
                     sessionModel: SessionModelPin? = nil, lastConversation: String? = nil,
                     capResume: CapResumeState? = nil, taskList: TaskListPin? = nil,
                     restartNote: RestartNote? = nil, spendReserve: Bool = false,
-                    modelRewrite: ModelGapLedger.Rewrite? = nil, args: [String]) -> [String] {
+                    modelRewrite: ModelGapLedger.Rewrite? = nil, movedToken: String? = nil,
+                    args: [String]) -> [String] {
     var argv = [binary, resuperviseCommand, "--id", id, "--label", label, "--home", home,
                 follow == .both ? "--follow" : "--no-follow"]
     if follow != .both {
@@ -377,6 +357,7 @@ func selfUpdateArgv(binary: String, id: String, label: String, home: String,
     if let modelRewrite, let encoded = encodeModelRewrite(modelRewrite) {
         argv += [resuperviseModelRewriteFlag, encoded]
     }
+    if let movedToken, !movedToken.isEmpty { argv += [resuperviseMovedFlag, movedToken] }
     return argv + ["--"] + args
 }
 
@@ -400,6 +381,7 @@ struct ResuperviseArgs {
     var restartNote: RestartNote?
     var spendReserve = false
     var modelRewrite: ModelGapLedger.Rewrite?
+    var movedToken: String?
     var handOptOut = false
     var followModel = false
     var followEffort = false
@@ -451,6 +433,7 @@ func parseResuperviseArgs(_ args: [String]) -> ResuperviseArgs {
         case resuperviseCapResumeFlag: parsed.capResume = decodeCapResume(value()); index += 2
         case resuperviseRestartNoteFlag: parsed.restartNote = decodeRestartNote(value()); index += 2
         case resuperviseModelRewriteFlag: parsed.modelRewrite = decodeModelRewrite(value()); index += 2
+        case resuperviseMovedFlag: parsed.movedToken = value().isEmpty ? nil : value(); index += 2
         // Re-validated rather than trusted: this value crossed a process boundary from a build we
         // cannot see, and it is about to name a file. Anything that is not an id is no memory, which
         // is the behaviour of every build that never wrote the flag.

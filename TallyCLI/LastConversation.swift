@@ -57,20 +57,66 @@ func lastConversationFile(cwd: String, dir: URL = lastConversationDir) -> URL {
 /// The id is validated on the way out as well as on the way in, because a file in a state directory
 /// is only ever as trustworthy as the last thing that wrote it.
 func readLastConversation(cwd: String, dir: URL = lastConversationDir) -> String? {
+    readLastConversationRecord(cwd: cwd, dir: dir)?.id
+}
+
+/// The account that conversation was last watched on (`Snapshot.Account.id`), or nil when the record
+/// predates the field or names none. It is the second line of the file, written in the same atomic
+/// write as the id, so the pair is one fact: the supervisor writing it knows which conversation its
+/// status line reported and which account it is running under. Nothing is parsed out of a transcript.
+func readLastConversationAccount(cwd: String, dir: URL = lastConversationDir) -> String? {
+    readLastConversationRecord(cwd: cwd, dir: dir)?.account
+}
+
+struct LastConversationRecord: Equatable { let id: String; let account: String? }
+
+/// The record as ONE reading of the file, so the id and the account always come from the same write
+/// (another supervisor replacing the file between two reads would otherwise pair X with Y's account).
+func readLastConversationRecord(cwd: String, dir: URL = lastConversationDir) -> LastConversationRecord? {
+    let lines = lastConversationLines(cwd: cwd, dir: dir)
+    guard let id = lines.first, isTranscriptSessionID(id) else { return nil }
+    return LastConversationRecord(id: id, account: lines.count > 1 && !lines[1].isEmpty ? lines[1] : nil)
+}
+
+private func lastConversationLines(cwd: String, dir: URL) -> [String] {
     guard let raw = try? String(contentsOf: lastConversationFile(cwd: cwd, dir: dir),
-                                encoding: .utf8) else { return nil }
-    let id = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-    return isTranscriptSessionID(id) ? id : nil
+                                encoding: .utf8) else { return [] }
+    return raw.split(separator: "\n", omittingEmptySubsequences: false)
+        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+}
+
+/// The account `conversation` was last watched on in `cwd`, when a launch may go back to it: the
+/// record names that conversation and an account, which is still in the pick's field for the model
+/// (listed, launchable, not quarantined), not spent, and above its owner's reserve. nil otherwise,
+/// and the ranked pick stands (`settleLaunch`).
+func conversationOriginAccount(conversation: String, cwd: String, in snapshot: Snapshot?,
+                               providerID: String, primaryModel: String?, quarantined: Set<String>,
+                               reserves: AccountReserves, now: Date = Date(),
+                               recordDir: URL = lastConversationDir,
+                               readRecord: (String, URL) -> LastConversationRecord? = {
+                                   readLastConversationRecord(cwd: $0, dir: $1) }) -> Snapshot.Account? {
+    guard let snapshot, let record = readRecord(cwd, recordDir), record.id == conversation,
+          let id = record.account,
+          let row = pickField(providerID: providerID, in: snapshot, primaryModel: primaryModel,
+                              excluding: quarantined).first(where: { $0.id == id }),
+          row.launchHome != nil,
+          !accountIsSpent(row, primaryModel: primaryModel, reserves: reserves, now: now),
+          aboveReserve(row, primaryModel: primaryModel, reserves: reserves, now: now)
+    else { return nil }
+    return row
 }
 
 /// Publish one. Atomic, so a launch reading mid-write gets the previous record or this one and never
 /// half of either, and best-effort like every other file on this track: failing to write it costs
 /// the next launch its shortcut, never the session.
-func writeLastConversation(_ id: String, cwd: String, dir: URL = lastConversationDir) {
+func writeLastConversation(_ id: String, cwd: String, account: String? = nil,
+                           dir: URL = lastConversationDir) {
     guard isTranscriptSessionID(id) else { return }
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    try? (id + "\n").write(to: lastConversationFile(cwd: cwd, dir: dir), atomically: true,
-                           encoding: .utf8)
+    // An account id with a line break in it would forge a second field; it is dropped, not repaired.
+    let tail = account.flatMap { $0.isEmpty || $0.contains("\n") ? nil : "\($0)\n" } ?? ""
+    try? (id + "\n" + tail).write(to: lastConversationFile(cwd: cwd, dir: dir), atomically: true,
+                                  encoding: .utf8)
 }
 
 /// Keeps the record in step with the conversation a supervisor is watching, writing only when it has
@@ -117,13 +163,66 @@ struct LastConversationWriter {
     /// What this writer has published, for the exec that hands this session to a new image.
     var published: String? { current }
 
-    mutating func sync(_ id: String?, cwd: String, dir: URL = lastConversationDir) {
+    /// `account` rides with the id. A fresh process whose record already names this conversation but
+    /// another account (a launch that resumed it across accounts) rewrites it, which loses nothing:
+    /// the file already says OUR conversation.
+    // shortcut: a same-id move onto another account in a live session is not re-announced, so its
+    // record keeps the older account until the conversation id changes; upgrade if D3's stickiness
+    // is seen landing a launch on a stale account.
+    mutating func sync(_ id: String?, cwd: String, account: String? = nil,
+                       dir: URL = lastConversationDir) {
         guard let id, id != current else { return }
-        if current == nil, readLastConversation(cwd: cwd, dir: dir) == id {
+        if current == nil, let record = readLastConversationRecord(cwd: cwd, dir: dir),
+           record.id == id, account == nil || record.account == account {
             current = id
             return
         }
         current = id
-        writeLastConversation(id, cwd: cwd, dir: dir)
+        writeLastConversation(id, cwd: cwd, account: account, dir: dir)
     }
+}
+
+// MARK: - Which directory a transcript is from
+
+// Claude's project folder name is lossy (`claudeProjectDirName`), so one folder, and the record
+// above, can hold another directory's conversations (B-5864). Each one says where it was written.
+
+/// The `cwd` of one of this conversation's own records: a top-level field, never a quoted one and
+/// never a subagent's sidechain.
+func lineCwd(_ line: Substring) -> String? {
+    guard line.contains("\"cwd\":\""),
+          let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+          (object["isSidechain"] as? Bool) != true else { return nil }
+    return object["cwd"] as? String
+}
+
+extension ConversationCandidate {
+    /// Whether a launch in `here` may take this conversation: either end of it was written there or
+    /// under it. Both ends, because a session that changed directory can be filed under either one.
+    /// A transcript that names no directory still counts: silence is not a refusal.
+    func belongs(to here: String) -> Bool {
+        cwds.isEmpty || cwds.contains { claudeCwdBelongs($0, to: here, includingNested: true) }
+    }
+}
+
+/// What a typed `--continue` / `-c` that resolves to nothing launches as: as typed, unless the
+/// folder holds another directory's conversation, which claude could then pick up (B-5864).
+func unresolvedContinue(_ args: [String], among candidates: [ConversationCandidate], here: String)
+    -> (args: [String], note: String?, cleared: String?) {
+    guard candidates.contains(where: { !$0.belongs(to: here) }) else { return (args, nil, nil) }
+    return (removingOption(removingHandTypedSession(args), "--fork-session"),
+            "the conversation here belongs to another directory - starting a new one", nil)
+}
+
+/// `tally resume`'s pick: the newest-written transcript among `files`. With `here`, the newest that
+/// directory may take; nil is for a conversation the user named.
+func newestTranscript(_ files: [URL], here: String?) -> (file: URL, modified: Date)? {
+    files.filter { $0.pathExtension == "jsonl" }
+        .map { (file: $0, modified: (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?
+            .contentModificationDate ?? .distantPast) }
+        .sorted { $0.modified > $1.modified }
+        .first { found in   // read newest first, and only until one is taken
+            guard let here else { return true }
+            return conversationCandidate(at: found.file)?.belongs(to: here) != false
+        }
 }

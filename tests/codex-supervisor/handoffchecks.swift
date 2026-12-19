@@ -118,7 +118,7 @@ func runHandoffChecks() throws {
     try put(ask)
     var plan = serve()
     check("serve: a good request is queued, its file is gone, and the receipt carries its nonce",
-          plan == CodexHandoffPlan(threadID: thread, directory: work.path, targetHome: targetHome.path, spendReserve: true)
+          plan == CodexHandoffPlan(threadID: thread, directory: work.path, targetHome: targetHome.path, spendReserve: true, targetID: target)
               && receipt() == CodexHandoffReceipt(nonce: ask.nonce, result: codexHandoffQueued)
               && !FileManager.default.fileExists(atPath: state.appendingPathComponent(pid + codexHandoffSuffix).path))
     ask = request(UUID().uuidString)

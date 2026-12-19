@@ -155,63 +155,11 @@ enum SessionInputDecision: Equatable {
     case refuse(SessionInputOutcome, String)
 }
 
-/// What is standing between a pending request and the terminal, in the four shapes a caller can act
-/// on differently.
-///
-/// NAMED RATHER THAN COUNTED, and that is the point of the type. The wait used to report "still
-/// working after 120s" whatever had actually held it, so a caller whose line was blocked by
-/// somebody typing, by a restart, or by its own unfinished turn was told the same sentence about
-/// all three - and the one it most often was (its own turn) is the one it could have done something
-/// about. Every refusal below is built from this, so the wait and the sentence cannot drift.
-enum SessionInputHold: Equatable {
-    /// The conversation itself is mid-turn: its transcript is moving, or a tool call it opened has
-    /// not come back. Subagents writing in the background are NOT this (see `sessionInputHold`).
-    case turn
-    /// It has not said what it is doing at all, which is the one hold that never lifts by waiting.
-    case notReporting
-    /// Somebody is typing in that terminal, and injected bytes would interleave with their line.
-    case keyboard
-    /// This tick is about to replace the child, so anything typed now goes to a process that is
-    /// being terminated.
-    case restart
-    /// A dialog may be standing in front of that composer. Only the writers nobody asked for are
-    /// held on it (`automaticSessionInputHold`); a requested line is never handed this reading.
-    case dialog
-
-    /// What a refusal says about this hold, worded for the person reading stderr rather than for
-    /// the log. `ttl` is named in every one of them: the sentence has to say what ran out as well
-    /// as what stood.
-    ///
-    /// EVERY SENTENCE IS ABOUT THE INSTANT THE CLOCK RAN OUT, and none of them claims anything
-    /// about the two minutes before it. A hold is sampled once, on the tick that finds the request
-    /// expired, and the gates change from tick to tick: a line held by somebody typing for 119
-    /// seconds and by an open turn for the last one was described as having been in a turn "for the
-    /// whole 120s", which is a duration this decision never measured (codex review of 0c9798b). The
-    /// two sentences that said so are now worded like the two that always were right. Recording the
-    /// history instead was weighed and refused: it would mean writing a reason per tick to a file
-    /// the caller does not read, for a sentence whose job is to tell that caller what to do NEXT.
-    func sentence(ttl: TimeInterval) -> String {
-        let seconds = Int(ttl)
-        switch self {
-        case .turn:
-            return "it was still inside a turn of its own when its \(seconds)s ran out"
-        case .notReporting:
-            return "it was still reporting nothing about itself when its \(seconds)s ran out"
-        case .keyboard:
-            return "somebody was typing in that terminal when the \(seconds)s ran out"
-        case .restart:
-            return "this session was being restarted when the \(seconds)s ran out"
-        case .dialog:
-            return "a dialog was open in that session when its \(seconds)s ran out"
-        }
-    }
-}
-
 /// Whether a request is past its life. Its own function because two answers depend on it and the
 /// boundary is asserted: `at` exactly `sessionInputQueuedLife` old is still live, so a caller who
 /// wrote one at the limit is not refused by a rounding.
 func sessionInputExpired(epoch: Int, now: Date, ttl: TimeInterval = sessionInputQueuedLife) -> Bool {
-    now.timeIntervalSince1970 - TimeInterval(epoch) / 1000 > ttl
+    sendInputExpired(epochMs: Int64(epoch), now: now.timeIntervalSince1970, ttl: ttl)
 }
 
 /// The gate table, in order.
@@ -282,7 +230,8 @@ func sessionInputExpired(epoch: Int, now: Date, ttl: TimeInterval = sessionInput
 /// hooks, where the silence bar decides alone exactly as it did.
 func sessionInputDecision(request: SessionInputRequest?, servedEpoch: Int, state: SupervisedState,
                           quiet: SessionQuiet, turnEnded: Bool, keyboardIdle: Bool,
-                          relaunchPlanned: Bool, now: Date = Date()) -> SessionInputDecision {
+                          relaunchPlanned: Bool, now: Date = Date(),
+                          menuOpen: () -> Bool = { false }) -> SessionInputDecision {
     // Strictly newer than what this supervisor has served, the rule every request file on this
     // track follows: pids are reused and a served request is not unlinked until after it is served,
     // so "newer" is the only thing that makes a decision idempotent.
@@ -294,20 +243,26 @@ func sessionInputDecision(request: SessionInputRequest?, servedEpoch: Int, state
     guard bytes <= sessionInputMaxBytes else {
         return .refuse(.refusedTooLong, "\(bytes) bytes, limit \(sessionInputMaxBytes)")
     }
+    // The screen is asked only once nothing else holds, because asking it spawns a process.
     let hold = sessionInputHold(state: state, quiet: quiet, turnEnded: turnEnded,
                                 keyboardIdle: keyboardIdle, relaunchPlanned: relaunchPlanned)
+        ?? (menuOpen() ? .menu : nil)
     // A `--no-queue` line carries its own, short life (`SessionInputRequest.life`), and past it
     // this refuses even a session that is ready now: its caller has left, and the moment it was
     // aimed at has gone with it.
     let life = request.life.map(TimeInterval.init) ?? sessionInputQueuedLife
-    guard !sessionInputExpired(epoch: request.epoch, now: now, ttl: life) else {
+    // A `--wait` line also carries the instant its caller stops waiting; `now >= deadline` is past it.
+    let deadlinePassed = request.deadlineMs.map { Int64(now.timeIntervalSince1970 * 1000) >= $0 } ?? false
+    guard !sessionInputExpired(epoch: request.epoch, now: now, ttl: life), !deadlinePassed else {
         // WHAT STOOD AT THE END, named rather than summarised as the state word. A session that
         // never reported anything gets its own outcome, because that hold is the one that would
         // never have lifted by waiting; every other refusal is the clock running out on a hold
         // that might have.
         let noQueue = request.life == nil ? "" : " (--no-queue: never held for later)"
         guard let hold else {
-            return .refuse(.refusedExpired, "it reached a moment this could be typed at only after "
+            return .refuse(.refusedExpired, deadlinePassed
+                ? "it reached a moment this could be typed at only after its caller's wait had ended\(noQueue)"
+                : "it reached a moment this could be typed at only after "
                 + "its \(Int(life))s life had run out\(noQueue)")
         }
         return .refuse(hold == .notReporting ? .refusedNotReporting : .refusedExpired,
@@ -338,7 +293,7 @@ func sessionInputHold(state: SupervisedState, quiet: SessionQuiet, turnEnded: Bo
                       keyboardIdle: Bool, relaunchPlanned: Bool) -> SessionInputHold? {
     if relaunchPlanned { return .restart }
     switch state {
-    case .unknown:
+    case .unknown, .sleeping:   // pack C refines the sleeping answer (no child to type into)
         return .notReporting
     case .working:
         // The one state that depends on WHY it is working: dispatched work writing in the
@@ -362,8 +317,17 @@ func sessionInputHold(state: SupervisedState, quiet: SessionQuiet, turnEnded: Bo
 struct SessionInputState {
     /// This session's address: the supervisor's own pid, the name the request file carries.
     let sessionKey: String
-    /// The newest stamp this supervisor has served.
+    /// The newest PLAIN stamp this supervisor has served.
     var servedEpoch: Int
+    /// The `requestId` of the last PINNED request served. A pinned request is its own stream: it is
+    /// told apart by id, never by epoch, so an old one left in its slot cannot advance the plain
+    /// stamp and hide the plain request behind it (2026-12-08, a Codex handoff left one).
+    var servedExactId: String? = nil
+    /// The epoch of the last PINNED request this supervisor answered, whose answer a plain line must
+    /// not overwrite while its caller can still collect it (`applySessionInput`).
+    var pinnedAnswerEpoch: Int? = nil
+    /// The request already logged as held by a menu, so a wait of minutes leaves one line.
+    var menuHeldEpoch: Int? = nil
 
     /// `servedEpoch` defaults to whatever is pending right now, so a request written before this
     /// supervisor existed is never replayed - the file is addressed by pid and pids come round
@@ -375,8 +339,18 @@ struct SessionInputState {
     /// Supervisor.swift passes 0 there).
     init(sessionKey: String, servedEpoch: Int? = nil, dir: URL = sessionInputDir) {
         self.sessionKey = sessionKey
+        // Seeded from the plain slot ONLY: a pinned request carries a pin that a new image judges on
+        // its own, and counting its epoch here would make a stale one outrank every later plain line.
         self.servedEpoch = servedEpoch
-            ?? (readSessionInputRequest(sessionKey: sessionKey, dir: dir)?.epoch ?? 0)
+            ?? ((try? Data(contentsOf: sessionInputFile(sessionKey: sessionKey, dir: dir)))
+                .flatMap { parseSessionInput($0) as SessionInputRequest? }?.epoch ?? 0)
+    }
+
+    /// The bar `request` must be newer than to be served: the plain stamp, or for a pinned request
+    /// "everything" until its id has been served and "nothing" after.
+    func servedBar(for request: SessionInputRequest) -> Int {
+        guard let pin = request.pin else { return servedEpoch }
+        return servedExactId == pin.requestId ? Int.max : Int.min
     }
 }
 
@@ -395,13 +369,19 @@ enum SessionInputInjection: Equatable {
     case done
     /// No bytes were written; preserve the queued request for the next safe tick.
     case held
-    /// A private PTY accepted some bytes, but submission could not be established.
-    case uncertain
-    /// The terminal refused a write, so nothing was sent, with the errno it refused it under. ENXIO
-    /// means this process has no controlling terminal (started from a script, a launch agent);
-    /// EINVAL on a future macOS would mean this ioctl has been retired, which is the risk the header
-    /// names.
-    case failed(Int32)
+    /// A private PTY accepted some bytes, but submission could not be established; carries the permit's
+    /// state (`.partial` or `.whole`, never `.nothing`).
+    case uncertain(FfiWriteState)
+    /// The terminal refused a write under this errno, with what the permit had accepted before it:
+    /// `.nothing` when the very first byte was refused, otherwise the composer holds part of the line.
+    /// ENXIO means no controlling terminal; EINVAL on a future macOS, a retired ioctl (the header's risk).
+    case failed(Int32, FfiWriteState)
+    /// A pinned line whose window moved before Return. Nothing was typed when the pin failed at the
+    /// first byte; otherwise bytes are already in the composer and the answer is `.uncertain`.
+    case stale
+    /// The request's deadline passed before the first byte: nothing was typed (`FfiWritePermit.check`).
+    /// Past the first byte the same expiry is `.uncertain`, with the Return left unpressed.
+    case expired
 
     /// Whether the line reached the conversation.
     ///
@@ -413,7 +393,16 @@ enum SessionInputInjection: Equatable {
     var sent: Bool {
         switch self {
         case .done: return true
-        case .failed, .held, .uncertain: return false
+        case .failed, .held, .uncertain, .stale, .expired: return false
+        }
+    }
+
+    /// What this ending left in the terminal, as the permit reported it: a transcription, not an inference.
+    var written: FfiWriteState {
+        switch self {
+        case .done: return .whole
+        case .held, .stale, .expired: return .nothing
+        case .uncertain(let state), .failed(_, let state): return state
         }
     }
 }
@@ -449,45 +438,62 @@ enum SessionInputInjection: Equatable {
 /// Every call is recorded in `automaticInputLedger` (AutomaticInput.swift), whatever it returns.
 func injectSessionInput(_ text: String, draft: SessionInputDraftGuard, tty: String = "/dev/tty",
                         gap: TimeInterval = sessionInputByteGap,
-                        pause: TimeInterval = sessionInputSubmitPause)
+                        pause: TimeInterval = sessionInputSubmitPause,
+                        pinCurrent: () -> Bool = { true },
+                        permit: FfiWritePermit)
     -> SessionInputInjection {
     let start = Date()
-    // Declared before the close below so it runs after it: the write's end is the last byte.
-    defer { automaticInputLedger.note(start: start, end: Date()) }
+    // Declared before the close below so it runs after it: the write's end is the last byte. A
+    // refusal before the first byte wrote nothing, so there is no automatic input to account for.
+    var wrote = true
+    defer { if wrote { automaticInputLedger.note(start: start, end: Date()) } }
     let fd = open(tty, O_RDWR)
-    guard fd >= 0 else { return .failed(errno) }
+    guard fd >= 0 else { return .failed(errno, .nothing) }
     defer { close(fd) }
-    return runSessionInputPlan(
-        sessionInputInjectionPlan(text: text, draft: draft, gap: gap, pause: pause),
-        push: { byte in
-            var character = CChar(bitPattern: byte)
-            return ioctl(fd, sessionInputInjectRequest, &character) == 0
-        })
+    let result = withoutActuallyEscaping(pinCurrent) { bound in
+        runSessionInputPlan(sessionInputInjectionPlan(text: text, draft: draft, gap: gap, pause: pause),
+                            sink: TtyInjectSink(fd: fd, bound: bound), permit: permit)
+    }
+    wrote = result != .stale && result != .expired
+    return result
 }
 
 /// Perform one plan against an already-open terminal.
 ///
-/// SPLIT OUT OF THE FUNCTION ABOVE SO THE LOOP HAS AN ORACLE, and that split was bought by a
-/// surviving mutant rather than by taste (2026-08-19): with the loop inside `injectSessionInput`,
-/// the only failure a suite could produce was on the FIRST byte, because a path that is not a
-/// terminal refuses everything. Here a fake `push` can refuse the byte of its choosing and record
-/// what reached the terminal before it, which is what makes "it stops at the first refusal" and "it
-/// waits out every pause the plan carries" checked rules instead of comments.
+/// SPLIT OUT OF THE FUNCTION ABOVE SO THE LOOP HAS AN ORACLE (a surviving mutant, 2026-08-19): inside
+/// `injectSessionInput` a suite could only fail the FIRST byte, since a path that is not a terminal
+/// refuses everything. Here a fake sink can refuse the byte of its choosing and record what reached the
+/// terminal before it, so "it stops at the first refusal" and "it waits out every pause the plan
+/// carries" are checked rules instead of comments.
 ///
-/// `push` returns false when the terminal refused the byte; `sleep` and `code` are injectable for
-/// the same reason, so a suite runs this in microseconds and against an errno it chose.
-func runSessionInputPlan(_ plan: [SessionInputStep], push: (UInt8) -> Bool,
+/// `sink` holds the one syscall and the proof the target is still the bound one; `permit.write` runs
+/// the gate before every byte (deadline, `sink.bound`, deadline) and takes the Return's lower bound; a
+/// stop is read by `sessionInputInjection(after:)`. `sleep` is injectable so a suite runs in microseconds.
+func runSessionInputPlan(_ plan: [SessionInputStep], sink: FfiWriteSink, permit: FfiWritePermit,
                          sleep: (TimeInterval) -> Void = {
                              usleep(useconds_t($0 * 1_000_000))
-                         },
-                         code: () -> Int32 = { errno }) -> SessionInputInjection {
+                         }) -> SessionInputInjection {
     for step in plan {
         switch step {
         case .press(let byte):
-            guard push(byte) else { return .failed(code()) }
+            let wrote = permit.write(op: byte == sessionInputReturnByte ? .return : .key, bytes: Data([byte]), sink: sink)
+            if let stopped = sessionInputInjection(after: wrote) { return stopped }
         case .wait(let seconds):
             sleep(seconds)
         }
     }
     return .done
+}
+
+/// THE ONE READING OF A PERMIT WRITE, for the plan above, the interrupt's Esc and the Codex paste and
+/// Return; nil means go on. It is the permit's own `wrote.state`, never a count kept here: only with
+/// nothing accepted is a stop `.expired`, `.stale` or a first-byte `.failed`, otherwise `.uncertain` or
+/// a `.failed` that carries the state.
+func sessionInputInjection(after wrote: FfiWrote) -> SessionInputInjection? {
+    switch wrote.end {
+    case .complete: return nil
+    case .expired: return wrote.state == .nothing ? .expired : .uncertain(wrote.state)
+    case .unbound: return wrote.state == .nothing ? .stale : .uncertain(wrote.state)
+    case .failed(let errno): return .failed(errno, wrote.state)
+    }
 }

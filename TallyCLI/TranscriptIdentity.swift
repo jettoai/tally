@@ -122,9 +122,15 @@ struct TranscriptIdentity: Equatable {
     let id: String
     /// The Claude Code process that reported it: the one that ran this status line.
     let claudeCode: ProcessStamp
+    /// Where Claude Code says it is writing that conversation (`transcript_path`), which is not
+    /// always the launch directory's project folder: a bare `--resume` can pick a conversation filed
+    /// under another one (#26). nil from a render that carried none.
+    var path: String? = nil
 }
 
-/// Parse the file body: the id on line 1, the reporting pid on line 2, its start time on line 3.
+/// Parse the file body: the id on line 1, the reporting pid on line 2, its start time on line 3, and
+/// optionally the transcript path on line 4. A three-line report is still whole: the first three
+/// lines prove who is speaking, the path only helps locate the file.
 /// Pure, so the format is testable without a home directory, and anything unparseable is NO report
 /// rather than a partial one - the reader's fallback is the behaviour this build has always had,
 /// which is safe by construction.
@@ -142,7 +148,8 @@ func parseTranscriptIdentity(_ raw: String) -> TranscriptIdentity? {
           let pid = lines.dropFirst().first.flatMap({ pid_t($0) }), pid > 0,
           let started = lines.dropFirst(2).first.flatMap({ Int64($0) }), started > 0
     else { return nil }
-    return TranscriptIdentity(id: id, claudeCode: ProcessStamp(pid: pid, startedAt: started))
+    return TranscriptIdentity(id: id, claudeCode: ProcessStamp(pid: pid, startedAt: started),
+                              path: lines.dropFirst(3).first.flatMap { $0.isEmpty ? nil : $0 })
 }
 
 func readTranscriptIdentity(pid: String, dir: URL = supervisorStateDir) -> TranscriptIdentity? {
@@ -157,7 +164,8 @@ func readTranscriptIdentity(pid: String, dir: URL = supervisorStateDir) -> Trans
 func writeTranscriptIdentity(_ identity: TranscriptIdentity, pid: String,
                              dir: URL = supervisorStateDir) {
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    try? "\(identity.id)\n\(identity.claudeCode.pid)\n\(identity.claudeCode.startedAt)\n"
+    try? ("\(identity.id)\n\(identity.claudeCode.pid)\n\(identity.claudeCode.startedAt)\n"
+          + "\(identity.path ?? "")\n")
         .write(to: transcriptIdentityFile(pid: pid, dir: dir), atomically: true, encoding: .utf8)
 }
 
@@ -356,11 +364,20 @@ func ancestorThatRanUs(of start: pid_t, limit: Int,
 func reportTranscriptIdentity(sessionID: String?, cwd: String?,
                               claudeCode: ProcessStamp? = claudeCodeThatRanUs(),
                               marker: String? = liveSessionMarker(),
-                              dir: URL = supervisorStateDir) -> Bool {
+                              dir: URL = supervisorStateDir,
+                              transcriptPath: String? = nil,
+                              modelID: String? = nil) -> Bool {
     guard let sessionID, isTranscriptSessionID(sessionID), let marker, let claudeCode
     else { return false }
-    let identity = TranscriptIdentity(id: sessionID, claudeCode: claudeCode)
-    guard readTranscriptIdentity(pid: marker, dir: dir) != identity else { return true }
+    // A path that cannot sit on one line of the report is no path.
+    let identity = TranscriptIdentity(
+        id: sessionID, claudeCode: claudeCode,
+        path: transcriptPath.flatMap { $0.isEmpty || $0.contains(where: \.isNewline) ? nil : $0 })
+    // The model rides the same early return: a render that changes neither the conversation nor the
+    // model is the common case and stays one small read (StatuslineModel.swift).
+    guard readTranscriptIdentity(pid: marker, dir: dir) != identity
+            || !statuslineModelUnchanged(modelID, claudeCode: claudeCode, pid: marker, dir: dir)
+    else { return true }
     // The same rule every second-hand surface uses, and for the same reason: a marker is inherited
     // by everything a session ever starts, so a `claude` launched from inside another supervised
     // session carries a marker that has nothing to do with it. Process ancestry settles it here
@@ -377,9 +394,11 @@ func reportTranscriptIdentity(sessionID: String?, cwd: String?,
     guard case .session(let key) = trust.resolve(
         here: supervisorsInDirectory(cwd ?? FileManager.default.currentDirectoryPath, dir: dir),
         published: { readSessionContext(pid: $0, dir: dir)?.transcriptSessionID },
-        childOf: { readSupervisorChild(pid: $0, dir: dir) })
+        childOf: { readSupervisorChild(pid: $0, dir: dir) },
+        live: { liveSupervisorPids(dir: dir).map(String.init) })
     else { return false }
     writeTranscriptIdentity(identity, pid: key, dir: dir)
+    publishStatuslineModel(modelID, claudeCode: claudeCode, key: key, dir: dir)
     return true
 }
 
@@ -403,30 +422,77 @@ func reportTranscriptIdentity(sessionID: String?, cwd: String?,
 /// Which is also why the birth gate is absent: a resumed conversation's transcript predates this
 /// child by hours and is still exactly where the conversation is. Dating it would refuse the truth.
 ///
-/// TWO REFUSALS REMAIN, and both are about whether the report is ABOUT this child at all:
+/// TWO REFUSALS REMAIN:
 ///
 ///   - a report from another Claude Code: a child this supervisor has since replaced, a stale file
 ///     under a recycled supervisor pid, or a render of the ended conversation that landed after the
 ///     spawn onto a REUSED child pid - which is why `child` is a stamp and not a number, and
-///   - a conversation with no transcript in this session's project directory, where there would be
-///     nothing to tail and a relaunch would resume an id with nothing behind it. `bindFile`'s pinned
-///     arm refuses on the same ground.
+///   - a conversation with no transcript this account can tail (`reportedTranscriptURL`), where a
+///     relaunch would resume an id with nothing behind it.
 ///
 /// `child` is passed in rather than read here so the whole rule is assertable without a live process
 /// on the machine; the supervisor reads its own with `processStamp`.
+///
+/// ALSO DATES THE CONFIRMATION (`vouchedAt`): set while the report names the bound file (the same
+/// resolved path, not only the same id), cleared otherwise. The date is read BEFORE the report, so a
+/// rewrite between the two reads can only date it too early, which holds longer.
 @discardableResult
 func adoptReportedTranscript(watcher: inout TranscriptWatcher, sessionKey: String,
                              child: ProcessStamp?, dir: URL = supervisorStateDir) -> Bool {
+    let written = (try? transcriptIdentityFile(pid: sessionKey, dir: dir)
+        .resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
     guard let child, let report = readTranscriptIdentity(pid: sessionKey, dir: dir),
-          report.claudeCode == child,
-          watcher.file?.deletingPathExtension().lastPathComponent != report.id else { return false }
-    let url = watcher.projectDir.appendingPathComponent("\(report.id).jsonl")
-    guard FileManager.default.fileExists(atPath: url.path) else { return false }
-    watcher.moveTo(url)
+          report.claudeCode == child else {
+        watcher.vouchedAt = nil
+        return false
+    }
+    return bindReportedTranscript(&watcher, id: report.id, url: reportedTranscriptURL(report, watcher: watcher),
+                                  written: written, evidence: "statusline", sessionKey: sessionKey, dir: dir)
+}
+
+/// Moves the watcher onto the file a witness named, or only dates the vouch when it is already there.
+/// Shared by the status line's own report (`adoptReportedTranscript`) and what Rust's arbiter binds
+/// (SupervisorIdentity.swift), so both leave the watcher in the same state. `evidence` is the word
+/// Rust's table uses for the witness (`statusline`, `session_start`).
+func bindReportedTranscript(_ watcher: inout TranscriptWatcher, id: String, url: URL?, written: Date?,
+                            evidence: String, sessionKey: String, dir: URL = supervisorStateDir) -> Bool {
+    // BOUND means the same id AND the same file: a second file with this id elsewhere (the launch
+    // folder's stale copy, say) is not the conversation the child is writing, and vouching for it
+    // would leave the supervisor tailing the wrong one. No path to check (the bound file is gone)
+    // keeps the old answer.
+    if let bound = watcher.file, bound.deletingPathExtension().lastPathComponent == id,
+       url.map({ realpathString($0.path) == realpathString(bound.path) }) ?? true {
+        watcher.vouchedAt = written
+        return false
+    }
+    guard let url else {
+        watcher.vouchedAt = nil   // the child names a conversation that is not the bound one
+        return false
+    }
+    if url.deletingLastPathComponent().path != watcher.projectDir.path {
+        // A second live claim means two writers, which a handoff has to know about. Not a refusal:
+        // refusing would leave this session on a file its own child is not writing.
+        let shared = transcriptWatchedElsewhere(id, excluding: sessionKey, dir: dir)
+        appendHandoffLine("\(ISO8601DateFormatter().string(from: Date())) pid=\(sessionKey) "
+            + "session=\(id.prefix(8)) rebind=reported-path "
+            + "folder=\(url.deletingLastPathComponent().lastPathComponent)"
+            + "\(shared ? " also-watched-elsewhere" : "")\n", to: watcher.auditLog)
+    }
+    watcher.moveTo(url, evidence: evidence)
+    watcher.vouchedAt = written
     // The hold exists because the watcher could not tell whether a newer file was where the
     // conversation had moved (TranscriptFork.swift). It has just been told, so the question it was
     // holding open is answered. Any OTHER unresolvable candidate in this directory raises it again
     // on the next scan, exactly as before - this only drops the answer that is now stale.
     watcher.hasUnresolvedFork = false
     return true
+}
+
+/// What a reader OUTSIDE this supervisor may take as the window's reported conversation: the
+/// status line's sidecar, unless the supervisor published that the window is held (SupervisorIdentity.swift),
+/// in which case no older report is read as current. A supervisor that published nothing (no channel,
+/// an older build) leaves the sidecar as it was.
+func readTrustedTranscriptIdentity(pid: String, dir: URL = supervisorStateDir) -> TranscriptIdentity? {
+    if let supervisor = UInt32(pid), case .held = claudeCurrentRead(dir: dir.path, supervisorPid: supervisor) { return nil }
+    return readTranscriptIdentity(pid: pid, dir: dir)
 }

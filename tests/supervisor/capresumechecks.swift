@@ -299,6 +299,49 @@ func runCapResumeChecks() {
               == .hold(.input(.notReporting)))
     check("and a session that was never armed answers nothing at all",
           decide(CapResumeState()) == .idle)
+    // THE OWNERSHIP DIALOG STOPS THE CLOCK, it does not lengthen it (B-5936). 12-11 01:36Z: the window stood
+    // on "This session belongs to another account" for 32 minutes and the offer expired under it.
+    var dialogStood = ready
+    dialogStood.noteOwnerDialog(standing: true, now: wall.addingTimeInterval(capResumeLife + 60))
+    check("an offer whose window stood on the ownership dialog past its life is not expired by it",
+          decide(dialogStood, session: .unknown, at: capResumeLife + 90) == .hold(.input(.notReporting))
+              && decide(dialogStood, at: capResumeLife + 90) == .type(sentence))
+    check("…and its life runs again from the last tick the dialog stood, then ends as before",
+          decide(dialogStood, session: .unknown, at: 60 + 2 * capResumeLife - 1) == .hold(.input(.notReporting))
+              && decide(dialogStood, session: .unknown, at: 60 + 2 * capResumeLife + 1) == .drop(.expired))
+    var noDialog = ready
+    noDialog.noteOwnerDialog(standing: false, now: wall.addingTimeInterval(capResumeLife + 60))
+    check("a tick without the dialog moves nothing: the 30 minutes from the wall still end the offer",
+          decide(noDialog, session: .unknown, at: capResumeLife + 90) == .drop(.expired))
+    let standLog = FileManager.default.temporaryDirectory.appendingPathComponent("capresume-stand-\(UUID().uuidString).log")
+    defer { try? FileManager.default.removeItem(at: standLog) }
+    var standState = ready
+    func standTick(_ standing: Bool, at moment: TimeInterval) {
+        applyCapResume(&standState, pid: "od", typedAlready: false, session: .unknown, quiet: .quiet,
+                       turnEnded: { false }, keyboardIdle: true, relaunchPlanned: false,
+                       draftSuspected: false, waitingOnPerson: true, caughtUp: true, userTurnAt: nil,
+                       conversation: armedConversation, now: wall.addingTimeInterval(moment),
+                       ownerDialogStanding: standing, log: standLog, inject: { _, _ in .done })
+    }
+    let heldLog = FileManager.default.temporaryDirectory.appendingPathComponent("capresume-held-\(UUID().uuidString).log")
+    defer { try? FileManager.default.removeItem(at: heldLog) }
+    var heldLast: CapResumeHold?
+    for hold in [CapResumeHold.blocked, .blocked, .input(.notReporting), .input(.notReporting), .blocked] {
+        noteCapResumeHold(hold, last: &heldLast, pid: "od", now: wall, log: heldLog)
+    }
+    let heldLines = ((try? String(contentsOf: heldLog, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+    check("every change of wait is one cap-resume-held line, a repeated one is none",
+          heldLines.count == 3 && heldLines[0].hasSuffix("input=cap-resume-held reason=blocked")
+              && heldLines[1].hasSuffix("input=cap-resume-held reason=notReporting")
+              && heldLines[2].hasSuffix("input=cap-resume-held reason=blocked"))
+    standTick(true, at: capResumeLife + 10)
+    standTick(false, at: capResumeLife + 20)
+    check("the station: a dialog that stood past the life keeps the offer through the tick after it goes",
+          standState.isArmed && !((try? String(contentsOf: standLog, encoding: .utf8)) ?? "").contains("cap-resume-dropped"))
+    standTick(false, at: 20 + 2 * capResumeLife)
+    check("…and the offer is dropped as expired a full life after the dialog was last seen",
+          !standState.isArmed
+              && ((try? String(contentsOf: standLog, encoding: .utf8)) ?? "").contains("cap-resume-dropped reason=expired"))
 
     // MARK: - 33f. One wall, one line
 
@@ -420,7 +463,7 @@ func runCapResumeChecks() {
     typed.removeAll()
     var refused = session(interrupted: true, second: false)
     check("a terminal that refuses the write reports nothing delivered",
-          station(&refused, injection: .failed(ENXIO)) == nil)
+          station(&refused, injection: .failed(ENXIO, .nothing)) == nil)
     check("…says so with the errno, which is the whole of what separates the causes",
           audit().contains("input=\(capResumeFailedOutcome)") && audit().contains("errno=\(ENXIO)"))
     check("…and does NOT keep the arm, because a refusal that repeats every two seconds is how the "
@@ -835,7 +878,7 @@ func runCapResumeBudgetChecks() {
     // THE SUPERVISOR'S OWN WIRE (B-1360 R4): the cells above hand `arm` a person turn directly, so
     // the reading the live loop passes is asserted as source. It must be the person turn the
     // automatic-input ledger leaves, never the raw last user turn a typed resume line also is.
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     let personArgs = loop.components(separatedBy: "personTurnAt: ").dropFirst()
         .map { $0.prefix { $0 != "," && $0 != ")" } }
     check("B1360-R4 the supervisor arms the cap resume with the ledger's person turn",

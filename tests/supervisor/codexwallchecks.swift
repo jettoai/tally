@@ -210,7 +210,9 @@ func runCodexWallChecks() {
     check("T10 …and a wall move waits on the same gate as a manual one, turn boundary included",
           supervisor.contains("turnEnded: observer?.canAcceptInput == true,") && count("codexHandoffGate(") == 1)
     check("T8 a manual request meets a queued wall plan as busy, and a wall never overwrites a queued manual one",
-          supervisor.contains("handoff != nil ? \"a hand-off is already queued for this window\"")
+          supervisor.contains("queued: handoff != nil")
+              && ((try? String(contentsOfFile: "TallyCLI/CodexSelfUpdate.swift", encoding: .utf8)) ?? "")
+                  .contains("queued ? \"a hand-off is already queued for this window\"")
               && supervisor.contains("handoff == nil || handoff?.wall != nil"))
     check("T10 the fuse is read from the environment once and removed before the child's environment is built",
           (supervisor.range(of: "unsetenv(codexWallFuseEnv)")?.lowerBound ?? supervisor.endIndex)
@@ -231,7 +233,9 @@ func runCodexWallChecks() {
     check("T9 …decided at the kill from the observer's failed-turn flag, carried across the exec in the environment "
           + "and queued by the new supervisor after its input state is seeded",
           supervisor.contains("codexWallResumeLine(move, turnFailed: observer?.lastTurnFailed == true)")
-              && supervisor.contains("setenv(codexWallResumeEnv, line, 1)")
+              // the exec moved with `execCodexHandoff` to CodexHandoffExit.swift (the size cap)
+              && ((try? String(contentsOfFile: "TallyCLI/CodexHandoffExit.swift", encoding: .utf8)) ?? "")
+                  .contains("setenv(codexWallResumeEnv, line, 1)")
               && (supervisor.range(of: "var input = SessionInputState(sessionKey: pid)")?.lowerBound ?? supervisor.endIndex)
                   < (supervisor.range(of: "writeSessionInputRequest(SessionInputRequest(")?.lowerBound ?? supervisor.startIndex)
               && (supervisor.range(of: "unsetenv(codexWallResumeEnv)")?.lowerBound ?? supervisor.endIndex)

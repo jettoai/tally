@@ -312,6 +312,10 @@ _tally() {
   local -a commands
   commands=(
     "claude:launch Claude Code on the account with the most headroom"
+    "attach:reconnect to a window started with --keep-running"
+    "read:print what a --keep-running window shows now, and optionally its history"
+    "wait-text:wait until a --keep-running window shows some text"
+    "interrupt:press Esc once in one Claude window and report whether its turn stopped"
     "codex:launch Codex on the account with the most headroom"
     "resume:continue this directory's latest Claude session on the best account"
     "start:launch this directory's default provider"
@@ -330,6 +334,7 @@ _tally() {
     "account:pin THIS session to another account, keeping the conversation"
     "model:run THIS conversation on another model and depth, for the rest of its life"
     "type:type a line into a supervised session, named by provider"
+    "send:send a line into a supervised session, or type one into a Gemini window"
     "session:send a line into a supervised session, or clear its context window"
     "message:hand one message to a session's own native transport"
     "chrome:run one Claude in Chrome step on the account set for it"
@@ -377,9 +382,15 @@ _tally() {
           ;;
         (codex)
           local -a _tally_specs
-          _tally_specs=(
-            "--account[pin a specific account, by label or config-dir name]:account: _tally_accounts codex"
-          )
+          if [[ ${words[2]} == model-resolve ]]; then
+            _tally_specs=(
+              "--catalog[read this copy of Codex's model list instead of the real one]:model list:_files"
+            )
+          else
+            _tally_specs=(
+              "--account[pin a specific account, by label or config-dir name]:account: _tally_accounts codex"
+            )
+          fi
           _arguments $_tally_specs "*: :_tally_rest"
           ;;
         # Named with nothing to say, on purpose. The one word `runResume` takes is a conversation id
@@ -409,6 +420,7 @@ _tally() {
           # session between accounts (SwitchCommand.swift takes `providers[0]`).
           _arguments \
             "--auto[release the pin, following automatic account selection again]" \
+            "--handoff[move to whichever account has quota, no pin; Tally picks it]" \
             ":account: _tally_accounts claude"
           ;;
         (model) _arguments ":model:_tally_model_targets" ":effort:_tally_model_effort" ;;
@@ -430,7 +442,10 @@ _tally() {
           _arguments ":provider:_tally_providers" \
             "--project[the session to send into, by launch directory or project name]:project:" \
             "--session[the session to send into, by pid]:pid:" \
-            "--no-queue[withdraw the line if it is not typed at once]"
+            "--no-queue[withdraw the line if it is not typed at once]" \
+            "--wait[wait for the turn this line starts to end]" \
+            "--result-text[with --wait: add the turn's answer to the completed --json document]" \
+            "--timeout[seconds --wait waits, 1 to 900]:seconds:"
           ;;
         # The native sibling, addressed the same three ways. --file and the explicit address flags
         # are offered; the message itself, the pid and the project stay blank for the reasons the

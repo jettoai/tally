@@ -2,11 +2,16 @@ import Darwin
 import Foundation
 
 // Supervisor self-update: after Sparkle swaps the app bundle, a supervisor that is already running
-// still executes the OLD binary's logic and keeps stamping the old version into its child, which is
-// what the status line reports as "supervisor updating at next idle". Restarting the child cannot
-// fix that (the stamp is decided by the supervisor), so the supervisor replaces ITSELF - at the
-// next idle moment, or straight away on a restart another reason is already making (`selfUpdateFold`
-// below, which is why the status line promises the next idle rather than a manual restart).
+// still executes the OLD binary's logic and keeps stamping the old version into its child. Restarting
+// the child cannot fix that (the stamp is decided by the supervisor), so the supervisor replaces
+// ITSELF, and that ends the running Claude Code. So a routine update is DEFERRED: it rides on a
+// restart another reason is already making (`selfUpdateFold` below). Only a release whose
+// `TallySupervisorFloor` is above this process's build replaces it at the next idle moment.
+//
+// A deferred supervisor stays old for days. So anything the new build writes for it to read must be
+// readable by the old reader, or be refused by the CLI behind a `*Since` version
+// (SessionSendWait.swift), or the release must raise the floor. The same goes for a fix to a
+// supervisor crash or leak (`scripts/release.sh --require-supervisor-restart`).
 //
 // Detection needs no new machinery: `supervisorBuildVersion()` resolves the running executable's
 // path and reads the enclosing bundle's Info.plist on every call, so once the bundle is replaced a
@@ -42,22 +47,21 @@ let selfUpdateMinUptime: TimeInterval = 60
 /// generation exec once more, forever.
 let selfUpdateTargetEnvKey = "TALLY_SELF_UPDATE_TARGET"
 
-/// Whether `installed` is a LATER release than `captured`, compared component by component so 0.10.0
-/// beats 0.9.0 (a string compare has that backwards). A version that is not plain dotted integers
-/// answers false: staying on a build that works beats exec'ing into one we cannot reason about.
-func isNewerBuild(_ installed: String, than captured: String) -> Bool {
-    func components(_ version: String) -> [Int]? {
-        let fields = version.split(separator: ".").map { Int($0) }
-        guard !fields.isEmpty, !fields.contains(nil) else { return nil }
-        return fields.compactMap { $0 }
-    }
-    guard let new = components(installed), let old = components(captured) else { return false }
-    for index in 0 ..< max(new.count, old.count) {
-        let left = index < new.count ? new[index] : 0
-        let right = index < old.count ? old[index] : 0
-        if left != right { return left > right }
-    }
-    return false
+/// Whether the installed bundle demands that a supervisor started on `captured` be replaced: only a
+/// release that raised `TallySupervisorFloor` above it. Missing or unreadable reads as routine.
+func selfUpdateRequired(captured: String?, floor: String?) -> Bool {
+    guard let captured, let floor else { return false }
+    return isNewerBuild(floor, than: captured)
+}
+
+/// The handoff.log line for a routine update this supervisor sits out, once per installed build.
+func selfUpdateDeferredLine(pid: String, captured: String?, installed: String?, floor: String?,
+                            logged: inout String?, now: Date = Date()) -> String? {
+    guard let captured, let installed, installed != logged, isNewerBuild(installed, than: captured),
+          !selfUpdateRequired(captured: captured, floor: floor) else { return nil }
+    logged = installed
+    return "\(ISO8601DateFormatter().string(from: now)) pid=\(pid) self-update deferred "
+        + "running=\(captured) installed=\(installed) floor=\(floor ?? "none")\n"
 }
 
 /// The version this supervisor should upgrade itself to, or nil to stay put. Pure so every gate is
@@ -123,6 +127,7 @@ func execSelfUpdate(to target: String, id: String, label: String, home: String, 
                     lastConversation: String? = nil, capResume: CapResumeState? = nil,
                     taskList: TaskListPin? = nil, restartNote: RestartNote? = nil,
                     spendReserve: Bool = false, modelRewrite: ModelGapLedger.Rewrite? = nil,
+                    movedToken: String? = nil,
                     args: [String], binary: String? = Bundle.main.executableURL?.path) {
     guard let binary else { return }
     warn("tally updated to \(target), restarting this session on the new build")
@@ -133,7 +138,7 @@ func execSelfUpdate(to target: String, id: String, label: String, home: String, 
                               sessionModel: sessionModel, lastConversation: lastConversation,
                               capResume: capResume, taskList: taskList,
                               restartNote: restartNote, spendReserve: spendReserve,
-                              modelRewrite: modelRewrite, args: args)
+                              modelRewrite: modelRewrite, movedToken: movedToken, args: args)
     var cargs: [UnsafeMutablePointer<CChar>?] = argv.map { strdup($0) }
     cargs.append(nil)
     execv(binary, &cargs)
@@ -173,6 +178,18 @@ func selfUpdateDue(captured: String?, attempted: String?, isQuiet: Bool, relaunc
                                         uptime: uptime, attempted: attempted)
     else { return nil }
     return (target, binary, home)
+}
+
+extension SelfUpdatePacer {
+    /// The supervisor tick's form: this machine's ledger and config, the line written to handoff.log.
+    /// Asked last, once nothing else holds the update back, so a slot is only claimed to be used.
+    mutating func admits(target: String?, pid: String, now: Date) -> Bool {
+        guard let target else { return false }
+        let paced = admit(target: target, pid: pid, now: now, dir: supervisorStateDir,
+                          configURL: selfUpdatePacingConfigURL)
+        if let line = paced.line { appendHandoffLine(line, to: handoffLog) }
+        return paced.admit
+    }
 }
 
 /// How long an idle self-update waits for background work (a subagent, a Monitor, a background
@@ -225,7 +242,8 @@ func execPlannedSelfUpdate(_ upgrade: (target: String, binary: String, home: Str
                            sessionModel: SessionModelPin? = nil, lastConversation: String? = nil,
                            capResume: CapResumeState? = nil, taskList: TaskListPin? = nil,
                            restartNote: RestartNote? = nil, spendReserve: Bool = false,
-                           modelRewrite: ModelGapLedger.Rewrite? = nil, args: [String]) {
+                           movedToken: String? = nil, modelRewrite: ModelGapLedger.Rewrite? = nil,
+                           args: [String]) {
     guard let upgrade else { return }
     attempted = upgrade.target
     execSelfUpdate(to: upgrade.target, id: target.id, label: target.label, home: upgrade.home,
@@ -233,7 +251,7 @@ func execPlannedSelfUpdate(_ upgrade: (target: String, binary: String, home: Str
                    pinOverride: pinOverride, pendingCap: pendingCap, sessionModel: sessionModel,
                    lastConversation: lastConversation, capResume: capResume,
                    taskList: taskList, restartNote: restartNote, spendReserve: spendReserve,
-                   modelRewrite: modelRewrite, args: args,
+                   modelRewrite: modelRewrite, movedToken: movedToken, args: args,
                    binary: upgrade.binary)
 }
 
@@ -294,5 +312,5 @@ func runResupervise(args: [String]) -> Never {
                   sessionModel: parsed.sessionModel, lastConversation: parsed.lastConversation,
                   capResume: parsed.capResume, taskList: parsed.taskList,
                   restartNote: parsed.restartNote, spendReserve: parsed.spendReserve,
-                  modelRewrite: parsed.modelRewrite)
+                  modelRewrite: parsed.modelRewrite, movedToken: parsed.movedToken)
 }

@@ -75,4 +75,23 @@ func probeRounds(_ check: (Bool, String) -> Void) async {
     let fourth = await round(userInitiated: true)
     check(fourth.asked == ["a", "b", "c", "d", "e"] && !fourth.overlapped,
           "#6 an explicit refresh asks everyone, one at a time")
+
+    // The status stub keeps returning the owner's address even when the home has changed.
+    do {
+        let home = dir.appendingPathComponent("a", isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let state = claudeStateFile(forConfigDir: home)
+        store.identities.openClaim(a.id, email: "someone@example.com", uuid: "owner")
+        store.holdIdentity(accountID: a.id, email: "someone@example.com")
+        try Data(#"{"oauthAccount":{"accountUuid":"other","emailAddress":"someone@example.com"}}"#.utf8).write(to: state)
+        _ = await round(userInitiated: true)
+        check(store.identities.heldClaim(a.id)?.uuid == "owner",
+              "a fresh status email cannot override the home's conflicting UUID")
+        try Data(#"{"oauthAccount":{"accountUuid":"owner","emailAddress":"renamed@example.com"}}"#.utf8).write(to: state)
+        _ = await round(userInitiated: true)
+        check(store.identities.claim(a.id) == nil && store.expectedEmail(a.id) == "renamed@example.com",
+              "a fresh matching UUID releases the hold with the profile's new address")
+    } catch {
+        check(false, "held login profile fixture: \(error)")
+    }
 }

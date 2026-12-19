@@ -17,6 +17,8 @@ final class ForensicsHelperStore {
     private(set) var busy = false
     @ObservationIgnored private var lastShownAt: Date?
     @ObservationIgnored private var observer: NSObjectProtocol?
+    // Serial, so a request's acknowledgement always lands before its answer (B-5207).
+    private static let answers = DispatchQueue(label: "ai.jetto.tally.forensics-answer", qos: .userInitiated)
 
     private var handlesRequests: Bool { !BuildVariant.isUnshipped && !DemoUsage.isActive }
 
@@ -75,6 +77,6 @@ final class ForensicsHelperStore {
     }
 
     private func answer(_ id: String, _ code: ForensicsResultCode) {
-        Task.detached(priority: .userInitiated) { writeForensicsResult(id, code) }
+        Self.answers.async { writeForensicsResult(id, code) }
     }
 }

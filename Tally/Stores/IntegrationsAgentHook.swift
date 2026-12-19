@@ -188,15 +188,9 @@ extension IntegrationsStore {
     /// settings.json the discovery can no longer see was ever written to, so what was cleared
     /// leaves and what threw stays.
     static func removeAgentHooks(from files: [URL]) -> (remembered: [String]?, failure: Error?) {
-        var remembered: [String] = []
-        var failure: Error?
-        for file in files {
-            do { try removeAgentHooks(in: file) } catch {
-                failure = failure ?? error
-                remembered.append(file.path)
-            }
+        removalPass(files.map(\.path), owes: { settingsMayCarryAgentHooks(URL(fileURLWithPath: $0)) }) {
+            try removeAgentHooks(in: URL(fileURLWithPath: $0))
         }
-        return (remembered.isEmpty ? nil : remembered, failure)
     }
 
     /// Whether a settings.json carries every one of our three hooks, regardless of the path they
@@ -216,17 +210,15 @@ extension IntegrationsStore {
     /// one above: a removal pass remembers exactly the files it threw on, and answering "nothing
     /// here" out of bytes nobody could parse would drop the row to "not installed", take the Remove
     /// press off it, and leave the retry list with nothing that will ever act on it. A file that is
-    /// not there, or is empty, has nothing of ours: that is a home that has GONE.
+    /// not there, or is empty, has nothing of ours: that is a home that has GONE. Also the `owes` of
+    /// the removal pass, so what is forgotten and what detection shows are one answer.
     static func settingsMayCarryAgentHooks(_ file: URL) -> Bool {
-        guard FileManager.default.fileExists(atPath: file.path) else { return false }
-        guard let data = try? Data(contentsOf: file) else { return true }   // there, and unreadable
-        guard !data.isEmpty else { return false }
-        guard let settings = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        else { return true }
-        let hooks = settings["hooks"] as? [String: Any]
-        return AgentRosterEvent.events.contains { event in
-            ((hooks?[event] as? [[String: Any]]) ?? []).contains {
-                holdsOurAgentHook($0, event: event)
+        receiptJSONOutstanding(file.path) { settings in
+            let hooks = settings["hooks"] as? [String: Any]
+            return AgentRosterEvent.events.contains { event in
+                ((hooks?[event] as? [[String: Any]]) ?? []).contains {
+                    holdsOurAgentHook($0, event: event)
+                }
             }
         }
     }

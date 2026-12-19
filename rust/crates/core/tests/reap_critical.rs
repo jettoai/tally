@@ -109,3 +109,25 @@ fn c5_clone_backing_external_worktree_kept() {
     let (rc, out) = c.run(false);
     assert!(rc == 0 && cl.is_dir() && skipped(&c, &cl, "clone", "linked-worktree"), "C5: rc={rc} out={out}");
 }
+
+/// B-5510: a delete that fails for a real reason (the parent directory cannot be written, which
+/// `make_dirs_writable` does not touch) stays an `error` record and the run exits 1.
+#[test]
+fn b5510_unremovable_session_is_still_an_error() {
+    use std::os::unix::fs::PermissionsExt;
+    let c = Case::new();
+    std::fs::remove_file(c.sd.join("tasks/fresh.output")).unwrap();
+    std::fs::write(c.sp.join("run.log"), "l").unwrap();
+    age(&c.sd, 73.0);
+    let parent = c.sd.parent().unwrap().to_path_buf();
+    std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let (rc, out) = c.run(false);
+    std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let log = c.log_lines();
+    let ps = c.sd.to_str().unwrap();
+    let errored = log.iter().any(|r| {
+        r["action"] == "error" && r["path"] == ps && r["reason"].as_str().is_some_and(|w| w.starts_with("PermissionDenied"))
+    });
+    let skipped = log.iter().any(|r| r["action"] == "skip" && r["path"] == ps);
+    assert!(rc == 1 && errored && !skipped, "B-5510: rc={rc} out={out} log={log:?}");
+}

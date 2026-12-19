@@ -43,7 +43,7 @@ func runCoalescingGateChecks() {
           !roster.isEmpty && !scan.isEmpty && !login.isEmpty)
 
     check("the roster's reading happens off the main thread",
-          insideHop("Self.scan()", of: scan)
+          insideHop("Self.scan(panel: request)", of: scan)
               && scan.contains("liveSessionStates().map(row)")
               && !roster.contains("liveSessionStates()"))
     check("the reload sources this check reads are readable",
@@ -57,6 +57,12 @@ func runCoalescingGateChecks() {
     check("only the press reads the readiness live",
           reloadAction.components(separatedBy: "currentReloadReadiness()").count == 2
               && reloadAction.contains("static func tooltip(_ readiness: ReloadReadiness?)"))
+    check("both reload controls ask on the window they are drawn in, and the write waits for the first button",
+          footer.contains("ReloadPressButton {") && settingsReload.contains("ReloadPressButton { Text(L(\"Reload\")) }")
+              && reloadAction.contains("ReloadAction.presentConfirm(on: host.window)")
+              && !reloadAction.contains("runModal") && !reloadAction.contains("runCentred")
+              && reloadAction.range(of: "guard confirmed else { return }").flatMap { gate in
+                  reloadAction.range(of: "try writeReloadRequest()").map { gate.lowerBound < $0.lowerBound } } == true)
     check("the Settings row asks for a scan rather than scanning",
           !settingsReload.contains("currentReloadReadiness()")
               && settingsReload.components(separatedBy: "SessionRosterStore.shared.refresh()").count == 3)

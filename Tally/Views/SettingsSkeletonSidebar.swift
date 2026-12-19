@@ -11,6 +11,7 @@ struct PageSidebarItem<ID: Hashable>: Identifiable {
 /// from y116 (rows 34 high, 2 apart, 10 in from each side), and a footer slot pushed to the foot by
 /// a spacer. The brand, tags and footer are the app's; the numbers are the skeleton's.
 struct PageSidebar<ID: Hashable, Brand: View, Tags: View, Footer: View>: View {
+    let tint: Color
     let items: [PageSidebarItem<ID>]
     let selection: ID
     let select: (ID) -> Void
@@ -48,18 +49,19 @@ struct PageSidebar<ID: Hashable, Brand: View, Tags: View, Footer: View>: View {
                     HStack(spacing: 8) {
                         Image(systemName: item.symbol)
                             .font(.system(size: PageType.sidebarIcon))
-                            .foregroundStyle(selected ? Color.primary : Color.secondary)
+                            .foregroundStyle(selected ? tint : Color.secondary)
                             .frame(width: 20)
                         Text(item.title).font(.system(size: PageType.sidebar, weight: selected ? .semibold : .regular))
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 10)
                     .frame(height: PageSkeleton.navRowHeight)
-                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(fill(selected, hovered: hovered == item.id)))
-                    .foregroundStyle(Color.primary)
+                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(fill(selected, hovered: hovered == item.id)))
+                    .foregroundStyle(selected ? tint : Color.primary)
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
                 .onHover { inside in
                     if inside { hovered = item.id } else if hovered == item.id { hovered = nil }
                 }
@@ -67,11 +69,11 @@ struct PageSidebar<ID: Hashable, Brand: View, Tags: View, Footer: View>: View {
         }
     }
 
-    /// Selected: black 7% on light, white 9% on dark; a hover is a step under it.
+    /// A neutral hover keeps the tinted selection visible while browsing.
     private func fill(_ selected: Bool, hovered: Bool) -> Color {
         let dark = scheme == .dark
         let base: Color = dark ? .white : .black
-        if selected { return base.opacity(dark ? 0.09 : 0.07) }
+        if selected { return tint.opacity(dark ? 0.13 : 0.10) }
         return base.opacity(hovered ? 0.05 : 0)
     }
 }

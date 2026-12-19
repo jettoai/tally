@@ -162,46 +162,40 @@ func runWaitAnswerChecks() {
         .appendingPathComponent("tally-waitanswer-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }
 
-    // MARK: - O4: a stamped `system` line is not an answer
+    // MARK: - O4: a stamped `system` line is not an answer, and an idle prompt is not a wait
 
     let idle = WaitRig(root, "idle", pid: "88901")
     idle.endedTurn()
+    idle.registry(status: "idle", waitingFor: nil, updatedAgo: 90)
     idle.notice("idle_prompt", ago: 60, message: "Claude is waiting for your input")
-    let idleOpened = idle.tick()
-    check("O4: an idle_prompt over a quiet transcript opens one unknown/suspected wait",
-          kinds(idleOpened) == ["wait.opened"] && idleOpened[0].request?.kind == "unknown")
-    idle.autoModeNotice(ago: 1)
-    check("O4: a stamped system/informational line resolves nothing, and the fresh mtime does not either",
+    check("O4: an idle_prompt over a quiet transcript opens no wait: the floor being free is not a person being waited for",
           idle.tick().isEmpty)
-    check("O4: ...nor on the tick after", idle.tick().isEmpty)
+    idle.autoModeNotice(ago: 1)
+    check("O4: ...a stamped system/informational line changes nothing", idle.tick().isEmpty)
     idle.typed(ago: 0.5)
-    let idleAnswered = idle.tick()
-    check("O4: the person typing resolves the same wait as answered",
-          kinds(idleAnswered) == ["wait.resolved"] && idleAnswered[0].resolution == "answered"
-              && idleAnswered[0].request?.id == idleOpened.first?.request?.id)
+    check("O4: ...nor does the person typing, since there was no wait to answer", idle.tick().isEmpty)
 
     let permission = WaitRig(root, "permission", pid: "88902")
-    permission.openCall("Bash")
-    permission.notice("permission_prompt", ago: 20, message: "Claude needs your permission")
-    check("O4: a permission notice opens a wait", kinds(permission.tick()) == ["wait.opened"])
+    check("O4: a permission notice over the registry's dialog opens a wait",
+          kinds(permission.heldDialog("Bash")) == ["wait.opened"])
     permission.autoModeNotice(ago: 1)
     check("O4: a stamped system line newer than a permission notice resolves nothing",
           permission.tick().isEmpty)
     permission.toolResult(ago: 0.5)
+    permission.registry(status: "busy", waitingFor: nil, updatedAgo: 0)
     let permissionAnswered = permission.tick()
-    check("O4: the dialog's tool result resolves it as answered",
+    check("O4: the dialog closing in the registry resolves it as answered",
           kinds(permissionAnswered) == ["wait.resolved"] && permissionAnswered[0].resolution == "answered")
 
-    // The conversation moving without a person: a background task finishing wakes the session.
+    // The conversation moving without a person: a background task finishing wakes an idle session.
     let woken = WaitRig(root, "woken", pid: "88903")
     woken.endedTurn()
+    woken.registry(status: "idle", waitingFor: nil, updatedAgo: 90)
     woken.notice("idle_prompt", ago: 60, message: "Claude is waiting for your input")
     _ = woken.tick()
     woken.append(#"{"parentUuid":"a1","isSidechain":false,"type":"user","promptSource":"system","origin":{"kind":"task-notification"},"uuid":"u2","timestamp":"\#(woken.stamp(1))","message":{"role":"user","content":"<task-notification>done</task-notification>"}}"#,
                  mtimeAgo: 0)
-    let wokenResolved = woken.tick()
-    check("O4: a task notification ends the wait, as unknown rather than answered",
-          kinds(wokenResolved) == ["wait.resolved"] && wokenResolved[0].resolution == "unknown")
+    check("O4: a task notification after an idle prompt emits nothing either", woken.tick().isEmpty)
 
     // MARK: - O5: a structured question behind a permission_prompt
 
@@ -232,20 +226,20 @@ func runWaitAnswerChecks() {
     check("O5 guard: a question's tool result while the registry still says waiting resolves nothing",
           unanswered.tick().isEmpty)
 
+    // The registry shows the dialog the moment it opens and the notification follows about six
+    // seconds later: the second must not make a second wait, only lend its sentence to the first.
     let late = WaitRig(root, "late", pid: "88905")
     late.openCall("Bash")
-    late.notice("permission_prompt", ago: 20, message: "Claude needs your permission")
+    late.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 2)
     let lateOpened = late.tick()
-    check("O5: with no registry reading the notice opens as a permission",
-          kinds(lateOpened) == ["wait.opened"] && lateOpened[0].request?.kind == "permission")
-    late.registry(status: "waiting", waitingFor: "input needed")
+    check("O5: the registry alone opens the wait, as a confirmed permission",
+          kinds(lateOpened) == ["wait.opened"] && lateOpened[0].request?.kind == "permission"
+              && lateOpened[0].request?.confidence == "confirmed")
+    late.notice("permission_prompt", ago: 0.5, message: "Claude needs your permission")
     let lateUpdated = late.tick()
-    check("O5: a registry reading a tick late updates the same wait to a question",
-          kinds(lateUpdated) == ["wait.updated"] && lateUpdated[0].request?.kind == "question"
-              && lateUpdated[0].request?.id == lateOpened.first?.request?.id)
-    try? FileManager.default.removeItem(at: late.registry)
-    check("O5: a registry read that fails later does not flap it back to a permission",
-          late.tick().isEmpty)
+    check("O5: the notification arriving later is the same wait, only described better",
+          kinds(lateUpdated) == ["wait.updated"] && lateUpdated[0].request?.id == lateOpened.first?.request?.id)
+    check("O5: ...and nothing changes after that", late.tick().isEmpty)
 
     let bash = WaitRig(root, "bash", pid: "88906")
     bash.openCall("Bash")
@@ -259,9 +253,8 @@ func runWaitAnswerChecks() {
     stranger.openCall("Bash")
     stranger.registry(pid: 1, status: "waiting", waitingFor: "input needed")
     stranger.notice("permission_prompt", ago: 20, message: "Claude needs your permission")
-    let strangerOpened = stranger.tick()
-    check("O5: a registry record naming another pid is not read",
-          kinds(strangerOpened) == ["wait.opened"] && strangerOpened[0].request?.kind == "permission")
+    check("O5: a registry record naming another pid is not read, and a notice nothing confirms opens no wait",
+          stranger.tick().isEmpty)
 
     runDialogHoldChecks(root)
 }
@@ -319,8 +312,9 @@ private func runDialogHoldChecks(_ root: URL) {
     check("O6 row 10: once the registry leaves waiting the burst-era wait resolves as answered",
           kinds(keysResolved) == ["wait.resolved"] && keysResolved[0].resolution == "answered")
 
-    // Row 8: a record naming another pid is no reading at all, so the rule before O6 decides. The
-    // stamp is not an input: whatever `statusUpdatedAt` says, this child's `waiting` holds.
+    // Row 8: a record naming another pid is no reading at all, so nothing confirms the notice and no
+    // wait opens. The stamp is not an input to whether `waiting` holds: whatever `statusUpdatedAt`
+    // says (or does not), this child's `waiting` is a dialog on screen.
     let fallbacks: [(String, Int?, TimeInterval?)] = [
         ("another pid", 1, 26), ("no statusUpdatedAt", nil, nil),
         ("a waiting stretch begun 61s before the notice", nil, 81),
@@ -331,14 +325,15 @@ private func runDialogHoldChecks(_ root: URL) {
         rig.openCall("Bash")
         rig.registry(pid: otherPid, status: "waiting", waitingFor: "permission prompt", updatedAgo: updatedAgo)
         rig.notice("permission_prompt", ago: 20, message: "Claude needs your permission")
-        _ = rig.tick()
+        let first = rig.tick()
         rig.taskNotification(ago: 1)
-        let resolved = rig.tick()
+        let after = rig.tick()
         if otherPid != nil {
-            check("O6 row 8: with \(label) a task notification still resolves the wait as unknown",
-                  kinds(resolved) == ["wait.resolved"] && resolved[0].resolution == "unknown")
+            check("O6 row 8: with \(label) nothing confirms the dialog, so no wait opens and none changes",
+                  first.isEmpty && after.isEmpty)
         } else {
-            check("O6 row 8: with \(label) the registry's waiting still holds", resolved.isEmpty)
+            check("O6 row 8: with \(label) the registry's waiting opens the wait and a task notification does not close it",
+                  kinds(first) == ["wait.opened"] && after.isEmpty)
         }
     }
 
@@ -389,40 +384,35 @@ private func runRegistryCloserChecks(_ root: URL) {
           kinds(restartResolved) == ["wait.resolved"] && restartResolved[0].resolution == "answered"
               && restartResolved[0].request?.id == restartOpened.first?.request?.id)
 
-    // Replaced child: the witness names the old child; the new one's registry knows nothing of it.
+    // Replaced child: the old child's dialog went away with it. Nobody answered it, and the new
+    // child's own registry says nothing is waiting.
     let replaced = WaitRig(root, "replaced", pid: "88933")
     _ = replaced.heldDialog("Agent")
     replaced.childPid = 70002
     replaced.registry(status: "busy", waitingFor: nil, updatedAgo: 0)
-    check("replaced child: a witness bound to pid 70001 does not let pid 70002's non-waiting registry "
-            + "close the wait", replaced.tick().isEmpty)
+    let replacedTick = replaced.tick()
+    check("replaced child: the wait ends as unknown, never as answered",
+          kinds(replacedTick) == ["wait.resolved"] && replacedTick[0].resolution == "unknown")
 
-    // Never waiting: a readable registry that never said `waiting` for this notice.
+    // A notice with nothing behind it: a registry that never said waiting confirms nothing.
     let drift = WaitRig(root, "never-waiting", pid: "88934")
     drift.openCall("Bash")
     drift.registry(status: "busy", waitingFor: nil, updatedAgo: 30)
     drift.notice("permission_prompt", ago: 20, message: "Claude needs your permission")
-    check("never waiting: the notice still opens a wait", kinds(drift.tick()) == ["wait.opened"])
+    check("never waiting: a hard notice over a registry that never said waiting opens no wait",
+          drift.tick().isEmpty)
     drift.taskNotification(ago: 1)
-    let driftResolved = drift.tick()
-    check("never waiting: a registry that is readable but never said waiting leaves the older rules "
-            + "in charge (a task notification resolves it as unknown)",
-          kinds(driftResolved) == ["wait.resolved"] && driftResolved[0].resolution == "unknown")
-    let driftLines = drift.auditText.split(separator: "\n").filter { $0.contains("closed by legacy rules; registry v2.1.280 never said waiting") }
-    check("never waiting: the fallback leaves exactly one drift line in the audit log",
-          driftLines.count == 1 && driftLines[0].contains(driftResolved.first?.request?.id ?? "?"))
-    check("never waiting: a witnessed close leaves no drift line", !b1x.auditText.contains("never said waiting"))
+    check("never waiting: ...and nothing happens when the conversation moves", drift.tick().isEmpty)
 
-    // idle_prompt: a soft notice is not a dialog, whatever the registry says.
+    // A soft notice over a registry that says waiting: the dialog is the registry's, the notice is idle chatter.
     let soft = WaitRig(root, "soft-registry", pid: "88935")
     soft.endedTurn()
     soft.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 70)
     soft.notice("idle_prompt", ago: 60, message: "Claude is waiting for your input")
-    check("idle_prompt: a soft notice opens its unknown wait", kinds(soft.tick()) == ["wait.opened"])
-    soft.taskNotification(ago: 1)
-    let softResolved = soft.tick()
-    check("idle_prompt: a soft notice is judged by the older rules even when a registry says waiting",
-          kinds(softResolved) == ["wait.resolved"] && softResolved[0].resolution == "unknown")
+    let softOpened = soft.tick()
+    check("idle_prompt: the registry's dialog opens a permission wait; the soft notice lends no sentence to it",
+          kinds(softOpened) == ["wait.opened"] && softOpened[0].request?.kind == "permission"
+              && softOpened[0].request?.summary != "Claude is waiting for your input")
 
     // B5: the main turn's own reply while an agent's dialog stands.
     let reply = WaitRig(root, "b5-reply", pid: "88936")
@@ -431,311 +421,41 @@ private func runRegistryCloserChecks(_ root: URL) {
     check("B5 guard: a main-chain assistant text while the registry says waiting resolves nothing",
           reply.tick().isEmpty)
 
-    // A5: no notice, so the registry alone never opens anything.
-    let quiet = WaitRig(root, "a5", pid: "88937")
-    quiet.endedTurn()
-    quiet.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 5)
-    check("A5: with no notice standing a registry saying waiting opens nothing", quiet.tick().isEmpty)
+    // The registry alone opens a wait, with no notice standing at all.
+    let alone = WaitRig(root, "a5", pid: "88937")
+    alone.endedTurn()
+    alone.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 5)
+    let aloneOpened = alone.tick()
+    check("A5: with no notice standing a registry saying waiting opens a confirmed permission wait",
+          kinds(aloneOpened) == ["wait.opened"] && aloneOpened[0].request?.confidence == "confirmed")
 
-    // WITNESS SWAP (codex line review of 4d015c9): A was witnessed, then B took the notice slot
-    // (hard over hard replaces) while the registry had already left `waiting` BEFORE B's notice
-    // fired (so nothing proves B's dialog was ever up and answered): B must not borrow A's
-    // handshake, it is judged by the older rules.
-    let swap = WaitRig(root, "witness-swap", pid: "88938")
+    // A new dialog under a new registry stretch replaces the standing request: superseded, then opened.
+    let swap = WaitRig(root, "swap", pid: "88938")
     let swapA = swap.heldDialog("Agent")
-    swap.notice("permission_prompt", ago: 10, message: "Claude needs your permission")
-    swap.registry(status: "busy", waitingFor: nil, updatedAgo: 15)
+    swap.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 3)
     let swapped = swap.tick()
-    let swapB = readUserNotice(pid: swap.pid, dir: swap.state)
-    check("witness swap: B replacing a witnessed A under a busy registry supersedes A and opens B",
+    check("a second dialog in a new registry stretch supersedes the first and opens its own",
           kinds(swapped) == ["wait.resolved", "wait.opened"] && swapped[0].resolution == "superseded"
-              && swapped[0].request?.id == swapA.first?.request?.id
-              && swapped.count == 2 && swapped[1].request?.since == swapB?.at)
-    check("witness swap: ...and B's notice stays on disk", swapB != nil)
-    swap.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 0)
-    check("witness swap: B stands once the registry says waiting", swap.tick().isEmpty)
-    swap.registry(status: "busy", waitingFor: nil, updatedAgo: 0)
-    let swapClosed = swap.tick()
-    check("witness swap: B, witnessed on its own, closes on the registry as answered",
-          kinds(swapClosed) == ["wait.resolved"] && swapClosed[0].resolution == "answered"
-              && swapped.count == 2 && swapClosed[0].request?.id == swapped[1].request?.id)
-    // The registry-blind kind (plan §5 row 22): an elicitation replacing a witnessed permission.
-    let blind = WaitRig(root, "witness-swap-blind", pid: "88939")
-    _ = blind.heldDialog("Agent")
-    blind.notice("elicitation_dialog", ago: 1, message: "An MCP server needs your input")
-    blind.registry(status: "idle", waitingFor: nil, updatedAgo: 0)
-    let blindTick = blind.tick()
-    check("witness swap: an elicitation replacing a witnessed permission under an idle registry opens",
-          kinds(blindTick) == ["wait.resolved", "wait.opened"] && blindTick.count == 2
-              && blindTick[1].request?.kind == "question"
-              && readUserNotice(pid: blind.pid, dir: blind.state) != nil)
+              && swapped[0].request?.id == swapA.first?.request?.id)
 
-    // The wider path (plan §5 row 22): a registry-blind kind takes the slot while A's dialog is
-    // STILL up, so the registry's `waiting` that tick is A's. B must not bank it as its own witness
-    // and close as answered once A goes; it stays with the older rules.
-    for (index, kind) in ["worker_permission_prompt", "elicitation_dialog", "elicitation_url_dialog",
-                          "agent_needs_input"].enumerated() {
-        let rig = WaitRig(root, "witness-blind-\(kind)", pid: "8895\(index)")
-        _ = rig.heldDialog("Agent")
-        rig.notice(kind, ago: 1, message: "Claude needs your input")
-        let swapTick = rig.tick()
-        check("witness blind \(kind): replacing a witnessed permission while the registry says waiting opens it",
-              kinds(swapTick).last == "wait.opened" && swapTick.last?.request?.since
-                  == readUserNotice(pid: rig.pid, dir: rig.state)?.at)
-        rig.registry(status: "busy", waitingFor: nil, updatedAgo: 0)
-        check("witness blind \(kind): A's dialog closing (registry busy) does not resolve it as answered, "
-                + "and its notice stays on disk",
-              rig.tick().isEmpty && readUserNotice(pid: rig.pid, dir: rig.state)?.type == kind)
-    }
+    // A dialog opened and closed inside one tick, whose notification arrives after it was gone: the
+    // judge never saw it as confirmed, so nothing opens and nothing is reported as answered.
+    let short = WaitRig(root, "short-frame", pid: "88939")
+    short.openCall("Agent")
+    short.registry(status: "busy", waitingFor: nil, updatedAgo: 1.4)
+    short.notice("permission_prompt", ago: 1.5, message: "Claude needs your permission")
+    check("short frame: a notice for a dialog the registry has already left opens nothing",
+          short.tick().isEmpty && short.tick().isEmpty)
 
-    // An older build's seed could bank a witness for an unmeasured kind. It is void on read, so the
-    // registry leaving `waiting` cannot close that kind as answered after a self-update.
-    let legacy = WaitRig(root, "witness-legacy-seed", pid: "88954")
-    legacy.reseed()
-    _ = legacy.heldDialog("Agent")
-    let seedFile = legacy.state.appendingPathComponent("\(legacy.pid).waitopen")
-    let held = readUserNotice(pid: legacy.pid, dir: legacy.state)!
-    var seed = try! JSONSerialization.jsonObject(with: Data(contentsOf: seedFile)) as! [String: Any]
-    var seededRequest = seed["request"] as! [String: Any]
-    var seededWitness = seed["witness"] as! [String: Any]
-    let blindID = sessionWaitRequestID(sessionKey: "claude:0:0", kind: "question",
-                                       noticeType: "elicitation_dialog", since: held.at)
-    seededRequest["kind"] = "question"
-    seededRequest["noticeType"] = "elicitation_dialog"
-    seededRequest["id"] = blindID
-    seededWitness["requestID"] = blindID
-    seed["request"] = seededRequest
-    seed["witness"] = seededWitness
-    try! JSONSerialization.data(withJSONObject: seed).write(to: seedFile)
-    writeUserNotice(UserNotice(message: "An MCP server needs your input", at: held.at, type: "elicitation_dialog"),
-                    pid: legacy.pid, dir: legacy.state)
-    legacy.reseed()
-    legacy.registry(status: "busy", waitingFor: nil, updatedAgo: 0)
-    let legacyTick = legacy.tick()
-    check("witness legacy seed: a seeded witness for an elicitation does not close it as answered when "
-            + "the registry leaves waiting, and its notice stays on disk",
-          !legacyTick.contains { $0.resolution == "answered" }
-              && readUserNotice(pid: legacy.pid, dir: legacy.state)?.type == "elicitation_dialog")
-
-    // The drift tripwire is for measured kinds only: an unmeasured kind never earns a witness, so
-    // the older rules closing it is expected rather than a registry whose vocabulary moved.
-    let blindDrift = WaitRig(root, "blind-drift", pid: "88955")
-    blindDrift.openCall("Bash")
-    blindDrift.registry(status: "busy", waitingFor: nil, updatedAgo: 30)
-    blindDrift.notice("elicitation_dialog", ago: 20, message: "An MCP server needs your input")
-    check("blind drift: an elicitation under a readable registry opens", kinds(blindDrift.tick()) == ["wait.opened"])
-    blindDrift.taskNotification(ago: 1)
-    check("blind drift: the older rules close it and leave no drift line in the audit log",
-          kinds(blindDrift.tick()) == ["wait.resolved"] && !blindDrift.auditText.contains("never said waiting"))
-
-    runFastAnswerChecks(root)
-}
-
-/// O15: a dialog answered after its notice fired but before the next tick read the registry. The
-/// tick before the notice saw `waiting`; the tick after sees the registry already past it.
-private func runFastAnswerChecks(_ root: URL) {
-    func driftLines(_ rig: WaitRig) -> Int {
-        rig.auditText.split(separator: "\n").filter { $0.contains("never said waiting") }.count
-    }
-    let asked = "Claude needs your permission"
-
-    // L form (O15 L1, L2): a lone background agent's first notice, Esc 35 ms later, main chain silent.
-    let lone = WaitRig(root, "fast-lone", pid: "88960")
-    lone.openCall("Agent")
-    lone.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 8)
-    check("fast L: the tick before the notice opens nothing", lone.tick(at: -2).isEmpty)
-    lone.notice("permission_prompt", ago: 1.5, message: asked)
-    let loneNotice = readUserNotice(pid: lone.pid, dir: lone.state)
-    lone.registry(status: "busy", waitingFor: nil, updatedAgo: 1.4)
-    lone.sidechainWork(ago: 1)
-    let loneTick = lone.tick()
-    check("fast L: the next tick opens the notice's wait and resolves it as answered in the same tick",
-          kinds(loneTick) == ["wait.opened", "wait.resolved"] && loneTick.count == 2
-              && loneTick[0].request?.since == loneNotice?.at && loneTick[0].request?.kind == "permission"
-              && loneTick[1].resolution == "answered" && loneTick[1].request?.id == loneTick[0].request?.id)
-    check("fast L: ...its notice is off disk and the session is not blocked",
-          readUserNotice(pid: lone.pid, dir: lone.state) == nil
-              && readSessionState(pid: lone.pid, dir: lone.state)?.state != "blocked")
-    lone.taskNotification(ago: 0.5)
-    check("fast L: the agent's own task notification later resolves nothing more", lone.tick().isEmpty)
-    check("fast L: ...and no drift line was written", driftLines(lone) == 0)
-
-    // R form (O15 R2): A then B queued in one stretch, A stopped, B re-announced, Esc on B at once.
-    let renotice = WaitRig(root, "fast-renotice", pid: "88961")
-    renotice.openCall("Agent")
-    renotice.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 29)
-    renotice.notice("permission_prompt", ago: 23, message: asked)
-    check("fast R: A's notice opens", kinds(renotice.tick(at: -22)) == ["wait.opened"])
-    renotice.notice("permission_prompt", ago: 13, message: asked)
-    let bOpened = renotice.tick(at: -12)
-    check("fast R: B's queued notice supersedes A and opens B while the registry says waiting",
-          kinds(bOpened) == ["wait.resolved", "wait.opened"] && bOpened[0].resolution == "superseded")
-    check("fast R: ...and B stands on the tick before its re-notice", renotice.tick(at: -3).isEmpty)
-    renotice.notice("permission_prompt", ago: 1.5, message: asked)
-    renotice.registry(status: "busy", waitingFor: nil, updatedAgo: 1.4)
-    renotice.sidechainWork(ago: 1)
-    let rTick = renotice.tick()
-    check("fast R: Esc on B's re-notice before the next tick resolves B's own request as answered and "
-            + "opens nothing",
-          kinds(rTick) == ["wait.resolved"] && rTick[0].resolution == "answered"
-              && rTick[0].request?.id == bOpened.last?.request?.id)
-    check("fast R: ...its notice is off disk and the session is not blocked",
-          readUserNotice(pid: renotice.pid, dir: renotice.state) == nil
-              && readSessionState(pid: renotice.pid, dir: renotice.state)?.state != "blocked")
-    renotice.taskNotification(ago: 0.5)
-    check("fast R: B's task notification later resolves nothing more, and no drift line was written",
-          renotice.tick().isEmpty && driftLines(renotice) == 0)
-
-    // A new stretch no tick saw begin: the standing request's dialog may be gone, but this notice is
-    // not provably its re-announcement, so the standing one is superseded and the notice's own wait
-    // opens and is answered.
-    let restretch = WaitRig(root, "fast-new-stretch", pid: "88962")
-    restretch.openCall("Agent")
-    restretch.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 29)
-    restretch.notice("permission_prompt", ago: 23, message: asked)
-    let xOpened = restretch.tick(at: -22)
-    restretch.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 9)
-    _ = restretch.tick(at: -3)
-    restretch.notice("permission_prompt", ago: 1.5, message: asked)
-    restretch.registry(status: "busy", waitingFor: nil, updatedAgo: 1.4)
-    let restretchTick = restretch.tick()
-    check("fast new stretch: supersedes the standing request, then opens and answers the notice's own",
-          kinds(restretchTick) == ["wait.resolved", "wait.opened", "wait.resolved"]
-              && restretchTick[0].resolution == "superseded"
-              && restretchTick[0].request?.id == xOpened.first?.request?.id
-              && restretchTick[2].resolution == "answered"
-              && restretchTick[2].request?.id == restretchTick[1].request?.id)
-
-    // The structured question kind, answered before the next tick: its call and result land at once.
-    let question = WaitRig(root, "fast-question", pid: "88963")
-    question.openCall("Agent")
-    question.registry(status: "waiting", waitingFor: "input needed", updatedAgo: 8)
-    _ = question.tick(at: -2)
-    question.notice("permission_prompt", ago: 1.5, message: asked)
-    question.registry(status: "busy", waitingFor: nil, updatedAgo: 1.4)
-    question.toolResult(ago: 1.2)
-    let questionTick = question.tick()
-    check("fast question: opens as the structured question and resolves answered in the same tick",
-          kinds(questionTick) == ["wait.opened", "wait.resolved"] && questionTick[0].request?.kind == "question"
-              && questionTick[0].request?.tool == "AskUserQuestion" && questionTick[1].resolution == "answered")
-
-    // The main turn's own dialog refused at once: the turn is interrupted and the main chain moves,
-    // which the older rules alone read as closed without the wait ever being published.
-    let main = WaitRig(root, "fast-main", pid: "88964")
-    main.openCall("Bash")
-    main.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 8)
-    _ = main.tick(at: -2)
-    main.notice("permission_prompt", ago: 1.5, message: asked)
-    main.registry(status: "idle", waitingFor: nil, updatedAgo: 1.4)
-    main.toolResult(ago: 1.2)
-    let mainTick = main.tick()
-    check("fast main: a main-turn dialog refused before the next tick is still published, opened and answered",
-          kinds(mainTick) == ["wait.opened", "wait.resolved"] && mainTick[1].resolution == "answered")
-
-    // The late answer (O15 C1): a tick saw the dialog up, so the handshake closes it as before.
-    let late = WaitRig(root, "fast-control", pid: "88965")
-    late.openCall("Agent")
-    late.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 10)
-    _ = late.tick(at: -6)
-    late.notice("permission_prompt", ago: 4, message: asked)
-    let lateOpened = late.tick(at: -3.5)
-    late.registry(status: "busy", waitingFor: nil, updatedAgo: 0.5)
-    let lateClosed = late.tick()
-    check("fast control: a dialog a tick saw open opens once, then resolves answered on the registry",
-          kinds(lateOpened) == ["wait.opened"] && kinds(lateClosed) == ["wait.resolved"]
-              && lateClosed[0].resolution == "answered"
-              && lateClosed[0].request?.id == lateOpened.first?.request?.id)
-
-    // STILL OPEN: stamped after the notice but still `waiting` is a dialog on screen.
-    let still = WaitRig(root, "fast-still-open", pid: "88966")
-    still.openCall("Agent")
-    still.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 8)
-    _ = still.tick(at: -2)
-    still.notice("permission_prompt", ago: 1.5, message: asked)
-    still.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 1)
-    let stillTick = still.tick()
-    still.sidechainWork(ago: 0.5)
-    check("fast guard: a registry still saying waiting, even stamped after the notice, opens the wait and "
-            + "closes nothing",
-          kinds(stillTick) == ["wait.opened"] && still.tick().isEmpty
-              && readUserNotice(pid: still.pid, dir: still.state) != nil)
-
-    // EVERY SHAPE THAT MUST NOT PROVE IT: each leaves the older rules in charge, so the notice opens
-    // a wait that stands (exactly the pre-O15 behaviour; in these fixtures that is late).
-    let unproved: [(String, (WaitRig) -> Void)] = [
-        ("the registry left waiting before the notice fired", { rig in
-            rig.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 8)
-            _ = rig.tick(at: -2)
-            rig.notice("permission_prompt", ago: 1.5, message: asked)
-            rig.registry(status: "busy", waitingFor: nil, updatedAgo: 1.6) }),
-        ("the reading after carries no statusUpdatedAt", { rig in
-            rig.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 8)
-            _ = rig.tick(at: -2)
-            rig.notice("permission_prompt", ago: 1.5, message: asked)
-            rig.registry(status: "busy", waitingFor: nil) }),
-        ("the tick before could not read the registry", { rig in
-            _ = rig.tick(at: -2)
-            rig.notice("permission_prompt", ago: 1.5, message: asked)
-            rig.registry(status: "busy", waitingFor: nil, updatedAgo: 1.4) }),
-        ("the tick before saw a registry that was not waiting", { rig in
-            rig.registry(status: "busy", waitingFor: nil, updatedAgo: 30)
-            _ = rig.tick(at: -2)
-            rig.notice("permission_prompt", ago: 1.5, message: asked)
-            rig.registry(status: "busy", waitingFor: nil, updatedAgo: 1.4) }),
-        ("the tick before saw another child's waiting", { rig in
-            rig.childPid = 70002
-            rig.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 8)
-            _ = rig.tick(at: -2)
-            rig.childPid = 70001
-            rig.notice("permission_prompt", ago: 1.5, message: asked)
-            rig.registry(status: "busy", waitingFor: nil, updatedAgo: 1.4) }),
-        ("the waiting stretch began less than 5 s before the notice", { rig in
-            rig.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 4)
-            _ = rig.tick(at: -2)
-            rig.notice("permission_prompt", ago: 1.5, message: asked)
-            rig.registry(status: "busy", waitingFor: nil, updatedAgo: 1.4) }),
-        ("the tick that saw waiting ran 5 s or more before the notice", { rig in
-            rig.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 14)
-            _ = rig.tick(at: -8)
-            rig.notice("permission_prompt", ago: 1.5, message: asked)
-            rig.registry(status: "busy", waitingFor: nil, updatedAgo: 1.4) }),
-        ("a supervisor self-update between the two ticks", { rig in
-            rig.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 8)
-            _ = rig.tick(at: -2)
-            rig.reseed()
-            rig.notice("permission_prompt", ago: 1.5, message: asked)
-            rig.registry(status: "busy", waitingFor: nil, updatedAgo: 1.4) }),
-    ]
-    for (index, (label, setUp)) in unproved.enumerated() {
-        let rig = WaitRig(root, "fast-unproved-\(index)", pid: "8897\(index)")
-        rig.openCall("Agent")
-        setUp(rig)
-        let opened = rig.tick()
-        check("fast unproved (\(label)): the notice opens a wait that stands",
-              kinds(opened) == ["wait.opened"] && rig.tick().isEmpty
-                  && readUserNotice(pid: rig.pid, dir: rig.state) != nil)
-    }
-    // Unmeasured kinds never ride the proof, whatever the registry said around them.
-    for (index, kind) in ["worker_permission_prompt", "elicitation_dialog", "agent_needs_input"].enumerated() {
-        let rig = WaitRig(root, "fast-unmeasured-\(kind)", pid: "8898\(index)")
-        rig.openCall("Agent")
-        rig.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 8)
-        _ = rig.tick(at: -2)
-        rig.notice(kind, ago: 1.5, message: asked)
-        rig.registry(status: "busy", waitingFor: nil, updatedAgo: 1.4)
-        check("fast unmeasured \(kind): the notice opens a wait that stands",
-              kinds(rig.tick()) == ["wait.opened"] && rig.tick().isEmpty)
-    }
-
-    // O16: a witnessed request whose notice was replaced, closed by the older rules because the fast
-    // answer cannot be proved (no stamp), heard `waiting`; that is not drift.
-    let o16 = WaitRig(root, "fast-o16", pid: "88990")
-    let o16A = o16.heldDialog("Agent")
-    o16.notice("permission_prompt", ago: 10, message: asked)
-    o16.registry(status: "busy", waitingFor: nil)
-    o16.taskNotification(ago: 1)
-    let o16Tick = o16.tick()
-    check("O16: the older rules closing a witnessed request after its notice was replaced write no drift line",
-          o16Tick.first?.kind == "wait.resolved" && o16Tick.first?.request?.id == o16A.first?.request?.id
-              && driftLines(o16) == 0)
+    // The dialog the judge DID see, closed before its notification arrived: one wait, answered once.
+    let seen = WaitRig(root, "seen-then-closed", pid: "88940")
+    seen.openCall("Agent")
+    seen.registry(status: "waiting", waitingFor: "permission prompt", updatedAgo: 8)
+    let seenOpened = seen.tick(at: -2)
+    seen.registry(status: "busy", waitingFor: nil, updatedAgo: 1.4)
+    seen.notice("permission_prompt", ago: 1.5, message: "Claude needs your permission")
+    let seenClosed = seen.tick()
+    check("seen then closed: opens once and resolves answered, and the late notification adds nothing",
+          kinds(seenOpened) == ["wait.opened"] && kinds(seenClosed) == ["wait.resolved"]
+              && seenClosed[0].resolution == "answered" && seen.tick().isEmpty)
 }

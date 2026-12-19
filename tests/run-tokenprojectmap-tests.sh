@@ -12,9 +12,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
 export MACOSX_DEPLOYMENT_TARGET=14.0
-(cd rust && cargo build --quiet --release --locked -p tally_ffi)
+(cd rust && cargo build --quiet --locked -p tally_ffi)
 out=$(mktemp -d)/run
-swiftc -I rust/include -L rust/target/release -o "$out" tests/tokenprojectmap/main.swift \
+swiftc -I rust/include -L rust/target/debug -o "$out" tests/tokenprojectmap/main.swift \
   Tally/Core/TokenStats/TokenProjectMap.swift Tally/Core/TokenStats/TokenTotals.swift \
   Tally/Core/TokenStats/AppTokenStatsHost.swift rust/generated/swift/tally_ffi.swift \
   Tally/Core/WorktreeOrigins.swift

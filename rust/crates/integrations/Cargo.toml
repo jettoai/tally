@@ -1,0 +1,48 @@
+[package]
+name = "tally_integrations"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+tally_sys = { path = "../sys" }
+# Swift compares strings under canonical equivalence and orders them by NFC scalars; object keys
+# here follow the same rules (see json::value).
+unicode-normalization = "0.1.25"
+# The unified receipt (receipt::schema) is Tally's own file, so serde_json is fine there. It is
+# never used to write a user's file or the old manifest.json (those go through json::foundation).
+# The `mutant-serde` build also uses it for a deliberate whole-file rewrite that the byte parity
+# runner (tests/run-rmparity-tests.sh) must catch.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[features]
+# Builds src/bin/parity_probe.rs, the Rust side of tests/run-rmparity-tests.sh.
+parity-probe = []
+# Mutation switches for the parity runner; each one breaks the writer on purpose.
+mutant-serde = []
+mutant-array = []
+mutant-noverify = []
+mutant-ordinal = []
+mutant-display = []
+mutant-dropunknown = []
+# Package 4 (settings.json removal): leave the emptied `hooks` block, drop a whole shared entry,
+# write through the symlink path instead of its target.
+mutant-keepempty = []
+mutant-dropentry = []
+mutant-symlink = []
+# Package 5 (file removals): a half-open `.zshenv` block is stripped anyway, a shim script without
+# our header is deleted, an emptied commands/skills folder is left behind.
+mutant-halfopen = []
+mutant-foreign-shim = []
+mutant-keep-folder = []
+mutant-fingerprint = []
+# Package 4 to 6 alignment: a pass that keeps an owed path drops the generic "incomplete" failure.
+mutant-noincomplete = []
+mutant-hashguard = []
+mutant-loosegroup = []
+
+[[bin]]
+name = "parity_probe"
+path = "src/bin/parity_probe.rs"
+required-features = ["parity-probe"]

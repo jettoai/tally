@@ -6,6 +6,8 @@ import Foundation
 // counter-example below is a state the attribution reads, not a field the decision looks at.
 // Top-level statements live in main.swift, so these run as one function it calls.
 
+let modelSetPick = SessionModelPickOutcome(outcome: .modelSet, detail: "Fable 5.2", typed: true)
+
 private let overloadReal = #"""
 {"parentUuid":"6b0a53a8-7f36-4a3d-9c1a-0d2f3e4b5a69","isSidechain":false,"type":"system","subtype":"model_fallback","content":"Switched to Opus 5.5 due to high demand for Sonnet 5.5","level":"warning","trigger":"server_error","direction":"retry","originalModel":"claude-sonnet-5-5","fallbackModel":"claude-opus-5-5","requestId":"req_011Cg0000000000000000000","isMeta":false,"uuid":"c3f1a2b4-0000-4000-8000-00000000f001","timestamp":"\#(stamp(60))","userType":"external","entrypoint":"cli","cwd":"/w","sessionId":"s","version":"2.1.300"}
 """#
@@ -235,7 +237,7 @@ func runOverloadRevertChecks() {
           rescue(gap: moversFree)?.reason == "degraded")
 
     // The order is part of the rule: attributed before the movers look, and handed to both.
-    let supervisorText = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let supervisorText = supervisorAllFiles()
     func movers(_ opening: String) -> String {
         guard let start = supervisorText.range(of: opening),
               let end = supervisorText.range(of: ")\n", range: start.upperBound ..< supervisorText.endIndex)
@@ -282,7 +284,7 @@ func runOverloadRevertChecks() {
         .filter { $0.hasSuffix(".swift") }
     let readers = Set(swiftFiles.filter { file in
         let text = code(of: file)
-        return file != "Supervisor.swift" && rawSignals.contains { text.contains($0) }
+        return !supervisorSourceNames.contains(file.replacingOccurrences(of: ".swift", with: "")) && rawSignals.contains { text.contains($0) }
     })
     check("I6: the files that read the raw signals are the known ones", swiftFiles.count > 50
           && readers.isSubset(of: allowedReaders))
@@ -372,11 +374,11 @@ func runOverloadRevertChecks() {
     func tick(_ state: inout OverloadRevertState, ledger: inout ModelGapLedger,
               mode: OverloadRevertMode = .auto, hook: Bool = true,
               event: OverloadFallbackEvent? = overloadEvent(), command: Date? = nil,
-              dialog: Bool = false, at: Date = now, args: String? = "sonnet", drift: Bool = false,
-              typed: inout [String], result: SessionInputInjection = .done) -> String? {
+              dialog: Bool = false, at: Date = now, args: String? = nil, drift: Bool = false,
+              typed: inout [String], result: SessionModelPickOutcome = modelSetPick) -> String? {
         ledger.settleOwnCommand(typedAt: state.ownCommandSince, typedModel: state.ownCommandModel,
                                 confirmedAt: state.confirmedCommandAt, commandAt: command, args: args,
-                                now: at)
+                                now: at, viaMenu: state.ownCommandViaMenu)
         let gap = attributeModelGap(
             declared: "sonnet", source: .app, executing: "sonnet",
             facts: ModelGapFacts(observed: "claude-opus-5-5", commandAt: command, overload: event,
@@ -387,7 +389,14 @@ func runOverloadRevertChecks() {
                             typedAlready: false, session: .idle, quiet: .quiet, turnEnded: { true },
                             keyboardIdle: true, relaunchPlanned: false, draftSuspected: false,
                             waitingOnPerson: dialog, now: at, log: log,
-                            inject: { text, _ in typed.append(text); return result })
+                            pickModel: { request, _ in
+                                // A pick is asked for the menu, for this model, with the effort left alone.
+                                if request.intent == sessionModelRequestIntent && request.composerOnly == true
+                                    && request.effort == nil && request.text == "/model" {
+                                    typed.append(request.model ?? "")
+                                }
+                                return result
+                            })
     }
     func logText() -> String { (try? String(contentsOf: log, encoding: .utf8)) ?? "" }
 
@@ -402,8 +411,8 @@ func runOverloadRevertChecks() {
           && bareTyped.isEmpty && bareLedger.handledCapacityKeys == [key])
 
     var acting = OverloadRevertState(); var actingLedger = ModelGapLedger(); var typed: [String] = []
-    check("auto with the hook types exactly the declared model, once",
-          tick(&acting, ledger: &actingLedger, typed: &typed) == "/model sonnet" && typed == ["/model sonnet"])
+    check("auto with the hook picks exactly the declared model from the menu, once, with no effort",
+          tick(&acting, ledger: &actingLedger, typed: &typed) == "/model" && typed == ["sonnet"])
     check("I2: what was typed hangs on the capacity cause's evidence",
           { if case .capacity = overloadGap().cause { return true } else { return false } }()
               && acting.typedKey == overloadGap().cause.evidence && acting.typedKey == key)
@@ -413,8 +422,8 @@ func runOverloadRevertChecks() {
           tick(&acting, ledger: &actingLedger, command: now.addingTimeInterval(3), at: now.addingTimeInterval(4), typed: &typed) == nil
               && acting.typedAt == nil && acting.confirmedCommandAt == now.addingTimeInterval(3)
               && logText().contains("overload-revert=done event=c3f1a2b4"))
-    check("the line typed is the only thing typed: no digit, no Esc, no confirmation key",
-          typed == ["/model sonnet"])
+    check("the pick is the only thing asked for: no typed line, no digit, no Esc, no confirmation key",
+          typed == ["sonnet"])
 
     var stuck = OverloadRevertState(); var stuckLedger = ModelGapLedger(); var stuckTyped: [String] = []
     _ = tick(&stuck, ledger: &stuckLedger, typed: &stuckTyped)
@@ -426,10 +435,45 @@ func runOverloadRevertChecks() {
     var dialog = OverloadRevertState(); var dialogLedger = ModelGapLedger(); var dialogTyped: [String] = []
     check("a possible dialog: nothing typed",
           tick(&dialog, ledger: &dialogLedger, dialog: true, typed: &dialogTyped) == nil && dialogTyped.isEmpty)
+    // A window the screen cannot be read of (outside tmux): nothing typed, one line in the log, and no
+    // fallback to a typed `/model <name>`, which would save the model as the default for every session.
     var held = OverloadRevertState(); var heldLedger = ModelGapLedger(); var heldTyped: [String] = []
-    check("a hold from the terminal door keeps the event for the next tick",
-          tick(&held, ledger: &heldLedger, typed: &heldTyped, result: .held) == nil && heldLedger.handledCapacityKeys.isEmpty
-              && tick(&held, ledger: &heldLedger, at: now.addingTimeInterval(2), typed: &heldTyped) == "/model sonnet")
+    let noScreen = SessionModelPickOutcome(outcome: .refusedModelScreen, detail: "cannot read", typed: false)
+    check("no screen to read: logged, nothing typed, never retried",
+          tick(&held, ledger: &heldLedger, typed: &heldTyped, result: noScreen) == nil
+              && held.typedAt == nil && held.ownCommandSince == nil && held.brake.reverts.isEmpty
+              && logText().contains("overload-revert=no-screen event=c3f1a2b4")
+              && tick(&held, ledger: &heldLedger, at: now.addingTimeInterval(2), typed: &heldTyped) == nil
+              && heldTyped == ["sonnet"])
+    // The same for a window the supervisor knows is outside tmux: its own outcome, the same log word.
+    var noTmux = OverloadRevertState(); var noTmuxLedger = ModelGapLedger(); var noTmuxTyped: [String] = []
+    let outsideTmux = SessionModelPickOutcome(outcome: .refusedModelNoTmux, detail: "outside tmux", typed: false)
+    check("NT-5: outside tmux: logged as no-screen, not as unconfirmed, nothing typed, never retried",
+          tick(&noTmux, ledger: &noTmuxLedger, typed: &noTmuxTyped, result: outsideTmux) == nil
+              && noTmux.typedAt == nil && noTmux.ownCommandSince == nil && noTmux.brake.reverts.isEmpty
+              && logText().contains("overload-revert=no-screen event=c3f1a2b4")
+              && !logText().contains("reason=refused-model-no-tmux")
+              && tick(&noTmux, ledger: &noTmuxLedger, at: now.addingTimeInterval(2), typed: &noTmuxTyped) == nil
+              && noTmuxTyped == ["sonnet"])
+    // The menu saved the pick as the default after all: the shared settings were written, so it is named
+    // (keys only) and never retried.
+    var saved = OverloadRevertState(); var savedLedger = ModelGapLedger(); var savedTyped: [String] = []
+    let savedDefault = SessionModelPickOutcome(
+        outcome: .modelSavedDefault,
+        detail: "settings.json changed during the pick: model, effortLevel (values not shown); receipt",
+        typed: true)
+    check("saved as the default: logged with the keys, no claim, not retried",
+          tick(&saved, ledger: &savedLedger, typed: &savedTyped, result: savedDefault) == "/model"
+              && saved.typedAt == nil && saved.ownCommandSince == nil
+              && logText().contains("overload-revert=saved-default event=c3f1a2b4 model=sonnet reason=model,effortLevel")
+              && tick(&saved, ledger: &savedLedger, at: now.addingTimeInterval(2), typed: &savedTyped) == nil
+              && savedTyped == ["sonnet"])
+    var refused = OverloadRevertState(); var refusedLedger = ModelGapLedger(); var refusedTyped: [String] = []
+    let noEntry = SessionModelPickOutcome(outcome: .refusedModelMissing, detail: "menu text", typed: true)
+    check("any other refusal: unconfirmed with the outcome name, no claim, not retried",
+          tick(&refused, ledger: &refusedLedger, typed: &refusedTyped, result: noEntry) == "/model"
+              && refused.typedAt == nil && refused.ownCommandSince == nil
+              && logText().contains("overload-revert=unconfirmed event=c3f1a2b4 model=sonnet reason=refused-model-missing"))
     let lines = logText()
     check("the log names a session, an event prefix and a model, and nothing of the conversation",
           lines.split(separator: "\n").allSatisfy {
@@ -451,7 +495,7 @@ func runOverloadRevertChecks() {
 
     var own = OverloadRevertState(); var ownLedger = ModelGapLedger(); var ownTyped: [String] = []
     check("typing our line starts the claim on its record",
-          tick(&own, ledger: &ownLedger, at: launch.addingTimeInterval(605), typed: &ownTyped) == "/model sonnet"
+          tick(&own, ledger: &ownLedger, at: launch.addingTimeInterval(605), typed: &ownTyped) == "/model"
               && own.ownCommandSince == launch.addingTimeInterval(605))
     let ownReply = watcherAfterScanning(beforeCommand + afterReply)
     check("the fixture: the reply of the model we moved off is the confirmation",
@@ -478,8 +522,7 @@ func runOverloadRevertChecks() {
                                  primaryModel: "sonnet", launchArgs: ["--model", "sonnet"],
                                  now: now, log: testAuditLog)
               && control.pin.model == "claude-opus-5-5")
-    let supervisorSource = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift",
-                                        encoding: .utf8)) ?? ""
+    let supervisorSource = supervisorAllFiles()
     check("the tick claims our record before the directives adopt anything", {
         guard let claim = supervisorSource.range(of: "gap.settleOwnCommand("),
               let adopt = supervisorSource.range(of: "applySessionDirectives(plan:") else { return false }

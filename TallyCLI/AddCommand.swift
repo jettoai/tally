@@ -29,7 +29,8 @@ func runAdd(args: [String]) -> Never {
     clearFinishedPendingMarkers(providerID: provider.id)
     let prepared: AddedAccountHome
     do {
-        prepared = try prepareAddedAccountHome(providerID: provider.id, share: share)
+        prepared = try prepareAddedAccountHome(providerID: provider.id, share: share,
+                                              retired: RemovedHomes.retiredSlot(providerID: provider.id))
     } catch AddAccountFailure.noFreeSlot(let base) {
         warn("no free slot: ~/\(base) through ~/\(base)99 all have logins")
         exit(1)

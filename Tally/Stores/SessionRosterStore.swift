@@ -116,6 +116,8 @@ final class SessionRosterStore {
     @ObservationIgnored var scanGate = CoalescingGate()
     @ObservationIgnored var scanWaiters: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored var lastScanned: [SessionRow]?
+    /// The merged page's snapshot (SessionPanelModel.swift), built off the same scan.
+    let panelModel = SessionPanelModel()
 
     private init() {}
     init(rows: [SessionRow]) { self.rows = rows }
@@ -149,6 +151,9 @@ final class SessionRosterStore {
         /// process itself and carried here so no view body ever asks the kernel
         /// (`SupervisorVersionStamp.swift`, which is also where the case for reading it at all is).
         var childSupervisorVersion: String?
+        /// The account the supervisor spawned its child on (`<pid>.account`), written the second the
+        /// window is registered; what a session that has not yet written its state or context is placed by.
+        var account: String?
 
         /// Whether the supervisor published a record, even if its reported state is unknown.
         var isReporting: Bool { record != nil }
@@ -159,7 +164,7 @@ final class SessionRosterStore {
         var reason: String? { record?.reason }
         /// The checkout, which is what the terminal jump matches a window against.
         var directory: String? { record?.directory ?? cwd }
-        var accountID: String? { record?.accountID ?? session?.accountID }
+        var accountID: String? { record?.accountID ?? session?.accountID ?? account }
         /// WHY this session is on that account, when something is holding it there: the scope its
         /// supervisor folded and published (`SessionPinScope`, decided in TallyCLI/Supervisor.swift
         /// where the three pins become one policy).
@@ -313,6 +318,7 @@ final class SessionRosterStore {
     /// and the board puts it on the 2 s beat (`retime`).
     func beginViewingBoard() {
         boardViewers += 1
+        panelModel.open()
         seating = Self.seatingOnOpen(seating, viewers: boardViewers, sortsByState: sortsByState())
         if let lastScanned { publish(lastScanned) }
         refresh()
@@ -320,10 +326,11 @@ final class SessionRosterStore {
     }
 
     /// The board has left this surface: the tab was switched away from, or the whole surface went.
-    /// Nothing is dropped - the seating stands exactly as it is, and the next surface to put the
-    /// board on screen is what asks the states again.
+    /// The seating stands as it is, and the next surface to put the board on screen asks again.
+    /// The merged page's seats go with its last viewer (`SessionPanelModel.close`).
     func endViewingBoard() {
         boardViewers = max(0, boardViewers - 1)
+        panelModel.close()
         retime()
     }
 
@@ -361,6 +368,12 @@ final class SessionRosterStore {
     func refresh() {
         guard scanGate.request() else { return }
         startScan()
+    }
+
+    /// `publish`, and the merged page's panel built off the same pass when a page is open.
+    func publish(_ scanned: [SessionRow], panel: SessionPanelResult?) {
+        publish(scanned)
+        if let panel { panelModel.accept(panel) }
     }
 
     /// Seat and publish one finished scan, on the main actor.
@@ -474,26 +487,5 @@ final class SessionRosterStore {
             let right = key(rhs.element).flatMap { ranking[$0] } ?? Int.max
             return left == right ? lhs.offset < rhs.offset : left < right
         }.map(\.element)
-    }
-
-    /// A session that has published nothing sits below all four states rather than among the
-    /// unknowns: "running, with nothing to say about it yet" is a reading, and this is the absence
-    /// of one.
-    nonisolated private static func rank(_ row: SessionRow) -> Int {
-        guard row.isReporting else { return 4 }
-        switch row.state {
-        case .blocked: return 0
-        case .working: return 1
-        case .idle: return 2
-        case .unknown: return 3
-        }
-    }
-
-    /// What a row is aged by inside its group: when it entered its state, or - for one that has
-    /// published no state - when it last had a turn. Neither is known for a session that has
-    /// published nothing at all, and those sort as the oldest, which is what they are: a supervisor
-    /// with no files beside it has been there since before this feature existed.
-    nonisolated private static func ordinal(_ row: SessionRow) -> Date {
-        row.since ?? row.lastActivity ?? .distantPast
     }
 }

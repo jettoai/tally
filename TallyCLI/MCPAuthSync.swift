@@ -128,6 +128,9 @@ func launchProvider(_ provider: Provider, args: [String], home: String,
     repairClaudeKeychain(provider: provider, interactive: isatty(STDOUT_FILENO) == 1)
     seedMCPAuthorization(provider: provider, home: home,
                          interactive: isatty(STDOUT_FILENO) == 1)
+    // And the trust a sibling account already gave this folder (TrustSeedRelaunch.swift), so a
+    // first launch on another account does not stop on a question the user has answered.
+    seedSiblingVouchedTrust(provider: provider, args: args, home: home)
     exec(provider.cli, args: args, env: env)
 }
 

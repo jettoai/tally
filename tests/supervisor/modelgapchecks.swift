@@ -353,7 +353,7 @@ func runModelGapChecks() {
     }
     check("the suite reads the sources it scans", files.count > 100)
     check("nothing outside the ledger writes the served-command stamp", writers.isEmpty)
-    let supervisorText = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let supervisorText = supervisorAllFiles()
     check("the supervisor loop no longer carries a claim of its own",
           !supervisorText.contains("ownModelCommandStamp") && !supervisorText.contains("servedModelCommandAt"))
 }

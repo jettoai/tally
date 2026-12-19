@@ -18,7 +18,6 @@ import QuartzCore
 @MainActor
 enum SettingsTabBench {
     static let key = "TallySettingsTabBench"
-    static let selectNotification = Notification.Name("TallySettingsTabBenchSelect")
 
     /// Read once: SettingsView asks on every pane change, and the answer cannot change mid-launch.
     static let isActive = (DemoUsage.isActive || BuildVariant.isDev) && CaptureLaunch.carries(key)
@@ -162,7 +161,7 @@ private final class Run: NSObject {
         scrollColumnToBottom()
         windowBefore = window?.frame.size ?? .zero
         columnBefore = columnSize
-        NotificationCenter.default.post(name: SettingsTabBench.selectNotification, object: to)
+        NotificationCenter.default.post(name: SettingsWindowController.selectNotification, object: to)
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.dwell) { [self] in
             record(to: to)
             from = to

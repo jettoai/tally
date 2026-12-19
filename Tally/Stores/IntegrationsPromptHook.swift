@@ -201,7 +201,7 @@ extension IntegrationsStore {
     ///   now. A former name is passed here by the rename cleanup, and it is the ONLY difference
     ///   between the two: an entry under either name is ours by the same test, because the
     ///   subcommand behind it never changed.
-    static func settingsWithoutPromptHook(_ settings: [String: Any], hook: PromptCommand,
+    nonisolated static func settingsWithoutPromptHook(_ settings: [String: Any], hook: PromptCommand,
                                           matcher: String? = nil) -> [String: Any]? {
         guard var hooks = settings["hooks"] as? [String: Any],
               let entries = hooks[promptHookEvent] as? [[String: Any]] else { return nil }
@@ -243,12 +243,24 @@ extension IntegrationsStore {
     static func removePromptHookEveryName(in file: URL, hook: PromptCommand) throws -> Bool {
         var changed = false
         var failure: Error?
-        for matcher in [hook.name] + hook.formerNames {
+        for matcher in promptHookMatchers(hook) {
             do { changed = try removePromptHook(in: file, hook: hook, matcher: matcher) || changed }
             catch { failure = failure ?? error }
         }
         if let failure { throw failure }
         return changed
+    }
+
+    /// Every matcher a removal takes out: the name now, and each former one. The ONE list, read by
+    /// `removePromptHookEveryName` and by `SkillReceipts.outstanding`.
+    nonisolated static func promptHookMatchers(_ hook: PromptCommand) -> [String] { [hook.name] + hook.formerNames }
+
+    /// Whether a remembered settings.json still owes this hook's removal, under any name it has had.
+    /// What detection asks and what the removal pass keeps the receipt by.
+    nonisolated static func promptHookPathOutstanding(_ path: String, hook: PromptCommand) -> Bool {
+        receiptJSONOutstanding(path) { doc in
+            promptHookMatchers(hook).contains { settingsWithoutPromptHook(doc, hook: hook, matcher: $0) != nil }
+        }
     }
 
     /// Whether a settings.json carries our hook at all, regardless of the path it points at. What

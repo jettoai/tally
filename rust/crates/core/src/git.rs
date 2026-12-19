@@ -5,6 +5,10 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+pub mod status;
+pub mod worktree_actions;
+pub mod worktree_guard;
+
 pub const GIT: &str = "/usr/bin/git";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,30 +20,49 @@ pub struct CommandResult {
     pub code: i32,
 }
 
+/// Same as `CommandResult` but stdout is the untouched bytes (paths need not be UTF-8), plus
+/// whether both pipes were read to the end.
+pub struct RawResult {
+    pub out: Vec<u8>,
+    pub err: String,
+    pub code: i32,
+    pub read_ok: bool,
+}
+
 /// Run `git <args>` in `cwd`. Never panics, never returns Err: every caller already treats a
 /// non-zero code as "do not proceed". GIT_OPTIONAL_LOCKS=0 so read-only queries do not rewrite
 /// .git/index (the reaper's idle signal ignores .git, but other tools watching it do not).
 pub fn run(cwd: &Path, args: &[&str], timeout: Duration) -> CommandResult {
+    let r = run_raw(cwd, args, timeout);
+    CommandResult {
+        out: String::from_utf8_lossy(&r.out).trim().to_string(),
+        err: r.err.trim().to_string(),
+        code: r.code,
+    }
+}
+
+/// `run` without the lossy UTF-8 step. The environment variables that would point git at some
+/// other repository or index are dropped, so `cwd` alone decides which tree is asked about.
+pub fn run_raw(cwd: &Path, args: &[&str], timeout: Duration) -> RawResult {
+    let fail = |err: String, code: i32| RawResult { out: Vec::new(), err, code, read_ok: false };
     if !cwd.is_dir() {
-        return CommandResult {
-            out: String::new(),
-            err: format!("cannot run git: no such directory `{}`", cwd.display()),
-            code: 127,
-        };
+        return fail(format!("cannot run git: no such directory `{}`", cwd.display()), 127);
     }
     let spawned = Command::new(GIT)
         .args(args)
         .current_dir(cwd)
         .env("GIT_OPTIONAL_LOCKS", "0")
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .env_remove("GIT_COMMON_DIR")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn();
     let mut child = match spawned {
         Ok(c) => c,
-        Err(e) => {
-            return CommandResult { out: String::new(), err: format!("cannot run git: {e}"), code: 127 }
-        }
+        Err(e) => return fail(format!("cannot run git: {e}"), 127),
     };
     // Drain both pipes on threads so a chatty git cannot block on a full pipe while we wait.
     let to = drain(child.stdout.take());
@@ -57,25 +80,24 @@ pub fn run(cwd: &Path, args: &[&str], timeout: Duration) -> CommandResult {
             Err(_) => break 127,
         }
     };
-    let out = to.join().unwrap_or_default();
-    let err = te.join().unwrap_or_default();
-    CommandResult { out: out.trim().to_string(), err: err.trim().to_string(), code }
+    let (out, out_ok) = to.join().unwrap_or_default();
+    let (err, err_ok) = te.join().unwrap_or_default();
+    RawResult { out, err: String::from_utf8_lossy(&err).into_owned(), code, read_ok: out_ok && err_ok }
 }
 
-fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<String> {
+fn drain<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<(Vec<u8>, bool)> {
     std::thread::spawn(move || {
-        let mut s = String::new();
-        if let Some(mut p) = pipe {
-            let _ = p.read_to_string(&mut s);
-        }
-        s
+        let mut b = Vec::new();
+        let ok = pipe.is_some_and(|mut p| p.read_to_end(&mut b).is_ok());
+        (b, ok)
     })
 }
 
 /// `git worktree remove [--force] <path>` run in `main_repo`. The single implementation behind
-/// `tally reap` and `tally worktree remove`.
+/// `tally reap` and `tally worktree remove`. `status.showUntrackedFiles=all` is pinned because git's
+/// own "is it clean" check reads that setting, and `no` there would let it delete untracked files.
 pub fn worktree_remove(main_repo: &Path, path: &str, force: bool) -> CommandResult {
-    let mut args = vec!["worktree", "remove"];
+    let mut args = vec!["-c", "status.showUntrackedFiles=all", "worktree", "remove"];
     if force {
         args.push("--force");
     }

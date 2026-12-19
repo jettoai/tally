@@ -55,14 +55,12 @@ func runTurnBoundaryChecks() {
     check("1. an observe-only fleet does not move it", target(steering: false) == nil)
     check("2. a pinned session does not move it", target(mode: "manual") == nil)
     check("3. a session waiting on a person does not move it", target(blocked: true) == nil)
-    // AND WHICH WAIT THAT IS, through the real classification. A turn boundary is precisely when
-    // Claude Code is about to fire its soft `idle_prompt` - it has just stopped speaking - so the
-    // board's coarse `blocked` would veto this mover as reliably as it vetoed the rebalance.
+    // AND WHICH WAIT THAT IS. A turn boundary is precisely when Claude Code is about to fire its soft
+    // `idle_prompt`; the state judge never reads that as a person being waited for, so it does not
+    // veto this mover. A dialog the registry confirms does.
     func waitingTick(_ type: String?) -> SessionTick {
-        let wait = userWait(notificationType: type)
-        return SessionTick(state: supervisedSessionState(wait: wait, hasTranscript: true,
-                                                         quiet: true),
-                           quiet: .quiet, wait: wait)
+        let confirmed = userWait(notificationType: type) == .hard
+        return SessionTick(state: confirmed ? .blocked : .idle, quiet: .quiet, wait: confirmed ? .hard : nil)
     }
     check("3a. an idle prompt is not somebody waiting, so the move goes ahead",
           target(blocked: waitingTick("idle_prompt").waitingOnPerson)?.id == "B")
@@ -456,7 +454,7 @@ func runTurnBoundaryChecks() {
 
     // MARK: - 36f. The wiring the tick carries
 
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     check("the supervisor source is readable from the turn-boundary checks", !loop.isEmpty)
     check("the tick runs the station", loop.contains("applyTurnBoundaryMove(plan: &plan,"))
     // AFTER the board, because the blocked reading is what it needs from there and nothing else in
@@ -475,7 +473,7 @@ func runTurnBoundaryChecks() {
               } ?? false
           } ?? false)
     check("…taking the board's hard-wait reading rather than a second opinion",
-          loop.contains("blocked: board.waitingOnPerson"))
+          loop.contains("blocked: board.holdsRestart"))
     // ONE ROSTER READ FOR BOTH MOVERS, generation-filtered where it is read rather than at each
     // consumer: two reads are two answers to "who is working" that can disagree about one tick.
     check("the tick filters the roster by generation once, above both movers",

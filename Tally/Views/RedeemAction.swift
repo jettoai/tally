@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// The one confirm-and-write behind every "use a reset" control (the account card's button and the
 /// banked-reset notification's action). Redeeming is the only write Tally ever performs, so it has
@@ -70,12 +70,40 @@ enum RedeemAction {
         return parts.joined(separator: "\n\n")
     }
 
-    /// Ask before spending. True means go ahead. The alert lives in its own window, detached from
-    /// the card (CentredAlert), so it must NAME the account it is about to reset.
-    static func confirm(usage: AccountUsage, label: String) -> Bool {
-        CentredAlert.confirm(title: "\(label) · \(L("Use a reset"))",
-                             body: confirmMessage(for: usage), confirmTitle: L("Redeem"))
+    /// Ask before spending, as a sheet on `window` (the one the button was pressed in). `go` runs
+    /// only for the first button; cancel, Esc, closing the window and a second press while a sheet
+    /// is already up spend nothing. The sheet still NAMES the account, because the same question
+    /// is also opened from a notification.
+    ///
+    /// One live question per account: asking on another window first withdraws the earlier one (no
+    /// answer, no spend), so the last window pressed wins and a banked reset cannot be spent twice
+    /// by answering both. The withdrawal is tagged, so a window that now asks something else (a
+    /// reload, another account) is left alone.
+    static func confirm(usage: AccountUsage, label: String, on window: NSWindow?,
+                        go: @escaping () -> Void) {
+        let tag = "redeem:\(usage.id)"
+        if CentredAlert.canHost(window) {
+            CentredAlert.cancel(on: askedOn[usage.id]?.window, tag: tag)
+        }
+        let title = "\(label) · \(L("Use a reset"))"
+        // A count, not a time: a clock set back or a new week must not make an old question look fresh.
+        let spentBefore = CodexAutoRedeemStore.shared.spendCount(usage.id)
+        let asked = CentredAlert.confirm(title: title, body: confirmMessage(for: usage),
+                                         confirmTitle: L("Redeem"), on: window, tag: tag) { yes in
+            guard yes else { return }
+            // A question is only good for the state it was asked in: if any control spent a credit
+            // for this account since it opened, say so instead of spending again.
+            if CodexAutoRedeemStore.shared.spendCount(usage.id) != spentBefore {
+                CentredAlert.notice(title: title, body: outcomeMessage(.alreadyUsed), on: window)
+            } else { go() }
+        }
+        if asked { askedOn[usage.id] = WeakWindow(window: window) }
     }
+
+    private struct WeakWindow { weak var window: NSWindow? }
+    /// Where each account's question was last put up. A stale entry is harmless: the tag decides
+    /// whether the window still carries that question.
+    private static var askedOn: [String: WeakWindow] = [:]
 
     /// Spend the soonest-expiring credit. Nil when this account has no CLI home to talk to, which
     /// leaves nothing to report: no request was ever made. Callers own the refresh behind it, so a
@@ -144,17 +172,25 @@ enum RedeemAction {
         }
         let label = SettingsStore.shared.displayLabel(accountID: usage.id,
                                                       fallback: usage.accountLabel)
-        guard confirm(usage: usage, label: label) else { return }
-        Task {
-            let outcome = await redeem(usage: usage)
-            // With no card on screen the answer has nowhere else to go, and a redeem that failed
-            // must never pass for a quiet success. A success needs no alert: the panel, the menu
-            // bar numbers and the status line all move on the refresh right behind it.
-            if outcome != .redeemed {
-                CentredAlert.notice(title: "\(label) · \(L("Use a reset"))",
-                                    body: outcomeMessage(outcome ?? .failed(nil)))
+        // The notification carries no window of its own, so the question opens the dashboard and
+        // sits on it. The answer comes back to the same window if it is still open.
+        MainWindowController.shared.presentSheet { main in
+            confirm(usage: usage, label: label, on: main) {
+                Task {
+                    let outcome = await redeem(usage: usage)
+                    // A redeem that failed must never pass for a quiet success. A success needs no
+                    // alert: the panel, the menu bar numbers and the status line all move on the
+                    // refresh right behind it. The failure notice goes through presentSheet, which
+                    // reopens the dashboard if it was closed during the wait.
+                    if outcome != .redeemed {
+                        MainWindowController.shared.presentSheet {
+                            CentredAlert.notice(title: "\(label) · \(L("Use a reset"))",
+                                                body: outcomeMessage(outcome ?? .failed(nil)), on: $0)
+                        }
+                    }
+                    await followThrough(outcome: outcome, usage: usage)
+                }
             }
-            await followThrough(outcome: outcome, usage: usage)
         }
     }
 }

@@ -16,6 +16,10 @@ struct ChromeRunStream: Equatable {
     /// Tab groups already seen; a group id not yet in here was created by that very call.
     var groups: Set<Int> = []
     var result: Data?
+    /// What the run's `list_connected_browsers` calls proved. One reachable answer settles it.
+    var reach: ChromeRunReach = .unknown
+    /// When the answer `reach` was last set from was read.
+    var reachAt: Date?
     /// The tabs the run left open, as far as its own receipts tell.
     var leftOpen: Set<Int> { opened.subtracting(closed) }
     /// Listed tabs with no receipt. Nonzero in a run that opened tabs is the sign the extension
@@ -58,6 +62,18 @@ func chromeRunToolResults(_ object: [String: Any]) -> [(id: String, parts: [Stri
     }
 }
 
+/// What one `list_connected_browsers` answer (its first text part) proves. Only the tool's own
+/// text counts, never the model's reply. Anything that is not `[]` or a browser list is unknown.
+func chromeRunBrowserReach(_ part: String) -> ChromeRunReach {
+    let trimmed = part.trimmingCharacters(in: .whitespacesAndNewlines)
+    if trimmed == "[]" { return .noBrowser }
+    let first = Data(trimmed.prefix { $0 != "\n" }.utf8)
+    guard let list = (try? JSONSerialization.jsonObject(with: first)) as? [[String: Any]],
+          !list.isEmpty else { return .unknown }
+    if list.contains(where: { $0["isLocal"] as? Bool == true }) { return .reachable }
+    return list.allSatisfy { $0["isLocal"] as? Bool == false } ? .remoteOnly : .unknown
+}
+
 /// A group-creation receipt: the tabs_context JSON a part starts with, when its group is new and holds
 /// exactly the one blank tab the call made. Any other shape is not proof, so it opens nothing.
 private func chromeRunNewGroupTab(_ part: String, tool: String, into stream: inout ChromeRunStream) {
@@ -80,7 +96,7 @@ private func chromeRunNewGroupTab(_ part: String, tool: String, into stream: ino
 /// forging a matter of adding up (three review rounds, B-468). Batch creates are never believed
 /// (those tabs stay listed and open; the prompt asks for tabs_create_mcp on its own). Batch closes
 /// are believed as written: a forged close only keeps a tab open, the safe way to be wrong. Pure.
-func chromeRunScan(line: Data, into stream: inout ChromeRunStream) {
+func chromeRunScan(line: Data, into stream: inout ChromeRunStream, now: Date? = nil) {
     guard let object = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else { return }
     if object["type"] as? String == "result" { stream.result = line; return }
     if object["type"] as? String == "assistant",
@@ -93,6 +109,10 @@ func chromeRunScan(line: Data, into stream: inout ChromeRunStream) {
     }
     for (id, parts) in chromeRunToolResults(object) {
         let tool = stream.toolNames[id] ?? ""
+        if tool == "list_connected_browsers", stream.reach != .reachable, let first = parts.first {
+            let reach = chromeRunBrowserReach(first)
+            if reach != .unknown { stream.reach = reach; stream.reachAt = now }
+        }
         for part in parts {
             stream.listed.formUnion(chromeRunIDs(chromeRunTabNamed, in: part))
             switch tool {
@@ -114,3 +134,9 @@ func chromeRunTakeLines(_ buffer: inout Data) -> [Data] {
     return lines
 }
 
+/// What a finished run reports about reaching Chrome, stamped when it was seen: another writer may
+/// have recorded something newer while the run went on. `reachAt` is nil only with nothing to say
+/// (`end` then). Pure.
+func chromeRunSignalReading(_ s: ChromeRunStream, end: Date) -> (reach: ChromeRunReach, at: Date) {
+    (s.reach, s.reachAt ?? end)
+}

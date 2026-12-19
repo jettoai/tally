@@ -29,220 +29,7 @@ import Foundation
 // would be an app that draws nothing while every session observes correctly. Foundation only, so
 // the CLI harness compiles it standalone.
 
-// MARK: - What Claude Code says
-
-/// The command itself, spelled once. Typed into a composer by the automatic path and by the
-/// panel's button, and matched in a transcript by the observer, so the three cannot drift.
-let limitResetCommand = "/limit-reset"
-
-/// The sentences Claude Code prints, as literal fragments.
-///
-/// TAKEN FROM THE 2.1.263 BINARY (`strings`), not from documentation and not from a live run: this
-/// account fleet is not in the rollout (`tengu_nifty_lemur`), so no machine here can produce one.
-/// They are fragments rather than whole lines for two reasons: the product joins them with a
-/// middle dot and interpolates a date, and a TUI may bold a word inside one, which puts an ANSI
-/// escape in the middle of the sentence (`limitResetPlainText` takes those out first).
-///
-/// A FRAGMENT THAT STOPS MATCHING COSTS SILENCE, NOT A WRONG ANSWER, which is the direction this
-/// whole file fails in: an unrecognised sentence leaves the record where it was, so the state ages
-/// into `unknown` and the panel stops claiming anything.
-enum LimitResetPhrase {
-    /// "Session limit reset · next reset available {date} · your weekly limit still applies"
-    static let reset = "Session limit reset"
-    static let resetNextMarker = "next reset available "
-    /// "Weekly reset used · available again {date}" - printed by the command AND at the wall.
-    static let alreadyUsed = "Weekly reset used"
-    static let usedAgainMarker = "available again "
-    /// "A session-limit reset isn't available right now."
-    static let unavailable = "session-limit reset isn't available right now"
-    /// "Couldn't reset your session limit with this login · run /login, then try again"
-    static let loginRequired = "Couldn't reset your session limit with this login"
-    /// "Couldn't reset your session limit right now · try again in a moment"
-    static let transient = "Couldn't reset your session limit right now"
-    /// "Your session limit is already being reset · one moment"
-    static let inProgress = "Your session limit is already being reset"
-    /// The wall notice: "/limit-reset to reset your session limit now · uses weekly limit · 1/week"
-    static let notice = "to reset your session limit now"
-    /// What a Claude Code without the feature answers a slash command it does not know.
-    static let unknownCommand = "Unknown command"
-}
-
-/// What one observed sentence means.
-enum LimitResetOutcome: Equatable {
-    /// The reset was performed. The week's credit is now SPENT, and the date is when the next one
-    /// arrives, so this folds to `used` rather than to anything cheerful.
-    case reset(nextAvailableAt: Date?)
-    /// This week's reset is already gone.
-    case alreadyUsed(availableAgain: Date?)
-    /// The wall notice: this login has the feature and has a reset to spend.
-    case noticeAvailable
-    /// The command ran and refused. It does not say WHY (not at a wall, not eligible, already
-    /// spent), so nothing may be concluded about the credit itself.
-    case unavailable
-    /// The login could not be used. The command exists, so the feature does.
-    case loginRequired
-    /// A reset is already under way, or the request failed transiently. Neither settles anything.
-    case inProgress
-    case transient
-    /// This Claude Code does not have the command: the account is not in the rollout.
-    case notEnabled
-}
-
-/// The names a folded outcome is remembered by in the record (`LimitResetRecord.lastSignal`).
-/// SPELLED OUT RATHER THAN DERIVED from the case names: these go into a document an older or newer
-/// build also reads, so renaming a case must not rename a value two builds agree on.
-enum LimitResetSignalName {
-    static let reset = "reset"
-    static let alreadyUsed = "alreadyUsed"
-    static let noticeAvailable = "noticeAvailable"
-    static let unavailable = "unavailable"
-    static let loginRequired = "loginRequired"
-    static let notEnabled = "notEnabled"
-}
-
-extension LimitResetOutcome {
-    /// What this observation is called in the record; nil for the two that settle nothing.
-    var signalName: String? {
-        switch self {
-        case .reset: return LimitResetSignalName.reset
-        case .alreadyUsed: return LimitResetSignalName.alreadyUsed
-        case .noticeAvailable: return LimitResetSignalName.noticeAvailable
-        case .unavailable: return LimitResetSignalName.unavailable
-        case .loginRequired: return LimitResetSignalName.loginRequired
-        case .notEnabled: return LimitResetSignalName.notEnabled
-        case .inProgress, .transient: return nil
-        }
-    }
-}
-
-/// Strip ANSI escapes so a bolded word inside a sentence cannot break a fragment match.
-///
-/// Claude Code writes these into `local-command-stdout` (measured in this machine's own history:
-/// `Kept model as \u{1B}[1mFable 5\u{1B}[22m`), and the reset sentences interpolate a date, which
-/// is exactly the sort of thing a TUI emphasises. CSI sequences only, which is all a terminal
-/// colour or weight is.
-func limitResetPlainText(_ text: String) -> String {
-    var out = ""
-    out.reserveCapacity(text.count)
-    var iterator = text.makeIterator()
-    var pending: Character?
-    while let character = pending ?? iterator.next() {
-        pending = nil
-        guard character == "\u{1B}" else { out.append(character); continue }
-        guard let next = iterator.next() else { break }
-        guard next == "[" else { pending = next; continue }
-        // Consume up to and including the final byte of the CSI sequence (@ through ~).
-        while let inner = iterator.next() {
-            if inner.asciiValue.map({ $0 >= 0x40 && $0 <= 0x7E }) == true { break }
-        }
-    }
-    return out
-}
-
-/// What a piece of text Claude Code printed says about this account's reset, or nil when it says
-/// nothing about it at all.
-///
-/// THE ORDER IS THE PRECEDENCE, and only one pair can genuinely collide: the wall notice and the
-/// "already used" line are both about the wall, and a session that prints both in one chunk has
-/// spent it. So the settled answers are asked first and the notice last.
-func limitResetSignal(inText raw: String) -> LimitResetOutcome? {
-    let text = limitResetPlainText(raw)
-    if text.contains(LimitResetPhrase.reset) {
-        return .reset(nextAvailableAt: limitResetStamp(after: LimitResetPhrase.resetNextMarker,
-                                                       in: text))
-    }
-    if text.contains(LimitResetPhrase.alreadyUsed) {
-        return .alreadyUsed(availableAgain: limitResetStamp(after: LimitResetPhrase.usedAgainMarker,
-                                                            in: text))
-    }
-    if text.contains(LimitResetPhrase.loginRequired) { return .loginRequired }
-    if text.contains(LimitResetPhrase.transient) { return .transient }
-    if text.contains(LimitResetPhrase.inProgress) { return .inProgress }
-    if text.contains(LimitResetPhrase.unavailable) { return .unavailable }
-    // Only when it is about THIS command: Claude Code prints the same refusal for every slash
-    // command it does not know, and a session that mistypes one must not mark the account as
-    // outside the rollout.
-    if text.contains(LimitResetPhrase.unknownCommand), text.contains(limitResetCommand) {
-        return .notEnabled
-    }
-    if text.contains(LimitResetPhrase.notice) { return .noticeAvailable }
-    return nil
-}
-
-/// The date in "…{marker}{date}…", in the two shapes Claude Code demonstrably writes a reset stamp
-/// in, or nil.
-///
-/// THE MOTHER SET IS THIS MACHINE'S OWN TRANSCRIPTS, not a guess: 78 wall messages and every
-/// `/usage` block in `~/.claude/projects` write either "Sep 6 at 4:20pm (Asia/Taipei)" or
-/// "4:20pm (Asia/Taipei)" (the on-the-hour form drops the minutes: "5am"). `{date}` in the reset
-/// sentences is UNOBSERVED - no account here is in the rollout - so a third shape is possible, and
-/// this answers nil for it rather than guessing. A nil date costs the record its expiry and
-/// nothing else: the state then ages into `unknown` instead of flipping back to `available` on a
-/// day nobody can name (`limitResetEffective`).
-///
-/// NOT `ClaudeUsageTextMapper.parseReset`, which is the app-only sibling pinned by
-/// tests/claudereset. That one is anchored to the start of its string and requires the date half,
-/// because it reads a `/usage` line whose shape is fixed; this one has to find a stamp inside a
-/// sentence and accept the time-only form. Merging them would mean changing the behaviour of a
-/// parser that already has an oracle, to serve one that has no live sample yet.
-func limitResetStamp(after marker: String, in text: String, now: Date = Date()) -> Date? {
-    guard let range = text.range(of: marker) else { return nil }
-    let tail = String(text[range.upperBound...])
-    let zone = tail.range(of: #"\(([^)]+)\)"#, options: .regularExpression)
-        .map { String(tail[$0].dropFirst().dropLast()) }
-        .flatMap(TimeZone.init(identifier:)) ?? .current
-    let dated = #"^[A-Z][a-z]{2} \d{1,2} at \d{1,2}(:\d{2})?(am|pm)"#
-    let timeOnly = #"^\d{1,2}(:\d{2})?(am|pm)"#
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.timeZone = zone
-    formatter.dateFormat = "MMM d 'at' h:mma yyyy"
-    if let stampRange = tail.range(of: dated, options: .regularExpression) {
-        return closestOccurrence(of: normalisedLimitResetStamp(String(tail[stampRange])),
-                                 formatter: formatter, now: now)
-    }
-    guard let stampRange = tail.range(of: timeOnly, options: .regularExpression) else { return nil }
-    // A time with no date is the NEXT occurrence of that clock time, never the last one: both
-    // markers name a future moment, so "available again 5am" read at 06:00 is tomorrow's. Taking
-    // the closest occurrence either way put it 55 minutes PAST, and a past date is the one value
-    // `limitResetEffective` reads as "the reset is back" - a just-spent credit drawn as available.
-    let clock = normalisedLimitResetStamp(String(tail[stampRange]))
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = zone
-    // Built once and reused across the nine candidate days, every one of which would remake it.
-    let dayFormatter = DateFormatter()
-    dayFormatter.locale = Locale(identifier: "en_US_POSIX")
-    dayFormatter.timeZone = zone
-    dayFormatter.dateFormat = "MMM d"
-    return (0 ... 8).compactMap { offset -> Date? in
-        guard let day = calendar.date(byAdding: .day, value: offset, to: now) else { return nil }
-        return formatter.date(from: "\(dayFormatter.string(from: day)) at \(clock) "
-                              + "\(calendar.component(.year, from: day))")
-    }
-    .filter { $0 >= now }
-    .min()
-}
-
-/// "4am" -> "4:00am", so one format string parses both the on-the-hour and the minutes form. The
-/// same normalisation `ClaudeUsageTextMapper` performs on the same product's stamps.
-func normalisedLimitResetStamp(_ stamp: String) -> String {
-    guard !stamp.contains(":"),
-          let meridiem = stamp.range(of: #"(am|pm)$"#, options: .regularExpression)
-    else { return stamp }
-    var copy = stamp
-    copy.insert(contentsOf: ":00", at: meridiem.lowerBound)
-    return copy
-}
-
-/// The year that puts a bare "Sep 6 at 4:20pm" closest to now, past allowed. The rule
-/// `ClaudeUsageTextMapper.parseReset` established: a stamp read minutes after its moment passed
-/// must stay "just passed" rather than jumping a year ahead.
-private func closestOccurrence(of stamp: String, formatter: DateFormatter, now: Date) -> Date? {
-    let year = Calendar.current.component(.year, from: now)
-    return (year - 1 ... year + 1)
-        .compactMap { formatter.date(from: "\(stamp) \($0)") }
-        .min { abs($0.timeIntervalSince(now)) < abs($1.timeIntervalSince(now)) }
-}
+// The sentences and their matcher live in LimitResetPhrases.swift.
 
 // MARK: - The record
 
@@ -282,6 +69,23 @@ struct LimitResetRecord: Codable, Equatable {
     /// and both name a date, so a reader waiting on a command it sent cannot tell them apart from
     /// the state (`waitForAnswer` reported the second as the first until this existed).
     var lastSignal: String?
+
+    // GRANTED RESETS (2.1.332 `tengu_cedar_ember`), additive: an older build ignores them and an
+    // older record decodes them as nil. Their own clock, so a granted-resets sentence never keeps
+    // the weekly reset's ageing alive (and the reverse).
+    /// Resets left across every kind; nil when no sentence counted all of them.
+    var grantsLeft: Int?
+    /// true when a sentence proved at least one is held without counting it.
+    var grantsHeld: Bool?
+    /// `LimitResetGrantKind.rawValue` when the last count named one kind only.
+    var grantKind: String?
+    var grantKindLeft: Int?
+    var grantsFirstExpiry: Date?
+    /// When any granted sentence was last read: what vouches for `grantsHeld`.
+    var grantsObservedAt: Date?
+    /// When the count fields were last written, which a bare "held" does not do: a held line must
+    /// not keep an old count alive. A count without it is not read; no released build wrote one.
+    var grantsCountObservedAt: Date?
 }
 
 extension LimitResetRecord {
@@ -292,6 +96,13 @@ extension LimitResetRecord {
         enabledSeenAt = try container.decodeIfPresent(Date.self, forKey: .enabledSeenAt)
         observedAt = try container.decodeIfPresent(Date.self, forKey: .observedAt) ?? .distantPast
         lastSignal = try container.decodeIfPresent(String.self, forKey: .lastSignal)
+        grantsLeft = try container.decodeIfPresent(Int.self, forKey: .grantsLeft)
+        grantsHeld = try container.decodeIfPresent(Bool.self, forKey: .grantsHeld)
+        grantKind = try container.decodeIfPresent(String.self, forKey: .grantKind)
+        grantKindLeft = try container.decodeIfPresent(Int.self, forKey: .grantKindLeft)
+        grantsFirstExpiry = try container.decodeIfPresent(Date.self, forKey: .grantsFirstExpiry)
+        grantsObservedAt = try container.decodeIfPresent(Date.self, forKey: .grantsObservedAt)
+        grantsCountObservedAt = try container.decodeIfPresent(Date.self, forKey: .grantsCountObservedAt)
     }
 }
 
@@ -362,12 +173,169 @@ func limitResetFold(_ record: LimitResetRecord?, outcome: LimitResetOutcome,
         next.enabledSeenAt = nil
     case .inProgress, .transient:
         return record
+    case .grants(let evidence):
+        // Its own fields and its own clock only: `state`, `nextAvailableAt` and `observedAt` are the
+        // weekly reset's, and a sentence about granted resets says nothing about that one. What it
+        // does establish is that the command exists here.
+        next.enabledSeenAt = now
+        if next.state == .notEnabled { next.state = .unknown }
+        project(grantStockStep(grantStock(lifting: next, now: now), evidence, now: now), into: &next)
+        next.lastSignal = outcome.signalName
+        return next
     }
     // WHICH SENTENCE THIS WAS: the two `used` outcomes are the pair a reader waiting on a command
     // it sent has to tell apart, and the state they both fold to cannot.
     next.lastSignal = outcome.signalName
     next.observedAt = now
     return next
+}
+
+// MARK: - Granted resets: one fact, one clock
+
+/// What Tally holds about one account's granted resets: exactly one fact, with the clock of the
+/// sentence that proved it. The record's seven grant fields are only this enum's serialised form
+/// (`project`, `grantStock(lifting:)`), so no reader or writer ever reasons about a field alone.
+enum GrantStock: Equatable {
+    /// Nothing is known. `since` is when a sentence made it unknown (one used, the rest not stated),
+    /// so a newer "unknown" can still overrule an older count from another source; nil when it was
+    /// never known or has aged out.
+    case unknown(since: Date?)
+    case held(expiry: Date?, at: Date)
+    /// "None left" is `counted(.total(0))`. `heldAt` is when a later "held" line landed on a nonzero
+    /// count and left it standing: a second fact on its own clock, which outlives the count's.
+    case counted(GrantCount, expiry: Date?, at: Date, heldAt: Date? = nil)
+
+    /// The clock of the newest sentence behind this fact.
+    var clock: Date? {
+        switch self {
+        case .unknown(let since): return since
+        case .held(_, let at): return at
+        case .counted(_, _, let at, let heldAt): return max(at, heldAt ?? at)
+        }
+    }
+}
+
+/// THE ONLY AGEING RULE. A fact goes once its clock is older than `limitResetStaleAfter`, or once the
+/// first expiry has passed SINCE it was read (a reset has lapsed, so it is no longer what the sentence
+/// said); a fact read after that expiry is not judged by it.
+func grantStockEffective(_ stock: GrantStock, now: Date) -> GrantStock {
+    switch stock {
+    case .unknown(let since):
+        guard let since, now.timeIntervalSince(since) <= limitResetStaleAfter else { return .unknown(since: nil) }
+        return stock
+    case .held(let expiry, let at):
+        return lapsed(at, expiry, now) ? .unknown(since: nil) : stock
+    case .counted(let count, let expiry, let at, let heldAt):
+        // Each clock takes only its own fact: an aged count leaves the "held" read after it.
+        let held = heldAt.map { grantStockEffective(.held(expiry: expiry, at: $0), now: now) } ?? .unknown(since: nil)
+        if lapsed(at, expiry, now) { return held }
+        return .counted(count, expiry: expiry, at: at, heldAt: held == .unknown(since: nil) ? nil : heldAt)
+    }
+}
+
+private func lapsed(_ at: Date, _ expiry: Date?, _ now: Date) -> Bool {
+    if now.timeIntervalSince(at) > limitResetStaleAfter { return true }
+    guard let expiry else { return false }
+    return at < expiry && now >= expiry
+}
+
+/// THE TRANSITION TABLE, applied to the prior as it stands now (`grantStockEffective` first, so an
+/// aged fact can never be revived by a later sentence). A count replaces whatever was there. A bare
+/// "held" keeps a nonzero count and its clock (it may still be right, and asking spends nothing), notes
+/// its own clock beside it and only replaces the expiry with a date it names; over a zero or nothing it
+/// is held. A spend that
+/// names no number leaves the stock unknown from now. A sentence that proves nothing moves no clock.
+func grantStockStep(_ prior: GrantStock, _ evidence: GrantEvidence, now: Date) -> GrantStock {
+    let stock = grantStockEffective(prior, now: now)
+    switch evidence {
+    case .nothing: return stock
+    case .spentUncounted: return .unknown(since: now)
+    case .count(let count, let expiry, _): return .counted(count, expiry: expiry, at: now)
+    case .held(let newExpiry):
+        switch stock {
+        case .counted(let count, let expiry, let at, _) where count.left > 0:
+            return .counted(count, expiry: newExpiry ?? expiry, at: at, heldAt: now)
+        case .held(let expiry, _): return .held(expiry: newExpiry ?? expiry, at: now)
+        default: return .held(expiry: newExpiry, at: now)
+        }
+    }
+}
+
+/// The stock a record's fields describe, written by this build or any older one: a count whose own
+/// clock is still current wins (with `grantsObservedAt` as its "held" clock when `grantsHeld` is set),
+/// else a "held" whose clock is, else an "unknown since" (the clock alone,
+/// every other field empty), else unknown. A count without its own clock is not a count (no released
+/// build wrote one), and a one-kind count whose kind is unreadable counts as all kinds, as the row
+/// always drew it.
+func grantStock(lifting record: LimitResetRecord, now: Date) -> GrantStock {
+    guard let observed = record.grantsObservedAt else { return .unknown(since: nil) }
+    let expiry = record.grantsFirstExpiry
+    if let countClock = record.grantsCountObservedAt, let left = record.grantsLeft ?? record.grantKindLeft {
+        let kind = record.grantsLeft == nil ? record.grantKind.flatMap(LimitResetGrantKind.init(rawValue:)) : nil
+        let count = grantStockEffective(.counted(GrantCount(left, kind: kind), expiry: expiry,
+                                                 at: countClock, heldAt: record.grantsHeld == true ? observed : nil),
+                                        now: now)
+        if count != .unknown(since: nil) { return count }
+    }
+    if record.grantsHeld == true { return grantStockEffective(.held(expiry: expiry, at: observed), now: now) }
+    if record.grantsLeft == nil, record.grantKind == nil, record.grantKindLeft == nil, expiry == nil,
+       record.grantsCountObservedAt == nil {
+        return grantStockEffective(.unknown(since: observed), now: now)
+    }
+    return .unknown(since: nil)
+}
+
+/// Write `stock` as the record's grant fields, in the one normal form an older build also reads right:
+/// "held" sets `grantsHeld`; a count sets its own fields and both clocks (a count with a "held" clock
+/// also sets `grantsHeld`, with that clock as `grantsObservedAt`); "unknown since" sets the clock alone;
+/// unknown clears all seven.
+func project(_ stock: GrantStock, into record: inout LimitResetRecord) {
+    (record.grantsLeft, record.grantsHeld, record.grantKind, record.grantKindLeft) = (nil, nil, nil, nil)
+    (record.grantsFirstExpiry, record.grantsObservedAt, record.grantsCountObservedAt) = (nil, nil, nil)
+    switch stock {
+    case .unknown(let since):
+        record.grantsObservedAt = since
+    case .held(let expiry, let at):
+        (record.grantsHeld, record.grantsFirstExpiry, record.grantsObservedAt) = (true, expiry, at)
+    case .counted(let count, let expiry, let at, let heldAt):
+        switch count {
+        case .total(let left): record.grantsLeft = left
+        case .kind(let kind, let left): (record.grantKind, record.grantKindLeft) = (kind.rawValue, left)
+        }
+        (record.grantsFirstExpiry, record.grantsObservedAt, record.grantsCountObservedAt) = (expiry, heldAt ?? at, at)
+        if heldAt != nil { record.grantsHeld = true }
+    }
+}
+
+/// The record's granted resets as they stand now (`.unknown(since: nil)` for no record).
+func limitResetGrantStock(_ record: LimitResetRecord?, now: Date = Date()) -> GrantStock {
+    record.map { grantStock(lifting: $0, now: now) } ?? .unknown(since: nil)
+}
+
+/// What the record says about granted resets right now, ready to draw.
+struct LimitResetGrants: Equatable {
+    /// How many are left: the all-kinds count, else the one-kind count. nil when only "held".
+    var left: Int?
+    /// `left` counts `kind` only, not every kind.
+    var leftIsKindOnly: Bool
+    var kind: LimitResetGrantKind?
+    var held: Bool
+    var firstExpiry: Date?
+    var observedAt: Date
+}
+
+/// The granted-resets reading, or nil when there is nothing worth showing (`grantStockEffective` owns
+/// the ageing). The expiry handed out is still ahead, or nil.
+func limitResetGrantsEffective(_ record: LimitResetRecord?, now: Date = Date()) -> LimitResetGrants? {
+    switch limitResetGrantStock(record, now: now) {
+    case .unknown: return nil
+    case .held(let expiry, let at):
+        return LimitResetGrants(left: nil, leftIsKindOnly: false, kind: nil, held: true,
+                                firstExpiry: expiry.flatMap { $0 > now ? $0 : nil }, observedAt: at)
+    case .counted(let count, let expiry, let at, _):
+        return LimitResetGrants(left: count.left, leftIsKindOnly: count.namedKind != nil, kind: count.namedKind, held: false,
+                                firstExpiry: expiry.flatMap { $0 > now ? $0 : nil }, observedAt: at)
+    }
 }
 
 // MARK: - Where it lives

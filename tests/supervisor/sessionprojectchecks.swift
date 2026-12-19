@@ -183,7 +183,7 @@ func runSessionProjectChecks() {
                                        provider: "claude")?.contains("--provider") == false)
     let none = sessionProjectRefusal(.noSession, directory: trunk, provider: nil) ?? ""
     check("an empty directory is told where the roster is, and that a line keeps its own path",
-          none.contains(trunk) && none.contains("tally status --json")
+          none.contains(trunk) && none.contains("tally session list")
               && none.contains("nothing was queued"))
     let wrong = sessionProjectRefusal(.noneOfProvider([mixed[2]]), directory: line,
                                       provider: "codex") ?? ""

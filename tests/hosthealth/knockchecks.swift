@@ -296,8 +296,8 @@ func runKnockChecks() {
     let monitor = source("Tally/Core/HostHealthMonitor.swift")
     let readers = source("Tally/Core/HostHealthReaders.swift")
     let station = source("TallyCLI/HostHealthKnock.swift")
-    let loop = source("TallyCLI/Supervisor.swift")
-    let statusCommand = source("TallyCLI/main.swift")
+    let loop = source("TallyCLI/SupervisorInput.swift")
+    let statusCommand = source("TallyCLI/StatusCommand.swift")
     let project = source("project.yml")
 
     expect(!timing.isEmpty && !monitor.isEmpty && !station.isEmpty && !loop.isEmpty,

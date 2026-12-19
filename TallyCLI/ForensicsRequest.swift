@@ -61,6 +61,8 @@ func forensicsPromptAllowed(lastShownAt: Date?, now: Date) -> Bool {
 
 func writeForensicsResult(_ id: String, _ code: ForensicsResultCode, dir: URL = forensicsDir) {
     guard isValidForensicsRequestID(id) else { return }
+    // An answer that ended the wait is final: a late acknowledgement must not turn it back into a wait.
+    if code == .pending, let existing = readForensicsResult(id, dir: dir), existing != .pending { return }
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
                                              attributes: [.posixPermissions: 0o700])
     FileManager.default.createFile(atPath: forensicsResultURL(id, dir: dir).path,

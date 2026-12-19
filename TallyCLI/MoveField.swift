@@ -38,10 +38,22 @@ func liveMoveField(provider: String, account: Snapshot.Account, primaryModel: St
     let (snapshot, problem) = loaded
     guard problem == nil, let snapshot,
           let live = snapshot.accounts.first(where: { $0.id == account.id }) else { return nil }
+    return (live, moveCandidates(provider: provider, excluding: account.id,
+                                 primaryModel: primaryModel, quarantine: quarantine,
+                                 snapshot: snapshot, now: now, dir: dir))
+}
+
+/// The siblings a move could go to, without asking whether the snapshot lists the account being
+/// left. The handoff request needs exactly this half: it never reads the current account's row, so
+/// an account the app has stopped publishing (disabled in Settings, signed out) must not read as
+/// "no fresh snapshot" (CapDetection.swift filters the same way).
+func moveCandidates(provider: String, excluding accountID: String, primaryModel: String?,
+                    quarantine: [String: (model: String?, until: Date)], snapshot: Snapshot,
+                    now: Date, dir: URL = quarantineDir) -> [Snapshot.Account] {
     let excluded = quarantinedAccounts(forPrimary: primaryModel, sessionLocal: quarantine, now: now,
                                        dir: dir)
-    return (live, snapshot.accounts.filter {
+    return snapshot.accounts.filter {
         $0.provider == provider && eligible($0, primaryModel: primaryModel)
-            && $0.id != account.id && !excluded.contains($0.id)
-    })
+            && $0.id != accountID && !excluded.contains($0.id)
+    }
 }

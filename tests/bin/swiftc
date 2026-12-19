@@ -1,0 +1,11 @@
+#!/bin/bash
+# The swiftc the Swift suites find first in PATH: builds rust/crates/testrun's tally-swiftc once, then hands over.
+# The logic lives in rust/crates/testrun/src/swiftc.rs; TALLY_SWIFTC_PLAIN=1 skips all of it.
+[ -z "${TALLY_SWIFTC_PLAIN:-}" ] || exec /usr/bin/swiftc "$@"
+export PATH="$HOME/.cargo/bin:$PATH"
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+bin="$root/rust/target/debug/tally-swiftc"
+if [ ! -x "$bin" ] || [ -n "$(find "$root/rust/crates/testrun" -name '*.rs' -newer "$bin" -print -quit)" ]; then
+  cargo build --quiet --locked --manifest-path "$root/rust/Cargo.toml" -p tally_testrun --bin tally-swiftc >&2 || exit 1
+fi
+exec "$bin" "$@"

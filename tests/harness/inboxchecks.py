@@ -1,5 +1,7 @@
+import fcntl
 import hashlib
 import json
+import os
 import subprocess
 
 from fixture import BIN, Fixture
@@ -135,6 +137,137 @@ class InboxChecks(Fixture):
         self.assertEqual(self.run_cli(*args, input=event), "")
         event["session_id"] = "session-A"
         self.assertEqual(self.run_cli(*args, input=event)["decision"], "block")
+
+    def hook(self, event, session="A", **fields):
+        args = ["inbox", "hook", "--provider", "codex", "--fallback-home", self.target, "--root", self.root / "inbox"]
+        body = {"hook_event_name": event, "cwd": str(self.project), "session_id": session, **fields}
+        if session is None:
+            del body["session_id"]
+        return self.run_cli(*args, input=body)
+
+    def stop(self, session="A", **fields):
+        return self.hook("Stop", session, **fields)
+
+    def roster_hook(self, event="SessionStart", roster="ROSTER for {provider}", entrypoint=None, provider="codex", **fields):
+        env = dict(self.env)
+        env.pop("CLAUDE_CODE_ENTRYPOINT", None)  # the runner's own environment may be an SDK run
+        env.pop("TALLY_TEST_ROSTER", None)
+        if roster is not None:
+            env["TALLY_TEST_ROSTER"] = roster
+        if entrypoint is not None:
+            env["CLAUDE_CODE_ENTRYPOINT"] = entrypoint
+        args = ["inbox", "hook", "--provider", provider, "--fallback-home", self.target, "--root", self.root / "inbox"]
+        body = {"hook_event_name": event, "cwd": str(self.project), "session_id": "A", **fields}
+        return self.run_cli(*args, input=body, env=env)
+
+    def test_session_start_adds_the_window_list_for_the_hook_provider(self):
+        for provider in ("codex", "claude"):
+            result = self.roster_hook(provider=provider, source="startup")
+            self.assertEqual(result["hookSpecificOutput"]["additionalContext"], "ROSTER for " + provider)
+
+    def test_the_window_list_follows_the_inbox_text_after_a_blank_line(self):
+        self.post()
+        text = self.roster_hook(source="startup")["hookSpecificOutput"]["additionalContext"]
+        self.assertLess(text.index("external-unverified"), text.index("ROSTER for codex"))
+        self.assertTrue(text.endswith("\n\nROSTER for codex"))
+
+    def test_the_window_list_only_opens_a_window(self):
+        for fields in ({"source": "compact"}, {}):
+            self.assertEqual(self.roster_hook(**fields), "")
+        self.assertEqual(self.roster_hook("Stop", source="startup"), "")
+
+    def test_stop_reminder_never_carries_the_window_list(self):
+        self.post()
+        result = self.roster_hook("Stop", source="startup")
+        self.assertEqual(result["decision"], "block")
+        self.assertNotIn("ROSTER", result["reason"])
+
+    def test_the_window_list_skips_print_runs_and_an_absent_list(self):
+        self.assertEqual(self.roster_hook(source="startup", entrypoint="sdk-cli"), "")
+        self.assertEqual(self.roster_hook(roster=None, source="startup"), "")
+
+    def test_stop_blocks_the_same_batch_once_per_window(self):
+        first = self.post()
+        self.assertEqual(self.stop()["decision"], "block")
+        self.assertEqual(self.stop(), "")
+        second = self.post()
+        again = self.stop()
+        self.assertEqual(again["decision"], "block")
+        self.assertIn(second, again["reason"])
+        self.assertEqual(self.stop(), "")
+        self.assertIn("appears once", again["reason"])
+        self.assertIn("cannot open the harness lock", again["reason"])
+        self.assertEqual(self.stop("B")["decision"], "block")
+        self.assertTrue(first)
+
+    def test_stop_stays_quiet_when_the_batch_only_shrinks(self):
+        first, second = self.post(), self.post()
+        self.assertEqual(self.stop()["decision"], "block")
+        nonce = self.inbox("claim", "--id", first, "--owner", "A")["claim"]["nonce"]
+        self.inbox("ack", "--id", first, "--owner", "A", "--nonce", nonce)
+        self.assertEqual(self.stop(), "")
+        self.assertTrue(second)
+
+    def test_session_start_reopens_the_reminder_except_for_compaction(self):
+        self.post()
+        self.assertEqual(self.stop()["decision"], "block")
+        self.assertEqual(self.stop(), "")
+        self.hook("SessionStart", source="compact")
+        self.assertEqual(self.stop(), "")
+        self.hook("SessionStart", source="resume")
+        self.assertEqual(self.stop()["decision"], "block")
+
+    def test_stop_passes_when_the_record_cannot_be_written(self):
+        self.post()
+        folder = self.root / "inbox/.stop-reminded/codex"
+        folder.mkdir(parents=True)
+        folder.chmod(0o500)
+        self.addCleanup(folder.chmod, 0o700)
+        self.assertIn("Stop reminder skipped", self.stop())
+
+    def test_stop_does_not_take_the_mailbox_lock(self):
+        self.post()
+        lock = next((self.root / "inbox").rglob(".lock"))
+        descriptor = os.open(lock, os.O_RDWR)
+        self.addCleanup(os.close, descriptor)
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        self.assertEqual(self.stop()["decision"], "block")
+
+    def test_initialization_turn_neither_blocks_nor_uses_the_reminder(self):
+        self.post()
+        self.assertEqual(self.stop(last_assistant_message="  TALLY_SESSION_READY\n"), "")
+        self.assertEqual(self.stop(last_assistant_message="Done.")["decision"], "block")
+
+    def test_only_the_first_ready_reply_after_a_session_start_is_skipped(self):
+        self.post()
+        self.assertEqual(self.stop(last_assistant_message="TALLY_SESSION_READY"), "")
+        self.assertEqual(self.stop(last_assistant_message="TALLY_SESSION_READY")["decision"], "block")
+        self.hook("SessionStart", source="compact")
+        self.post()
+        self.assertEqual(self.stop(last_assistant_message="TALLY_SESSION_READY")["decision"], "block")
+        self.post()  # a fresh batch: without the reset the already spent skip would let this block
+        self.hook("SessionStart", source="resume")
+        self.assertEqual(self.stop(last_assistant_message=" TALLY_SESSION_READY\n"), "")
+
+    def test_a_reminder_record_keeps_the_initialization_skip_spent(self):
+        self.post()
+        self.assertEqual(self.stop(last_assistant_message="TALLY_SESSION_READY"), "")
+        self.assertEqual(self.stop()["decision"], "block")
+        self.post()
+        self.assertEqual(self.stop(last_assistant_message="TALLY_SESSION_READY")["decision"], "block")
+
+    def test_stop_without_a_session_or_with_a_missing_directory_passes(self):
+        self.post()
+        self.assertIn("no session_id", self.stop(None))
+        self.assertIn("Stop reminder skipped", self.stop(cwd=str(self.root / "missing")))
+
+    def test_list_without_a_writable_lock_still_lists_but_writers_say_why(self):
+        id = self.post()
+        lock = next((self.root / "inbox").rglob(".lock"))
+        lock.chmod(0o400)
+        self.addCleanup(lock.chmod, 0o600)
+        self.assertEqual(self.inbox("list")[0]["id"], id)
+        self.assertIn(str(lock), self.inbox("claim", "--id", id, "--owner", "A", code=2))
 
     def test_unreadable_message_is_reported_at_start(self):
         id = self.post()

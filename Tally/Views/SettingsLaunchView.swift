@@ -1,5 +1,79 @@
 import SwiftUI
 
+private struct QuotaWarningControls: View {
+    @State private var config = QuotaWarningSettings.load()
+    @State private var saveFailed = false
+
+    private func update(_ change: (inout QuotaWarningSettings) -> Void) {
+        var next = QuotaWarningSettings.load()
+        change(&next)
+        do { try next.save(); config = next } catch { saveFailed = true }
+    }
+
+    var body: some View {
+        SettingsSection(L("Claude quota warnings"), symbol: "exclamationmark.triangle") {
+            SettingsRow(title: L("Warning threshold"), subtitle: L("0% warns only when quota is exhausted."), icon: "gauge.with.dots.needle.33percent") {
+                Picker(L("Warning threshold"), selection: Binding(get: { config.threshold }, set: { value in update { $0.threshold = value } })) {
+                    ForEach(0...15, id: \.self) { Text("\($0)%").tag($0) }
+                }.labelsHidden().fixedSize()
+            }
+            SettingsDivider()
+            SettingsRow(title: L("Session messages"), subtitle: L("Local hooks still run when messages are off."), icon: "text.bubble") {
+                Picker(L("Session messages"), selection: Binding(get: {
+                    config.messagesEnabled ? (config.statusOnly ? "status" : "advice") : "off"
+                }, set: { mode in
+                    update {
+                        $0.messagesEnabled = mode != "off"
+                        $0.statusOnly = mode == "status"
+                    }
+                })) {
+                    Text(L("Suggest switching")).tag("advice")
+                    Text(L("Status only")).tag("status")
+                    Text(L("Off")).tag("off")
+                }.labelsHidden().fixedSize()
+            }
+        }
+        .alert(L("Could not save quota warning settings"), isPresented: $saveFailed) { Button(L("OK")) {} }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in config = QuotaWarningSettings.load() }
+    }
+}
+
+private struct ReconnectTerminalRow: View {
+    @AppStorage(TerminalPreference.key) private var selection = "auto"
+    @State private var installed: [DesktopTerminal] = []
+
+    var body: some View {
+        let auto = TerminalPreference.shared.preferred("auto", front: nil, available: installed)
+        SettingsRow(title: L("Preferred terminal"),
+                    subtitle: L("Existing sessions stay in their original terminal. This choice applies when reconnecting."),
+                    icon: "terminal",
+                    info: L("Automatic suggests your last active terminal. At startup it checks visible terminal windows first, then the system default for .command files.")) {
+            Picker(L("Preferred terminal"), selection: $selection) {
+                Text(label(L("Automatic"), auto)).tag("auto")
+                Text(label(L("System default"), DesktopTerminal.system)).tag("system")
+                Divider()
+                ForEach(DesktopTerminal.allCases, id: \.rawValue) { app in
+                    if installed.contains(app) || selection == app.rawValue {
+                        Text(verbatim: app.name).tag(app.rawValue).disabled(!installed.contains(app))
+                    }
+                }
+            }
+            .labelsHidden()
+            .fixedSize()
+        }
+        .onAppear { refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
+    }
+
+    private func label(_ title: String, _ app: DesktopTerminal?) -> String {
+        app.map { title + " · " + $0.name } ?? title
+    }
+
+    private func refresh() {
+        installed = DesktopTerminal.allCases.filter { $0.url != nil }
+    }
+}
+
 /// The Launch group of Settings: everything that decides what a `tally` launch does, one
 /// sub-group per enabled provider - the launch mode (Off / Manual / Smart), the harness-sharing
 /// report it relies on, and the launch defaults (start mode, permissions, model & effort,
@@ -34,6 +108,8 @@ struct SettingsLaunchView: View {
             }
             SettingsSection(L("Startup"), symbol: "power") {
                 SettingsLaunchAtLoginRow(isVisible: visible)
+                SettingsDivider()
+                ReconnectTerminalRow()
             }
             // The morning schedule and the resets, beside the login item because all of them are about
             // something happening with nobody at the machine. Each sits under its own provider gate:
@@ -58,6 +134,10 @@ struct SettingsLaunchView: View {
                     if (claudeRelay || claudeReset) && codexOn { SettingsDivider() }
                     if codexOn { SettingsCodexAutoRedeemRow(store: CodexAutoRedeemStore.shared) }
                 }
+            }
+            if claudeOn { QuotaWarningControls() }
+            SettingsSection(LI("Idle sleep"), symbol: "moon.zzz") {
+                IdleSleepSettingsView(store: IdleSleepStore.shared)
             }
             if descriptors.isEmpty {
                 // Nothing to configure: one 52 high row, leading edge, not a centred paragraph.
@@ -108,6 +188,10 @@ struct SettingsLaunchView: View {
                 SettingsDivider()
                 defaultModelRow(id, claude: false)
             }
+            if claude {
+                SettingsDivider()
+                SettingsOwnerCopyRow()
+            }
         }
         if claude {
             SettingsSection(L("Claude models"), symbol: "cpu") {
@@ -129,14 +213,17 @@ struct SettingsLaunchView: View {
     /// user typed themselves is left alone). That follow only holds for claude - codex is a
     /// monitoring-only resident for interactive launches, so a running Codex session never follows.
     private func defaultModelRow(_ id: String, claude: Bool) -> some View {
-        StagedModelEffortRow(providerID: id, title: L("Default model & effort"),
+        let codexOptions = codexPickerOptions(ModelCatalog.codexCatalog() ?? .unavailable(.notFound),
+                                              stored: LaunchPolicyStore.shared.policy(id).model)
+        return StagedModelEffortRow(providerID: id, title: L("Default model & effort"),
                              subtitle: claude
                                  ? L("Also applies to running sessions at their next quiet moment.")
                                  : L("New sessions only; a running session keeps its model."),
                              info: claude
                                  ? L("Applies to new sessions and, at the next quiet moment, to running ones; a model you typed yourself always wins.")
                                  : L("Applies to new sessions only; a running codex session keeps its model and effort until you start it again. A model you typed yourself always wins."),
-                             modelOptions: claude ? ModelCatalog.claudeAliases : ModelCatalog.codexModels,
+                             modelOptions: claude ? ModelCatalog.claudeAliases : codexOptions.versions,
+                             familyOptions: claude ? [] : codexOptions.families,
                              effortLevels: claude ? EffortLevels.shared.claude : EffortLevels.shared.codex)
     }
 

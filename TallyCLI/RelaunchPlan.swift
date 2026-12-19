@@ -5,21 +5,6 @@ import Foundation
 // everything here is about the single respawn a tick may perform, and nothing here knows how a tick
 // decides to want one.
 
-/// The pair a session is pinned to, or the empty pin that means it follows the layers below it.
-///
-/// A value type because the two axes travel together everywhere: into the request
-/// (ModelRequest.swift), into the relaunch plan below, across the self-update exec
-/// (ResuperviseContract.swift), and out again. It lives HERE, with the plan that consumes it, rather
-/// than with the request that first parses one: this is the file every relaunch's args pass
-/// through, and it carries no dependencies of its own, so the suites that compile the relaunch
-/// rewrite do not have to compile a request parser to get at a two-field struct.
-struct SessionModelPin: Equatable {
-    var model: String?
-    var effort: String?
-
-    var isEmpty: Bool { model == nil && effort == nil }
-}
-
 /// The relaunch a single poll tick decided. The loop folds every reason that fired this tick into
 /// ONE plan so the child is killed and respawned exactly once: a cap handoff and a Settings Apply
 /// landing together used to fire two SIGTERMs and relaunch twice (2026-07-24). The account move is

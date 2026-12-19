@@ -399,12 +399,12 @@ func runSessionContextChecks() {
     // THE SUPERVISOR ACTUALLY PASSES IT, which no assertion above can see: the reading is derived
     // from the watcher's current file, and a tick that published nil would leave every session
     // witnessless while every unit here still passed.
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     check("the poll tick publishes the transcript it is tailing",
-          loop.contains("transcript: watcher.transcriptSessionID, pid: supervisorPID"))
+          loop.contains("transcript: watcher.sessionID(for: \"publish\"), pid: supervisorPID"))
     check("…and so does the republish a handoff makes",
-          loop.contains("transcript: watcher.transcriptSessionID,\n"
-              + "                                                  pid: supervisorPID"))
+          loop.contains("transcript: watcher.sessionID(for: \"publish\"),\n"
+              + "                                              pid: supervisorPID"))
     // AND THE ACCOUNT SIDECAR MOVES IN THE SAME BREATH AS THAT REPUBLISH. Written only at the spawn,
     // it named the account the session had just left for the whole of a child tear-down, and the two
     // documents about one account described different moments (codex review of 005b5f2). Both

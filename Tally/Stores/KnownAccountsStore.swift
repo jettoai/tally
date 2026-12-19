@@ -31,16 +31,19 @@ final class KnownAccountsStore {
     /// `clearPendingMarkers` off the main thread (Sentry TALLY-38, main thread in `lstat`/`unlink`).
     func reconcile(discovered: [ProviderAccount])
         -> (all: [ProviderAccount], dormant: [ProviderAccount]) {
-        let (next, dormant) = KnownAccountLogic.advance(
-            remembered: remembered,
-            discovered: discovered.compactMap(KnownAccount.init),
-            homeExists: Self.directoryExists)
+        // The roster (Rust) decides. A home the user removed is neither listed nor remembered as
+        // signed out, so it also drops out of the persisted list (`next` differs from `remembered`).
+        let known = discovered.compactMap(KnownAccount.init)
+        let (live, dormant) = KnownAccountLogic.resolve(
+            remembered: remembered, discovered: known, homeExists: Self.directoryExists)
+        let next = live + dormant
         if next != remembered {
             remembered = next
             persist(next)
         }
+        let dropped = Set(known.map(\.id)).subtracting(live.map(\.id))
         let revived = dormant.map(ProviderAccount.init(dormant:))
-        return (discovered + revived, revived)
+        return (discovered.filter { !dropped.contains($0.id) } + revived, revived)
     }
 
     /// Take the pending-add marker out of every discovered home that still has one, answering with
@@ -85,9 +88,18 @@ final class KnownAccountsStore {
     }
 
     /// Discovery and the sweep that follows it, as one pass for the callers' detached tasks.
+    ///
+    /// A home an in-app login is still running in is left out entirely (`AddAccountHold`): not
+    /// listed, marker kept. The add flow adopts it itself once it has judged the login, so a
+    /// watcher that sees the credential first cannot adopt, read or clear a home the flow has not
+    /// finished with (a duplicate sign-in included).
     nonisolated static func discoverClearingMarkers(_ providers: [any UsageProvider])
         -> [ProviderAccount] {
-        let found = providers.flatMap { $0.discoverAccounts() }
+        let listed = providers.flatMap { $0.discoverAccounts() }
+            .filter { !($0.launchHome.map(AddAccountHold.holds) ?? false) }
+        // Before anything is swept, read or scheduled: a folder at a home the user removed is not
+        // an account, whatever its Keychain login still says (the roster, Rust).
+        let found = RemovedHomes.withoutRemoved(listed)
         clearPendingMarkers(found)
         return found
     }
@@ -129,5 +141,26 @@ final class KnownAccountsStore {
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
             && isDirectory.boolValue
+    }
+}
+
+/// The config homes an in-app add-account login is running in, from the moment the home is prepared
+/// until the flow has judged the login. Keyed by the resolved path, so two spellings of one directory
+/// are one home. Read from detached discovery tasks, hence the lock.
+final class AddAccountHold: @unchecked Sendable {
+    private static let shared = AddAccountHold()
+    private let lock = NSLock()
+    private var keys = Set<String>()
+
+    static func key(_ home: String) -> String {
+        URL(fileURLWithPath: home).resolvingSymlinksInPath().path
+    }
+    static func hold(_ home: String) { shared.withKeys { $0.insert(key(home)) } }
+    static func release(_ home: String) { shared.withKeys { $0.remove(key(home)) } }
+    static func holds(_ home: String) -> Bool { shared.withKeys { $0.contains(key(home)) } }
+    @discardableResult
+    private func withKeys<T>(_ body: (inout Set<String>) -> T) -> T {
+        lock.lock(); defer { lock.unlock() }
+        return body(&keys)
     }
 }

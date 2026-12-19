@@ -1,9 +1,9 @@
 import SwiftUI
 import AppKit
 
-/// The footer strip, split out of PopoverRootView for file size: the used/left toggle, the reload,
-/// view options, pin, window and settings buttons, then the help button set apart at the trailing
-/// end, with the jetto credit between the clusters whenever the row has room to spare. What the
+/// The footer strip, split out of PopoverRootView for file size: the used/left toggle, the session
+/// reload and settings buttons, and one More menu holding the view options, pin, window and help,
+/// with the jetto credit between the clusters whenever the row has room to spare. What the
 /// surface SHOWS is switched in the header, not here: this row is the view controls, and mixing
 /// "which screen" into it made the one action here hard to find.
 
@@ -21,10 +21,6 @@ extension PopoverRootView {
     /// The clear space between the switch and the credit. Fixed rather than elastic: the credit is
     /// grouped WITH the leading control, and the one gap that may stretch is the one before the icons.
     private static let creditLead: CGFloat = 16
-
-    /// The break before the help button, on top of the stack's own spacing. Small enough that help
-    /// still reads as part of the footer, wide enough that it is plainly not the sixth view control.
-    private static let helpLead: CGFloat = 10
 
     /// The credit rides in the row's layout flow rather than in an overlay. An overlay draws at the
     /// footer's centre whatever else is there, so it could only be kept off the icons by a hand-picked
@@ -79,9 +75,9 @@ extension PopoverRootView {
         // options button's popover closes when its presenter is rebuilt (see `footer` above).
         .background {
             if bar {
-                RoundedRectangle(cornerRadius: PanelMetrics.cardRadius, style: .continuous).fill(PanelStyle.footerFill)
-                RoundedRectangle(cornerRadius: PanelMetrics.cardRadius, style: .continuous)
-                    .strokeBorder(PanelStyle.footerEdge, lineWidth: 1)
+                RoundedRectangle(cornerRadius: PanelMetrics.footerRadius, style: .continuous).fill(PanelStyle.footerFill)
+                RoundedRectangle(cornerRadius: PanelMetrics.footerRadius, style: .continuous)
+                    .strokeBorder(PanelStyle.footerEdge, lineWidth: 0.5)
             }
         }
         .padding(.horizontal, bar ? PanelMetrics.bodyPadH : 0)
@@ -127,8 +123,8 @@ extension PopoverRootView {
     /// at the Detailed panel's width).
     private var footerIcons: some View {
         HStack(spacing: 6) {
-            // Footer icons are one muted set (secondary); only the pin lights up (accent) when active,
-            // so an unpinned pin doesn't read as already-on.
+            // Footer icons are one muted set (secondary); the More button lights (accent) while a card
+            // it opened is up.
             // First in the group because it is the only ACTION here: everything after it changes
             // what this window shows, and an action reads wrong buried among view toggles. The
             // glyph is deliberately not a plain circular arrow - that is the header's quota
@@ -139,9 +135,7 @@ extension PopoverRootView {
             // Never disabled on a live count: nothing tells SwiftUI that a session started or ended,
             // so a rendered zero would leave the icon dead for the life of the window. The press
             // reads the count fresh and says so (see ReloadAction.presentConfirm).
-            Button {
-                ReloadAction.presentConfirm()
-            } label: {
+            ReloadPressButton {
                 Image(systemName: "arrow.triangle.2.circlepath")
                     .font(.callout)
                     .frame(width: 28, height: 28)
@@ -151,86 +145,6 @@ extension PopoverRootView {
             .buttonStyle(.borderless)
             .foregroundStyle(PanelStyle.chipInk)
             .tallyTooltip(ReloadAction.tooltip(ReloadReadinessStore.shared.readiness))
-            // View options: the panel's display switches behind one footer icon.
-            Button {
-                showViewOptions.toggle()
-            } label: {
-                Image(systemName: "rectangle.split.3x1")
-                    .font(.callout)
-                    .frame(width: 28, height: 28)
-                    .panelChip()
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(showViewOptions ? Color.accentColor : PanelStyle.chipInk)
-            .tallyTooltip(L("View options"))
-            // WHERE THE CARD STANDS, on the surfaces that place it themselves: this button's own
-            // rectangle on screen, read when the card opens and read again at every press while it
-            // is up (`ViewOptionsAnchor`). Harmless on the popover, which uses neither.
-            .viewOptionsAnchor(viewOptionsAnchor)
-            // The card carries its own callout layer, whichever way it is presented: it is a
-            // separate presentation, so the controls inside read "hosted" and skip the
-            // system-tooltip fallback, while their preference never travels back OUT to the panel's
-            // layer - the hover was answered with nothing at all. One layer per presentation is what
-            // closes that (see `TallyTooltip`).
-            //
-            // ATTACHED ONLY WHERE IT HAS TO BE. On the popover the card is AppKit's popover, hung
-            // off this button; on the two surfaces that own a frame it is a window placed in screen
-            // space, because those resize under it and an attached card travels with the footer
-            // (`SurfaceHost.detachesViewOptionsCard` says which is which, and why).
-            .popover(isPresented: Binding(get: { showViewOptions && !host.detachesViewOptionsCard },
-                                          set: { showViewOptions = $0 }),
-                     arrowEdge: .bottom) {
-                viewOptions.tallyTooltipLayer()
-            }
-            .onChange(of: showViewOptions) { _, open in
-                guard host.detachesViewOptionsCard else { return }
-                guard open else {
-                    ViewOptionsCard.shared.dismiss(host: host)
-                    return
-                }
-                ViewOptionsCard.shared.present(
-                    host: host, anchor: viewOptionsAnchor,
-                    // Rebuilt on every pass of the card's own body, so the controls in it that
-                    // change what the card shows (the gauge switch greys the rows under it) are
-                    // read again rather than frozen at opening.
-                    content: { AnyView(viewOptions.tallyTooltipLayer()) },
-                    // The card can go without this button being pressed - a press anywhere else,
-                    // Escape - and the button has to stop reading as lit when it does.
-                    onDismiss: { showViewOptions = false })
-            }
-            // -TallyViewOptionsOpen (B-4639): a capture launch opens the card at once, so a picture of the
-            // options needs no click. Dev or demo only, like the flag it qualifies. One turn later, because
-            // the card stands on this button's rect, which exists only once the surface is in its window.
-            .onAppear {
-                guard DemoUsage.isActive || BuildVariant.isDev,
-                      CaptureLaunch.carries("TallyViewOptionsOpen") else { return }
-                DispatchQueue.main.async { showViewOptions = true }
-            }
-            Button {
-                StatusItemController.togglePin()
-            } label: {
-                Image(systemName: settings.isUsagePanelPinned ? "pin.fill" : "pin")
-                    .font(.callout)
-                    .frame(width: 28, height: 28)
-                    .panelChip()
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(settings.isUsagePanelPinned ? Color.accentColor : PanelStyle.chipInk)
-            .tallyTooltip(settings.isUsagePanelPinned ? L("Unpin window") : L("Pin on top"))
-            Button {
-                MainWindowController.shared.show()
-            } label: {
-                Image(systemName: "macwindow")
-                    .font(.callout)
-                    .frame(width: 28, height: 28)
-                    .panelChip()
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(PanelStyle.chipInk)
-            .tallyTooltip(L("Open Tally"))
             Button {
                 StatusItemController.openSettingsWindow()
             } label: {
@@ -243,31 +157,109 @@ extension PopoverRootView {
             .buttonStyle(.borderless)
             .foregroundStyle(PanelStyle.chipInk)
             .tallyTooltip(L("Settings…"))
-            // Help sits past the trailing end of the group, with a gap wide enough to read as a
-            // break rather than as loose tracking. It is the one control here that acts on nothing
-            // in this window, and macOS parks the help button in the bottom trailing corner away
-            // from the other controls for exactly that reason. Between the view toggles it read as
-            // one of them.
-            Button {
-                showLaunchHelp.toggle()
-            } label: {
-                Image(systemName: "questionmark.circle")
-                    .font(.callout)
-                    .frame(width: 28, height: 28)
-                    .panelChip()
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(PanelStyle.chipInk)
-            .tallyTooltip(L("Help"))
-            // Its own layer too, for the same reason as the view-options card above: the copy chips
-            // inside it are hover targets, and a presentation cannot publish into the layer outside it.
-            .popover(isPresented: $showLaunchHelp, arrowEdge: .bottom) {
-                launchHelp.tallyTooltipLayer()
-            }
-            .padding(.leading, Self.helpLead)
+            moreMenu
         }
         .background { widthProbe { footerWidths.icons = $0 } }
+    }
+
+    /// The occasional controls behind one button: the view options, pinning, the main window and
+    /// help. Each keeps its own action and words; only the press that reaches it moved.
+    private var moreMenu: some View {
+        Menu {
+            Button {
+                // After the menu has closed, so the card opens on a settled anchor. A toggle, so
+                // picking it again while the card is up puts the card away (P2-101026). The detached
+                // card exempts this button from its press-away rule, so the flag is still true here.
+                DispatchQueue.main.async { showViewOptions.toggle() }
+            } label: {
+                Label(L("View options"), systemImage: "rectangle.split.3x1")
+            }
+            Button {
+                StatusItemController.togglePin()
+            } label: {
+                Label(settings.isUsagePanelPinned ? L("Unpin window") : L("Pin on top"),
+                      systemImage: settings.isUsagePanelPinned ? "pin.fill" : "pin")
+            }
+            Button {
+                MainWindowController.shared.show()
+            } label: {
+                Label(L("Open Tally"), systemImage: "macwindow")
+            }
+            Divider()
+            Button {
+                DispatchQueue.main.async { showLaunchHelp = true }
+            } label: {
+                Label(L("Help"), systemImage: "questionmark.circle")
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.callout)
+                .frame(width: 28, height: 28)
+                .panelChip()
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .foregroundStyle(showViewOptions || showLaunchHelp ? Color.accentColor : PanelStyle.chipInk)
+        .tallyTooltip(L("More"))
+        // WHERE THE CARD STANDS, on the surfaces that place it themselves: this button's own
+        // rectangle on screen, read when the card opens and read again at every press while it
+        // is up (`ViewOptionsAnchor`). Harmless on the popover, which uses neither.
+        .viewOptionsAnchor(viewOptionsAnchor)
+        // Two presentations, two anchors: each popover hangs off its own clear layer the size of
+        // this button, so neither can displace the other and the menu itself is never an anchor.
+        //
+        // The view-options card carries its own callout layer, whichever way it is presented: it is a
+        // separate presentation, so the controls inside read "hosted" and skip the
+        // system-tooltip fallback, while their preference never travels back OUT to the panel's
+        // layer - the hover was answered with nothing at all. One layer per presentation is what
+        // closes that (see `TallyTooltip`). The help popover has its own layer for the same reason:
+        // the copy chips inside it are hover targets.
+        //
+        // ATTACHED ONLY WHERE IT HAS TO BE. On the popover the card is AppKit's popover, hung
+        // off this button; on the two surfaces that own a frame it is a window placed in screen
+        // space, because those resize under it and an attached card travels with the footer
+        // (`SurfaceHost.detachesViewOptionsCard` says which is which, and why).
+        .background {
+            Color.clear
+                .popover(isPresented: Binding(get: { showViewOptions && !host.detachesViewOptionsCard },
+                                              set: { showViewOptions = $0 }),
+                         arrowEdge: .bottom) {
+                    viewOptions.tallyTooltipLayer()
+                }
+        }
+        .background {
+            Color.clear
+                .popover(isPresented: $showLaunchHelp, arrowEdge: .bottom) {
+                    launchHelp.tallyTooltipLayer()
+                }
+        }
+        .onChange(of: showViewOptions) { _, open in
+            guard host.detachesViewOptionsCard else { return }
+            guard open else {
+                ViewOptionsCard.shared.dismiss(host: host)
+                return
+            }
+            ViewOptionsCard.shared.present(
+                host: host, anchor: viewOptionsAnchor,
+                // Rebuilt on every pass of the card's own body, so the controls in it that
+                // change what the card shows (the gauge switch greys the rows under it) are
+                // read again rather than frozen at opening.
+                content: { AnyView(viewOptions.tallyTooltipLayer()) },
+                // The card can go without this button being pressed - a press anywhere else,
+                // Escape - and the button has to stop reading as lit when it does.
+                onDismiss: { showViewOptions = false })
+        }
+        // -TallyViewOptionsOpen (B-4639): a capture launch opens the card at once, so a picture of the
+        // options needs no click. Dev or demo only, like the flag it qualifies. One turn later, because
+        // the card stands on this button's rect, which exists only once the surface is in its window.
+        .onAppear {
+            guard DemoUsage.isActive || BuildVariant.isDev,
+                  CaptureLaunch.carries("TallyViewOptionsOpen") else { return }
+            DispatchQueue.main.async { showViewOptions = true }
+        }
     }
 
     /// The view-options card, in the cards' own spacing vocabulary: the switches that decide what is
@@ -288,6 +280,8 @@ extension PopoverRootView {
                 get: { isGaugesOnly },
                 set: { on in
                     let pooled = pooledProviderIDs
+                    tabState.detailProvider = nil
+                    tabState.detailAccount = nil
                     if on { settings.collapsedProviders.formUnion(pooled) }
                     else { settings.collapsedProviders.subtract(pooled) }
                 }

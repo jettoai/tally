@@ -1,0 +1,5 @@
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_01GUkQkkQ9QJXEYDHQ7tEYQo","name":"ToolSearch"}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_01GUkQkkQ9QJXEYDHQ7tEYQo","content":"[redacted]"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_01DCH7QFt6n5soEQKwjNY7r9","name":"mcp__claude-in-chrome__list_connected_browsers"}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_01DCH7QFt6n5soEQKwjNY7r9","content":[{"type":"text","text":"[]"}]}]}}
+{"type":"result","subtype":"success","is_error":false,"num_turns":3,"duration_ms":8564,"permission_denials":[],"result":"(redacted answer)"}

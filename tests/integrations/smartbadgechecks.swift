@@ -314,6 +314,50 @@ func runSmartBadgeChecks() {
     check("B3570 two tied Codex-shaped accounts: the one resetting first takes the badge",
           pick(codexField) == "codex1")
 
+    // B-4937: the badge's load gate counts WORKING sessions only, like the launch. The 2026-11-18
+    // albert3 (8% of its week, 4 sessions, 1 working) against a healthy albert4.
+    let loadField = [hours("albert3", 8, 4.5), hours("albert4", 97, 146.5)]
+    func loaded(_ all: Int, working: Int?) -> AutoPickDecision? {
+        policy.autoPickDecision(
+            providerID: "claude", accounts: loadField, launchable: Set(loadField.map(\.id)),
+            occupancy: ["albert3": all], workingOccupancy: working.map { ["albert3": $0] })
+    }
+    check("B4937 one working of four sessions: the badge goes to the thin account albert3",
+          loaded(4, working: 1)?.id == "albert3" && loaded(4, working: 1)?.crowdedOut == nil)
+    check("B4937 …without a working count the badge counts every session, as before",
+          loaded(4, working: nil)?.id == "albert4")
+    check("B4937 …and the hover is told albert3 outscored the pick but is passed over",
+          loaded(4, working: nil)?.crowdedOut == AutoPickCrowdedOut(
+              label: "albert3", workingSessions: 4, remainingPercent: 8))
+    check("B4937 two working sessions still keep albert3 out, and the line carries that count",
+          loaded(4, working: 2)?.id == "albert4"
+              && loaded(4, working: 2)?.crowdedOut?.workingSessions == 2)
+    let lowerField = [hours("albert3", 8, 400), hours("albert4", 97, 146.5)]
+    check("B4937 a crowded account that would not have won anyway is not named",
+          policy.autoPickDecision(
+              providerID: "claude", accounts: lowerField, launchable: Set(lowerField.map(\.id)),
+              occupancy: ["albert3": 4], workingOccupancy: ["albert3": 3])?.crowdedOut == nil)
+    // The clearance lane's cap is the same working-only read (23:05 shape: 5% of the week, resets in
+    // 2.9 hours, 3 sessions, none working).
+    let clearField = [hours("albert3", 5, 2.9), hours("albert4", 97, 146.5)]
+    func cleared(_ all: Int?, working: Int?) -> String? {
+        policy.autoPickDecision(
+            providerID: "claude", accounts: clearField, launchable: Set(clearField.map(\.id)),
+            occupancy: all.map { ["albert3": $0] }, workingOccupancy: working.map { ["albert3": $0] })?.id
+    }
+    check("B4937 premise: an empty clearance account takes the badge", cleared(0, working: nil) == "albert3")
+    check("B4937 3 sessions, none working: the badge goes to the clearance account albert3",
+          cleared(3, working: 0) == "albert3")
+    check("B4937 …without a working count it counts every session, as before",
+          cleared(3, working: nil) == "albert4")
+    check("B4937 …two working sessions keep the badge off the clearance account",
+          cleared(3, working: 2) == "albert4")
+    check("B4937 …and an unread count is full", cleared(nil, working: nil) == "albert4")
+    check("B4937 the production entry reads a nil (unknown) count as full",
+          policy.autoPickDecision(
+              providerID: "claude", accounts: loadField, launchable: Set(loadField.map(\.id)),
+              occupancy: nil, workingOccupancy: nil)?.id == "albert4")
+
     // AND A PINNED CARD NEVER ASKS. Both surfaces draw the pinned badge from the pin itself and
     // only consult the reserve-aware pick in auto mode, which is the app end of "naming an account
     // is the answer" (the CLI end is asserted on values in tests/smartpick/reservechecks.swift).

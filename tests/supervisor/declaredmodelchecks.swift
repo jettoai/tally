@@ -55,13 +55,13 @@ func runDeclaredModelChecks() {
                      writeLog: false, now: launch.addingTimeInterval(spawned + 5))
     }
     /// A tick with the project profile restated, the way the supervisor calls it: the follow is live
-    /// only for what `follow.gated(by: !isPinned).any` says, the same expression the loop passes.
+    /// only for what `followBeyondPin(follow, pin).any` says, the same expression the loop passes.
     func restatedTick(pin: SessionModelPin = SessionModelPin(), following: FollowAxes = .both,
                       serving: String?, state suppliedState: SessionModelState? = nil,
                       spawned: TimeInterval = 0, quota: Bool = false) -> (ModelGapAttribution, SessionModelState) {
         var state = suppliedState ?? SessionModelState(sessionKey: "s3-restate", dir: dir)
         state.pin = pin
-        let live = following.gated(by: !state.isPinned).any
+        let live = followBeyondPin(following, state.pin).any
         state.gap.noteRestated(at: launch.addingTimeInterval(spawned + 5))
         let gap = tickModelGap(state: &state, followLive: live,
                                watcher: watcher(serving: serving), driftActive: false, typedModel: nil,
@@ -85,7 +85,7 @@ func runDeclaredModelChecks() {
         return rescue != nil || profile != nil
     }
 
-    let supervisor = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let supervisor = supervisorAllFiles()
 
     // MARK: S-B: the fallback rewrote the args, then /clear brought the declared model back
 
@@ -239,8 +239,9 @@ func runDeclaredModelChecks() {
     // movers stood down on a real quota gap (1b1f96b). Now the ledger is the only copy, so the gate
     // is on the READ: the record stays (a pin released later still honours it) and is not read.
     let offSessions: [(String, SessionModelPin, FollowAxes, String?)] = [
-        ("a model pin", SessionModelPin(model: "opus", effort: nil), .both, sonnet),
-        ("a pin on the depth only", SessionModelPin(model: nil, effort: "high"), .both, opus),
+        // A pin stands down only the axes it names (B-6067), so these follow just the axis it holds.
+        ("a model pin", SessionModelPin(model: "opus", effort: nil), FollowAxes(model: true, effort: false), sonnet),
+        ("a pin on the depth only", SessionModelPin(model: nil, effort: "high"), FollowAxes(model: false, effort: true), opus),
         ("a session whose follow axes are both off", SessionModelPin(), .none, opus),
     ]
     for (name, pin, following, serving) in offSessions {
@@ -254,7 +255,8 @@ func runDeclaredModelChecks() {
     check("control: a session that follows still reads the restatement as the follow's, that tick",
           live.cause == .declarationMoved(source: .project) && live.owner == .follow
               && !degradationMoversMayAct(live) && liveState.gap.restatedAt != nil)
-    let (again, _) = restatedTick(pin: SessionModelPin(model: "opus", effort: nil), serving: sonnet,
+    let (again, _) = restatedTick(pin: SessionModelPin(model: "opus", effort: nil),
+                                  following: FollowAxes(model: true, effort: false), serving: sonnet,
                                   state: liveState, spawned: 30, quota: true)
     check("the next step: once the follow is off, a restatement already recorded is not read and the movers act",
           again.cause == .unexplained(quotaEvidence: true) && degradationMoversMayAct(again))
@@ -288,15 +290,18 @@ func runDeclaredModelChecks() {
               let text = call($0, until: "effectivePrimary")
               return text.contains("effectivePrimary") && !text.contains("gap.declared")
           })
-    let pair = "sessionPin: sessionModelState.pin)\n"
-        + String(repeating: " ", count: 16)
+    let pair = "pin: sessionModelState.pin)\n"
+        + String(repeating: " ", count: 12)
         + "sessionModelState.gap.noteRelaunch(reason: plan.reason, model: plan.model, at: Date(), typed: typedModel)"
     check("the loop gates the restatement on the very expression the follow is run with",
-          supervisor.contains("followLive: follow.gated(by: !sessionModelState.isPinned).any,")
-              && supervisor.contains("following: follow.gated(by: !sessionModelState.isPinned),"))
+          supervisor.contains("followLive: followBeyondPin(follow, sessionModelState.pin).any,")
+              && supervisor.contains("follow: follow, providerID: provider.id,")
+              && ((try? String(contentsOfFile: "TallyCLI/FollowAdoption.swift", encoding: .utf8)) ?? "")
+                  .contains("following: followBeyondPin(follow, pin),"))
     check("the relaunch execution point writes the args and then the record, once",
           supervisor.components(separatedBy: "sessionModelState.gap.noteRelaunch(").count == 2
               && supervisor.contains(pair))
     check("an adopted /model spends the record where the pin is set",
-          adoption.contains("state.pin.model = observed; state.gap.noteDeclarationAdopted()"))
+          adoption.contains("let movedModel = state.pin.model != before.model\n    guard movedModel || state.pin.effort != before.effort else { return false }\n    if movedModel { state.gap.noteDeclarationAdopted() }")
+              && adoption.contains("state.pin.take(.model, saysModel, at: at)"))
 }

@@ -41,6 +41,15 @@ func runTranscriptIdentityChecks() {
     // only those two rather than inventing the field it is missing.
     check("a report from before the start time existed is no report to this reader",
           parseTranscriptIdentity("conv-1\n4242\n") == nil)
+    // The path is the fourth line and the only optional one (#26).
+    check("a three-line report is whole, and carries no path",
+          parseTranscriptIdentity("conv-1\n4242\n4242000\n")?.path == nil
+              && parseTranscriptIdentity("conv-1\n4242\n4242000\n\n")?.path == nil
+              && parseTranscriptIdentity("conv-1\n4242\n4242000")?.claudeCode == synthetic(4242))
+    check("a fourth line is the path, and leaves the first three reading as they did",
+          parseTranscriptIdentity("conv-1\n4242\n4242000\n/p/a b/conv-1.jsonl\n")
+              == TranscriptIdentity(id: "conv-1", claudeCode: synthetic(4242),
+                                    path: "/p/a b/conv-1.jsonl"))
     // The sweep at the end of this block reaps a DEAD pid's documents and keeps a live one's, so the
     // pid it runs on is one this machine is not running, asked for rather than assumed
     // (`deadFixturePid`, main.swift, which carries what the hard-coded 4242 cost). The anchor below
@@ -300,6 +309,54 @@ func runTranscriptIdentityChecks() {
                              marker: supervisor, dir: writeDir)
     check("a `/clear` is published on the very next render",
           readTranscriptIdentity(pid: supervisor, dir: writeDir)?.id == "conv-2")
+    // The same conversation under a path nobody has published yet is something new to say.
+    publishConversationIdentity(sessionID: "conv-2", cwd: projectCwd.path, claudeCode: claudeCode,
+                                marker: supervisor, dir: writeDir,
+                                transcriptPath: "/p/slug/conv-2.jsonl")
+    check("the path Claude Code gave is published with the conversation",
+          readTranscriptIdentity(pid: supervisor, dir: writeDir)?.path == "/p/slug/conv-2.jsonl")
+    reportTranscriptIdentity(sessionID: "conv-2", cwd: projectCwd.path, claudeCode: claudeCode,
+                             marker: supervisor, dir: writeDir,
+                             transcriptPath: "/p/slug\n/conv-2.jsonl")
+    check("a path that would break the line format is published as no path",
+          readTranscriptIdentity(pid: supervisor, dir: writeDir)
+              == TranscriptIdentity(id: "conv-2", claudeCode: claudeCode))
+
+    // THE MODEL RIDES THE SAME REPORT (B-5881). `/model` changes the model and nothing else a render
+    // says, so the conversation-unchanged early return must not swallow it: that is the whole bug.
+    func render(_ model: String?) {
+        reportTranscriptIdentity(sessionID: "conv-2", cwd: projectCwd.path, claudeCode: claudeCode,
+                                 marker: supervisor, dir: writeDir, modelID: model)
+    }
+    render("claude-opus-5-5")
+    check("a render publishes the model it drew for, stamped with the Claude Code that drew it",
+          readStatuslineModel(pid: supervisor, dir: writeDir)
+              == StatuslineModel(id: "claude-opus-5-5", claudeCode: claudeCode))
+    render("claude-sonnet-5-5")
+    check("a switch with the same conversation is published on that render",
+          readStatuslineModel(pid: supervisor, dir: writeDir)?.id == "claude-sonnet-5-5")
+    let modelFile = statuslineModelFile(pid: supervisor, dir: writeDir)
+    // `try?`: a missing file must fail the check below rather than trap the whole suite.
+    try? FileManager.default.setAttributes([.modificationDate: ageMark], ofItemAtPath: modelFile.path)
+    render("claude-sonnet-5-5")
+    check("a render that says the same model again does not write it",
+          ((try? FileManager.default.attributesOfItem(atPath: modelFile.path))?[.modificationDate]
+              as? Date) == ageMark)
+    // A previous value must never stand in for the current one.
+    for unusable in ["<synthetic>", "gpt-5", "claude with space", "", nil] as [String?] {
+        render("claude-opus-5-5")
+        render(unusable)
+        check("a render with no usable model id (\(unusable ?? "nil")) removes the file",
+              readStatuslineModel(pid: supervisor, dir: writeDir) == nil
+                  && !FileManager.default.fileExists(atPath: modelFile.path))
+    }
+    check("the model file is registered for the sweep of a dead session's documents",
+          supervisorStateSuffixes.contains(statuslineModelSuffix)
+              && supervisorStatePid(ofFile: "4242\(statuslineModelSuffix)") == 4242)
+    check("a half-written or foreign model file reads as no report",
+          parseStatuslineModel("claude-opus-5-5\n") == nil
+              && parseStatuslineModel("<synthetic>\n7\n9\n") == nil)
+    render("claude-sonnet-5-5")        // leave the report in place for the checks that follow
 
     // THE WRAPPED REGISTRATION, END TO END. This is the one a user with a status line of their own
     // gets, and before the walk above it published NOTHING for them: the shell in between failed the
@@ -498,6 +555,186 @@ func runTranscriptIdentityChecks() {
     check("a request naming the reported conversation moves nothing",
           !adoptRequestedTranscript("after-clear", watcher: &bothWatcher, sessionKey: "5006"))
 
+    // MARK: - 35d2. A child on the bare conversation picker has nothing to guess from (jettoai/tally#30)
+
+    // THE FAILING SAMPLE'S SHAPE: `--resume` with the menu still open, a sibling window writing in
+    // the same project directory. Nobody has chosen, so the newest file is the sibling's - and the
+    // heuristic used to hand it to the handoff, which resumed it.
+    func pickerWatcher(_ fixture: ForkFixture, key: String? = nil, report: TranscriptIdentity? = nil)
+        -> TranscriptWatcher {
+        if let report, let key { writeTranscriptIdentity(report, pid: key, dir: stateDir) }
+        var watcher = TranscriptWatcher(projectDir: fixture.dir, since: fixture.launchedAt)
+        watcher.auditLog = testAuditLog
+        watcher.bareResumePicker = true
+        if let key { adoptReportedTranscript(watcher: &watcher, sessionKey: key, child: child, dir: stateDir) }
+        return watcher
+    }
+    let menuScene = twoSessions("picker-menu")
+    var control = TranscriptWatcher(projectDir: menuScene.dir, since: menuScene.launchedAt)
+    control.auditLog = testAuditLog
+    control.locateFile()
+    check("CONTROL: the same directory with no picker flag still binds the newest file",
+          control.file?.lastPathComponent == "sibling.jsonl")
+    var menu = pickerWatcher(menuScene)
+    menu.locateFile()
+    check("a picker nobody has chosen from keys nothing: the sibling's file is observed, never a key",
+          menu.resumeID == nil && menu.sessionID(for: "pin") == nil && !menu.hasOwnTranscript
+              && menu.transcriptSessionID == "sibling")
+    _ = menu.isQuiet(manualMoveIdleSeconds, moving: true)
+    menu.locateFile(forceForkCheck: true)
+    check("…through the quiet gate and the forced locate a handoff runs",
+          menu.resumeID == nil && menu.sessionID(for: "pin") == nil && !menu.hasUnresolvedFork)
+    check("…and the relaunch it ends in reopens the picker, with no id and no stray word",
+          relaunchArgs(["--resume", "--model", "sonnet"], sessionID: menu.sessionID(for: "pin"),
+                       sameAccount: false) == ["--resume", "--model", "sonnet"])
+    check("…and keys no pin by a conversation nobody verified",
+          menu.pinConversation(requested: "sibling") == nil
+              && control.pinConversation(requested: "other") == nil)
+
+    // The child's own report is the evidence a picker WAS chosen from, including an old conversation
+    // nothing in the directory would have picked.
+    let chosenScene = twoSessions("picker-chosen")
+    chosenScene.write("older.jsonl", ["{}"], born: -3600, wrote: -3000)
+    let chosen = pickerWatcher(chosenScene, key: "5100", report: TranscriptIdentity(id: "older", claudeCode: child))
+    check("a status line report binds the conversation that was picked, older than the launch",
+          chosen.file?.lastPathComponent == "older.jsonl" && chosen.boundByEvidence)
+    check("…which a handoff then resumes by id",
+          relaunchArgs(["--resume", "--model", "sonnet"], sessionID: chosen.transcriptSessionID,
+                       sameAccount: false) == ["--resume", "older", "--model", "sonnet"]
+              && chosen.pinConversation(requested: nil) == "older")
+    let staleScene = twoSessions("picker-stale")
+    let stalePicker = pickerWatcher(staleScene, key: "5101",
+                                    report: TranscriptIdentity(id: "ours", claudeCode: synthetic(child.pid + 1)))
+    check("a report from a child this supervisor replaced does not bind a picker either",
+          stalePicker.file == nil)
+
+    // A request that NAMES a file can bind a picker, through the refusals every request answers to.
+    var named = pickerWatcher(twoSessions("picker-request"))
+    check("a request carrying nothing, or naming a file that is not there, binds nothing",
+          !adoptRequestedTranscript(nil, watcher: &named, sessionKey: "5102", dir: stateDir)
+              && !adoptRequestedTranscript("ghost", watcher: &named, sessionKey: "5102", dir: stateDir)
+              && named.sessionID(for: "pin") == nil)
+    let namedScene = twoSessions("picker-request-old")
+    namedScene.write("older.jsonl", ["{}"], born: -3600, wrote: -3000)
+    var namedOld = pickerWatcher(namedScene)
+    check("…nor does one naming a conversation older than this child (the status line adopts those)",
+          !adoptRequestedTranscript("older", watcher: &namedOld, sessionKey: "5103", dir: stateDir)
+              && namedOld.sessionID(for: "pin") == nil && namedOld.file?.lastPathComponent != "older.jsonl")
+    var namedOurs = pickerWatcher(namedScene)
+    check("a file born after the child launched, in this directory, is adopted",
+          adoptRequestedTranscript("ours", watcher: &namedOurs, sessionKey: "5104", dir: stateDir)
+              && namedOurs.file?.lastPathComponent == "ours.jsonl" && namedOurs.resumeID == "ours")
+
+    // The last look the execution point takes: a conversation chosen between the plan and the kill
+    // stands the move down, and an unchanged picker goes ahead.
+    let lookScene = twoSessions("picker-last-look")
+    lookScene.write("older.jsonl", ["{}"], born: -3600, wrote: -3000)
+    let move = RelaunchPlan(target: switchAccount("picker-target"), reason: "switch", countsFuse: false)
+    var undecided = pickerWatcher(lookScene)
+    var looked = 0
+    check("a picker still open at the last look is replaced",
+          relaunchIsHappening(plan: move, watcher: &undecided) { _ in looked += 1 } && looked == 1
+              && undecided.sessionID(for: "pin") == nil)
+    var decided = pickerWatcher(lookScene)
+    writeTranscriptIdentity(TranscriptIdentity(id: "older", claudeCode: child), pid: "5105", dir: stateDir)
+    check("one chosen from since the plan stands the move down, bound to that conversation",
+          !relaunchIsHappening(plan: move, watcher: &decided) {
+              _ = adoptReportedTranscript(watcher: &$0, sessionKey: "5105", child: child, dir: stateDir)
+          } && decided.file?.lastPathComponent == "older.jsonl")
+    var ordinary = TranscriptWatcher(projectDir: lookScene.dir, since: lookScene.launchedAt)
+    ordinary.auditLog = testAuditLog
+    var asked = 0
+    check("a launch that is not on the picker never takes the look",
+          relaunchIsHappening(plan: move, watcher: &ordinary) { _ in asked += 1 } && asked == 0)
+
+    // MARK: - 35d3. A guess by file time is a place to look, never a key (jettoai/tally#30, package 1)
+
+    // A LAUNCH THAT IS NOT ON THE PICKER BINDS A SIBLING FOR A WHILE: with no file of its own yet, the
+    // newest file in the directory is the sibling's OLDER conversation, written to a second ago, and
+    // the mtime guess takes it. The watcher may LOOK at it (`transcriptSessionID`), and nothing may be
+    // written under it: no pin, no directory pointer, no published address, no shared copy, no resume.
+    // What does count is the status line, a verified request, or an id the launch was told: never a
+    // file time, birth included.
+    let sibScene = ForkFixture("guess-old-sibling")
+    sibScene.write("sibling.jsonl", [sibScene.marker(own: "sibling", launched: "sibling")], born: -3600, wrote: 200)
+    var sibWatcher = TranscriptWatcher(projectDir: sibScene.dir, since: sibScene.launchedAt)
+    sibWatcher.auditLog = testAuditLog
+    sibWatcher.locateFile()
+    check("a non-picker launch that guessed a sibling's older conversation still reads it as the file it tails",
+          sibWatcher.transcriptSessionID == "sibling" && !sibWatcher.boundByEvidence)
+    check("…but names no conversation to write under",
+          sibWatcher.sessionID(for: "pin") == nil)
+    // The raw request is no fallback: a name nobody verified (adoptRequestedTranscript) is no key, so the
+    // old assertion that `pinConversation(requested: "other")` returned the unadopted name endorsed
+    // keying a pin by a guess (Astra ruling on 1af8f35: zero pin).
+    check("…so no pin is keyed: not by the guess, and not by a name the request carried but nobody verified",
+          sibWatcher.pinConversation(requested: nil) == nil
+              && sibWatcher.pinConversation(requested: "other") == nil)
+    check("…and the handoff it ends in resumes nothing of the sibling's",
+          relaunchArgs(["--model", "sonnet"], sessionID: sibWatcher.sessionID(for: "pin"), sameAccount: false)
+              == ["--model", "sonnet"])
+    // THE CHILD'S OWN NEW FILE is NOT a key either, however it was born. With the sibling writing in the
+    // same directory, a file born after the launch can be the sibling's: here both are, and the
+    // sibling's is the newer, so the mtime guess lands on it. No file time (modified, created, or a
+    // tolerance around either) may stand in for the child's own report or a verified request.
+    let ownScene = twoSessions("guess-own")
+    var guessedOwn = TranscriptWatcher(projectDir: ownScene.dir, since: ownScene.launchedAt)
+    guessedOwn.auditLog = testAuditLog
+    guessedOwn.locateFile()
+    check("both files born after the launch, the sibling's newer: the guess is the sibling's, and no key",
+          guessedOwn.file?.lastPathComponent == "sibling.jsonl" && guessedOwn.sessionID(for: "pin") == nil
+              && guessedOwn.sessionID(for: "carry") == nil && guessedOwn.sessionID(for: "publish") == nil
+              && guessedOwn.sessionID(for: "send") == nil && guessedOwn.sessionID(for: "joinkey") == nil
+              && !guessedOwn.hasOwnTranscript)
+    check("…even when the foreign filter excludes the sibling, the file left (born after the launch) is still no key",
+          { var filtered = TranscriptWatcher(projectDir: ownScene.dir, since: ownScene.launchedAt,
+                                             isForeign: { $0 == "sibling" })
+            filtered.auditLog = testAuditLog
+            filtered.locateFile()
+            return filtered.file?.lastPathComponent == "ours.jsonl" && filtered.sessionID(for: "pin") == nil
+                && !filtered.hasOwnTranscript
+                && filtered.pinConversation(requested: "ours") == nil }())
+    // A GUESS THAT PREDATES THE LAUNCH is a candidate until the child reports it.
+    let oldScene = ForkFixture("guess-old-own")
+    oldScene.write("ours.jsonl", [oldScene.marker(own: "ours", launched: "ours")], born: -3600, wrote: 100)
+    var guessedOld = TranscriptWatcher(projectDir: oldScene.dir, since: oldScene.launchedAt)
+    guessedOld.auditLog = testAuditLog
+    guessedOld.locateFile()
+    check("a guessed file older than the launch is a candidate until the child reports it",
+          guessedOld.file?.lastPathComponent == "ours.jsonl" && guessedOld.sessionID(for: "pin") == nil)
+    writeTranscriptIdentity(TranscriptIdentity(id: "ours", claudeCode: child), pid: "5110", dir: stateDir)
+    adoptReportedTranscript(watcher: &guessedOld, sessionKey: "5110", child: child, dir: stateDir)
+    check("…and the child's own report of that file makes it one",
+          guessedOld.sessionID(for: "pin") == "ours" && guessedOld.pinConversation(requested: nil) == "ours")
+
+    // A LATE REPORT FROM A CHILD THIS SUPERVISOR HAS REPLACED vouches for nothing: the file stays a
+    // candidate, whichever way the stale report arrives.
+    let lateScene = ForkFixture("guess-late")
+    lateScene.write("ours.jsonl", [lateScene.marker(own: "ours", launched: "ours")], born: -3600, wrote: 100)
+    var lateWatcher = TranscriptWatcher(projectDir: lateScene.dir, since: lateScene.launchedAt)
+    lateWatcher.auditLog = testAuditLog
+    lateWatcher.locateFile()
+    clearTranscriptIdentity(pid: "5111", dir: stateDir)                        // the spawn
+    writeTranscriptIdentity(TranscriptIdentity(id: "ours", claudeCode: synthetic(child.pid + 1)),
+                            pid: "5111", dir: stateDir)                        // the ended child's late write
+    check("a stale child's report neither binds nor vouches",
+          !adoptReportedTranscript(watcher: &lateWatcher, sessionKey: "5111", child: child, dir: stateDir)
+              && lateWatcher.vouchedAt == nil && lateWatcher.sessionID(for: "pin") == nil)
+
+    // TWO `/clear`S IN A ROW: each one moves the conversation to a file the fork scan proves, and the
+    // key follows the live file both times - the id a relaunch resumes is the second one's.
+    let twoClears = ForkFixture("two-clears")
+    twoClears.write("parent.jsonl", ["{}"], born: -3600, wrote: -30)
+    twoClears.write("first.jsonl", [twoClears.marker(own: "first", launched: "parent")], born: 30, wrote: 100)
+    twoClears.write("second.jsonl", [twoClears.marker(own: "second", launched: "parent")], born: 120, wrote: 200)
+    var clearedTwice = twoClears.watcher(pinnedTo: "parent")
+    clearedTwice.locateFile()
+    check("after two clears the key is the live file's, and the next relaunch resumes it",
+          clearedTwice.sessionID(for: "pin") == "second"
+              && relaunchArgs(["--resume", "parent"], sessionID: clearedTwice.sessionID(for: "pin"),
+                              sameAccount: false) == ["--resume", "second"])
+
+
     // MARK: - 35e. A new child does not inherit the last one's report
 
     // WHAT THE VOIDING ACTUALLY PROMISES, stated as the state it leaves rather than as a defect it
@@ -557,6 +794,8 @@ func runTranscriptIdentityChecks() {
               && ownWatcher.file?.lastPathComponent == "ours.jsonl")
     try? FileManager.default.removeItem(at: stateDir)
 
+    runReportedPathChecks(child: child)
+
     // MARK: - 35f. Both ends are actually wired
 
     // The two calls that make this a channel rather than a library. Asserted from the sources they
@@ -570,13 +809,17 @@ func runTranscriptIdentityChecks() {
     // than read off this entry point.
     check("the status line publishes what Claude Code told it",
           statusline.contains("publishConversationIdentity(sessionID: sessionJSON?[\"session_id\"]")
-              && statusline.contains("cwd: sessionJSON?[\"cwd\"] as? String)"))
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+              && statusline.contains("cwd: sessionJSON?[\"cwd\"] as? String,")
+              && statusline.contains("transcriptPath: sessionJSON?[\"transcript_path\"] as? String,")
+              && statusline.contains("modelID: (sessionJSON?[\"model\"] as? [String: Any])?[\"id\"] as? String)"))
+    let loop = supervisorAllFiles()
     check("the supervisor source is readable from the identity checks", !loop.isEmpty)
-    if let adopt = loop.range(of: "adoptReportedTranscript("),
-       let capScan = loop.range(of: "observeCapHit(") {
-        // BEFORE the first gate that reads the watcher, which is what leaves `bindFile` with
-        // nothing to do: by the time anything asks, the watcher is already on the right file.
+    // The tick asks `arbitrateIdentity` (Rust's arbiter, or the status line's own adoption without a channel).
+    let identitySource = supervisorFile("SupervisorIdentity")
+    if let adopt = loop.range(of: "arbitrateIdentity(&watcher)"),
+       let capScan = loop.range(of: "observeCapHit("),
+       identitySource.contains("_ = adoptReportedTranscript(watcher: &watcher, sessionKey: supervisorPID, child: processStamp(childPID))") {
+        // BEFORE the first gate that reads the watcher: by the time anything asks, it is on the right file.
         check("the supervisor takes the report before anything reads the watcher",
               adopt.lowerBound < capScan.lowerBound)
     } else {
@@ -584,7 +827,27 @@ func runTranscriptIdentityChecks() {
     }
     // A PID WOULD COMPILE HERE, and it is what shipped: the reader has to be handed a process.
     check("the supervisor identifies its child by process, not by pid",
-          loop.contains("child: processStamp(childPID)"))
+          loop.contains("child: processStamp(childPID)") && identitySource.contains("child: processStamp(childPID)"))
+    // A bare flag read would make `--resume --model x` pin a conversation called `--model`.
+    check("the supervisor pins only a conversation the launch actually named",
+          loop.contains("let resumeID = resumedConversationID(launchArgs)"))
+    // jettoai/tally#30: the flag that keeps the directory guess away is set per child, from the args
+    // THAT child was launched with, and a handoff hands the picker on rather than dropping it.
+    check("every child's watcher knows whether it is on the bare picker",
+          loop.contains("watcher.bareResumePicker = provider.id == \"claude\" && opensResumePicker(launchArgs)"))
+    check("the move's relaunch drops the picker only for an empty window",
+          loop.contains("fresh: fresh)\n        handoff = true"))
+    check("and the last look at the picker reads the child's own report",
+          loop.contains("relaunchIsHappening(plan: plan, watcher: &watcher) { [self] in")
+              && loop.contains("arbitrateIdentity(&$0)\n        }"))
+    // The model file is voided in the same breath, for the same reason: it names the old child.
+    if let void = loop.range(of: "clearStatuslineModel(pid: supervisorPID)"),
+       let spawn = loop.range(of: "spawnChild(") {
+        check("a child is spawned only after the last one's model report is voided",
+              void.lowerBound < spawn.lowerBound)
+    } else {
+        check("both the model voiding and the spawn were found in the loop", false)
+    }
     if let void = loop.range(of: "clearTranscriptIdentity(pid: supervisorPID)"),
        let spawn = loop.range(of: "spawnChild(") {
         // THE ORDER IS THE GUARD. Voided after the spawn, the pid the file names could already have
@@ -595,4 +858,142 @@ func runTranscriptIdentityChecks() {
     } else {
         check("both the voiding and the spawn were found in the loop", false)
     }
+}
+
+// MARK: - 35g. A conversation filed outside the launch project folder
+
+/// A bare `--resume` can pick a conversation filed under another project folder, and only the path
+/// in the report says which (#26). The layout is the one a machine with several accounts has: the
+/// account's `projects` folder is a LINK to a shared tree.
+private func runReportedPathChecks(child: ProcessStamp) {
+    let files = FileManager.default
+    let top = files.temporaryDirectory
+        .appendingPathComponent("tally-identity-path-\(UUID().uuidString)")
+    defer { try? files.removeItem(at: top) }
+    let shared = top.appendingPathComponent("shared-projects")
+    let outside = top.appendingPathComponent("outside/slug")
+    let home = top.appendingPathComponent("home")
+    let linked = home.appendingPathComponent("projects")
+    let launch = linked.appendingPathComponent("launch")
+    let stateDir = top.appendingPathComponent("state")
+    for dir in [shared.appendingPathComponent("launch"), shared.appendingPathComponent("other"),
+                outside, home] {
+        try! files.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+    try! files.createSymbolicLink(at: linked, withDestinationURL: shared)
+
+    /// Writes `<folder>/<name>` and answers its path.
+    func put(_ folder: URL, _ name: String) -> String {
+        try! files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent(name)
+        try! "{}\n".write(to: url, atomically: true, encoding: .utf8)
+        return url.path
+    }
+
+    var key = 6000
+    var lastMoved = false
+    /// The file a watcher on the launch folder ends up bound to after one report.
+    func bound(_ id: String, path: String?, from: ProcessStamp? = nil,
+               watcher: inout TranscriptWatcher) -> String? {
+        key += 1
+        writeTranscriptIdentity(TranscriptIdentity(id: id, claudeCode: from ?? child, path: path),
+                                pid: String(key), dir: stateDir)
+        lastMoved = adoptReportedTranscript(watcher: &watcher, sessionKey: String(key),
+                                            child: child, dir: stateDir)
+        return watcher.file?.path
+    }
+    let log = top.appendingPathComponent("audit.log")
+    func fresh() -> TranscriptWatcher {
+        var watcher = TranscriptWatcher(projectDir: launch, since: Date())
+        watcher.auditLog = log
+        return watcher
+    }
+    func refused(_ id: String, _ path: String?, from: ProcessStamp? = nil) -> Bool {
+        var watcher = fresh()
+        return bound(id, path: path, from: from, watcher: &watcher) == nil
+    }
+
+    _ = put(shared.appendingPathComponent("other"), "away.jsonl")
+    let throughLink = linked.appendingPathComponent("other/away.jsonl").path
+    var linkedWatcher = fresh()
+    check("a reported path in another project folder is bound, under a linked projects root",
+          bound("away", path: throughLink, watcher: &linkedWatcher) == throughLink
+              && linkedWatcher.resumeID == "away" && linkedWatcher.boundByEvidence)
+    check("…and the rebind is written down",
+          ((try? String(contentsOf: log, encoding: .utf8)) ?? "")
+              .contains("session=away rebind=reported-path folder=other\n"))
+    let resolved = shared.appendingPathComponent("other/away.jsonl").path
+    var resolvedWatcher = fresh()
+    check("…and the same file spelled through the link's target is bound too",
+          bound("away", path: resolved, watcher: &resolvedWatcher) == resolved)
+    check("the same path from another child is refused",
+          refused("away", throughLink,
+                  from: ProcessStamp(pid: child.pid, startedAt: child.startedAt + 1)))
+    check("a path outside the projects root is refused",
+          refused("stray", put(outside, "stray.jsonl")))
+    check("a subagent transcript, two folders deeper, is refused",
+          refused("deep", put(shared.appendingPathComponent("other/x/subagents"), "deep.jsonl")))
+    check("a file directly in the projects root is refused",
+          refused("flat", put(shared, "flat.jsonl")))
+    check("a path named for another conversation is refused",
+          refused("mismatch", put(shared.appendingPathComponent("other"), "someone.jsonl")))
+    _ = put(outside, "escaped.jsonl")
+    let escape = shared.appendingPathComponent("other/escaped.jsonl")
+    try! files.createSymbolicLink(at: escape, withDestinationURL:
+        outside.appendingPathComponent("escaped.jsonl"))
+    check("a link inside the root that leaves it is refused", refused("escaped", escape.path))
+    try! files.createDirectory(at: shared.appendingPathComponent("other/folder.jsonl"),
+                               withIntermediateDirectories: true)
+    check("a folder wearing the transcript's name is refused",
+          refused("folder", shared.appendingPathComponent("other/folder.jsonl").path))
+
+    // TWO FILES WITH ONE ID: the child's report says which one it is writing, and the launch
+    // folder's copy does not get a vote just for being local.
+    let own = put(shared.appendingPathComponent("launch"), "twice.jsonl")
+    _ = put(shared.appendingPathComponent("other"), "twice.jsonl")
+    var ownWatcher = fresh()
+    check("two files with one id: the reported path wins over the launch folder's copy",
+          bound("twice", path: linked.appendingPathComponent("other/twice.jsonl").path,
+                watcher: &ownWatcher) == linked.appendingPathComponent("other/twice.jsonl").path
+              && files.fileExists(atPath: own))
+    // Bound to the stale local copy first (a three-line report), then told where the child writes.
+    _ = put(shared.appendingPathComponent("launch"), "dup.jsonl")
+    _ = put(shared.appendingPathComponent("other"), "dup.jsonl")
+    var dupWatcher = fresh()
+    check("a three-line report binds the launch folder's copy of a duplicated id",
+          bound("dup", path: nil, watcher: &dupWatcher)
+              == launch.appendingPathComponent("dup.jsonl").path)
+    dupWatcher.vouchedAt = nil
+    let dupOther = linked.appendingPathComponent("other/dup.jsonl").path
+    check("bound to the launch folder's stale copy, a report naming the other copy moves the watcher",
+          bound("dup", path: dupOther, watcher: &dupWatcher) == dupOther && lastMoved)
+    check("…and the launch folder's copy is not vouched for while the child writes the other one",
+          dupWatcher.vouchedAt != nil
+              && ((try? String(contentsOf: log, encoding: .utf8)) ?? "")
+                  .contains("session=dup rebind=reported-path folder=other\n"))
+    // The same local file reached through another account's link is still the launch folder's own.
+    let home2 = top.appendingPathComponent("home2")
+    try! files.createDirectory(at: home2, withIntermediateDirectories: true)
+    try! files.createSymbolicLink(at: home2.appendingPathComponent("projects"),
+                                  withDestinationURL: shared)
+    _ = put(shared.appendingPathComponent("launch"), "samefile.jsonl")
+    var sameWatcher = fresh()
+    check("the same local file spelled through another home binds as the launch folder's own",
+          bound("samefile",
+                path: home2.appendingPathComponent("projects/launch/samefile.jsonl").path,
+                watcher: &sameWatcher) == launch.appendingPathComponent("samefile.jsonl").path
+              && !((try? String(contentsOf: log, encoding: .utf8)) ?? "")
+                  .contains("session=samefile rebind"))
+
+    // A three-line report, as an older status line writes it.
+    var older = fresh()
+    check("a three-line report still binds a file in the launch folder",
+          bound("twice", path: nil, watcher: &older)
+              == launch.appendingPathComponent("twice.jsonl").path)
+    _ = put(shared.appendingPathComponent("other"), "cleared.jsonl")
+    check("a three-line report finds nothing elsewhere while nothing is bound there",
+          refused("cleared", nil))
+    check("…and a three-line report naming a file beside the bound conversation still finds it",
+          bound("cleared", path: nil, watcher: &linkedWatcher)
+              == linked.appendingPathComponent("other/cleared.jsonl").path)
 }

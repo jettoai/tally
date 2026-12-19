@@ -49,6 +49,34 @@ extension IntegrationsStore {
         }
     }
 
+    /// The text at `url`: nil only when truly absent; throws when unreadable or not UTF-8.
+    nonisolated static func receiptText(_ url: URL) throws -> String? {
+        guard let data = try receiptFileData(url) else { return nil }
+        guard let text = String(data: data, encoding: .utf8) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
+        return text
+    }
+
+    /// `receiptPathOutstanding` over a text file: owed when it is there and ours, or there and not text.
+    nonisolated static func receiptTextOutstanding(_ path: String, isOurs: (String) -> Bool) -> Bool {
+        receiptPathOutstanding(path) { String(data: $0, encoding: .utf8).map(isOurs) ?? true }
+    }
+
+    /// `receiptPathOutstanding` over a JSON object file: owed when it carries ours, or does not parse.
+    nonisolated static func receiptJSONOutstanding(_ path: String, carries: ([String: Any]) -> Bool) -> Bool {
+        do { return try receiptJSONObject(URL(fileURLWithPath: path)).map(carries) ?? false } catch { return true }
+    }
+
+    /// The JSON object at `url`: nil only when truly absent or empty (nothing of ours can be there);
+    /// throws when unreadable, unparseable, or not an object. The one read that tells "known
+    /// absent" from "could not look", which `receiptJSONOutstanding` folds into one Bool.
+    nonisolated static func receiptJSONObject(_ url: URL) throws -> [String: Any]? {
+        guard let data = try receiptFileData(url), !data.isEmpty else { return nil }
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return object
+    }
+
     /// The whole provenance record, or an empty one when the file is absent, unreadable, or not a
     /// JSON object. One reader for every asker, which is what lets a question about the manifest as
     /// a WHOLE be asked at all: whether any component has ever written a Claude settings.json is not
@@ -64,9 +92,48 @@ extension IntegrationsStore {
         ((manifestDocument(url)[component] as? [String: Any])?["paths"] as? [String]) ?? []
     }
 
-    static func detectSkill() -> Status {
-        let files = claudeSkillFiles()
-        guard !files.isEmpty else { return .notInstalled }
+    /// The four receipts a skill removal can leave paths on (fc21d175): its own SKILL.md files, the
+    /// command files, the settings.json files holding the prompt hooks, and the .claude.json files
+    /// holding the MCP server. Each is the retry list of a Remove that could not finish.
+    struct SkillReceipts: Equatable {
+        var skills: [String] = [], commands: [String] = [], hooks: [String] = [], servers: [String] = []
+
+        static func onDisk() -> SkillReceipts {
+            SkillReceipts(
+                skills: IntegrationsStore.manifestPaths("claudeSkill").map {
+                    IntegrationsStore.currentSkillFile(forRecordedPath: URL(fileURLWithPath: $0)).path
+                },
+                commands: IntegrationsStore.promptCommands.flatMap { IntegrationsStore.manifestPaths($0.commandManifest) },
+                hooks: IntegrationsStore.promptCommands.flatMap { IntegrationsStore.manifestPaths($0.hookManifest) },
+                servers: IntegrationsStore.manifestPaths(IntegrationsStore.mcpServerManifest))
+        }
+
+        /// Whether any remembered path still owes a removal. A document that will not parse counts
+        /// as owing one: the commonest way a removal throws is that it could not read the file.
+        var outstanding: Bool {
+            typealias S = IntegrationsStore
+            // Each question is the removal pass's own `owes` (a named helper over the same target
+            // list the removal walks, C2): a name the removal takes is a name this sees, so a
+            // leftover under an old one cannot read "not installed".
+            // ponytail: covers the names in formerNames/formerSkillFolderNames only, add a name there when one is retired.
+            return skills.contains(where: S.skillPathOutstanding)
+                || commands.contains { path in S.promptCommands.contains { S.promptCommandPathOutstanding(path, command: $0) } }
+                || hooks.contains { path in S.promptCommands.contains { S.promptHookPathOutstanding(path, hook: $0) } }
+                || servers.contains(where: S.mcpServerPathOutstanding)
+        }
+    }
+
+    /// Whether a remembered SKILL.md path still owes a removal, in the folder it is in now and in
+    /// every folder the skill has left.
+    nonisolated static func skillPathOutstanding(_ path: String) -> Bool {
+        skillRemovalTargets(for: URL(fileURLWithPath: path))
+            .contains { receiptTextOutstanding($0.path, isOurs: skillFileIsOurs) }
+    }
+
+    static func detectSkill() -> Status { detectSkill(files: claudeSkillFiles(), remembered: .onDisk()) }
+
+    static func detectSkill(files: [URL], remembered: SkillReceipts) -> Status {
+        guard !files.isEmpty else { return receiptResidueStatus(remembered.outstanding) }
         var ours = 0, older = 0, foreign = 0
         for file in files {
             guard let content = try? String(contentsOf: file, encoding: .utf8) else { continue }
@@ -76,7 +143,7 @@ extension IntegrationsStore {
         }
         if foreign > 0 { return .broken(occupiedSkillMessage) }
         if older > 0 { return .broken(L("Older version installed")) }
-        if ours == 0 { return .notInstalled }
+        if ours == 0 { return receiptResidueStatus(remembered.outstanding) }
         guard ours == files.count else { return .broken(L("Not installed for every account")) }
         // The slash commands and their prompt hooks ship WITH the skill, so an install carrying
         // only the SKILL.md - or carrying one command but not a second the app has since gained -
@@ -109,19 +176,29 @@ extension IntegrationsStore {
         guard guardNotDev() else { return }
         lastError = nil
         let files = Self.installedSkillFiles()
-        do {
-            for file in files {
-                try Self.removeSkill(in: file)
-                // And the folders the skill has left, so an uninstall on a machine that never got
-                // the move does not leave the orphan behind that nothing is ever coming for.
-                try Self.clearFormerSkillFolders(besides: file)
-            }
-            recordManifest("claudeSkill", paths: nil)
-        } catch {
-            lastError = error.localizedDescription
+        // The receipt keeps what is still owed, so the next Remove retries exactly that.
+        let pass = Self.removalPass(files.map(\.path), owes: Self.skillPathOutstanding) {
+            try Self.removeSkillFiles([URL(fileURLWithPath: $0)])
         }
+        if let failure = pass.failure { lastError = failure.localizedDescription }
+        recordManifest("claudeSkill", paths: pass.remembered)
         removePromptCommands(forSkillFiles: files)
         refresh()
+    }
+
+    /// Each install and the folders the skill has left, so an uninstall on a machine that never got
+    /// the move does not leave the orphan behind that nothing is ever coming for. A file that cannot
+    /// be read or will not go throws, and the receipt keeps it. Every target is tried before the
+    /// first failure is rethrown, as `removePromptCommandEveryName` does: one file that will not go
+    /// must not shelter the next, whichever account it belongs to.
+    static func removeSkillFiles(_ files: [URL]) throws {
+        var failure: Error?
+        for file in files {
+            for target in skillRemovalTargets(for: file) {
+                do { try removeSkill(in: target) } catch { failure = failure ?? error }
+            }
+        }
+        if let failure { throw failure }
     }
 
     /// Launch-time upkeep: a skill left behind by an older app version is brought to the current
@@ -203,8 +280,7 @@ extension IntegrationsStore {
     /// throws here (never overwrite what could not be inspected); only a truly absent file
     /// is a fresh install. Returns true when the file changed. Internal for the unit tests.
     static func upsertSkill(in file: URL) throws -> Bool {
-        if FileManager.default.fileExists(atPath: file.path) {
-            let existing = try String(contentsOf: file, encoding: .utf8)
+        if let existing = try receiptText(file) {
             if existing == skillMarkdown() { return false }   // already ours - idempotent
             guard existing.contains("tally-skill v") else {
                 throw NSError(domain: "tally", code: 3, userInfo: [
@@ -221,8 +297,7 @@ extension IntegrationsStore {
     /// Reverses `upsertSkill`: removes only a skill that IS ours, then clears the skill
     /// folder when nothing else lives inside. Anything not ours is left untouched.
     static func removeSkill(in file: URL) throws {
-        guard let existing = try? String(contentsOf: file, encoding: .utf8),
-              existing.contains("tally-skill v") else { return }
+        guard try receiptFileCarries(file, skillFileIsOurs) else { return }
         try FileManager.default.removeItem(at: file)
         let dir = file.deletingLastPathComponent()
         if let leftovers = try? FileManager.default.contentsOfDirectory(atPath: dir.path),

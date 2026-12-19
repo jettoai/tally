@@ -300,6 +300,15 @@ func runShimArgvChecks() {
           positionals(after: launchArgvLine(vector), given: ["ignored"]) == expected)
 }
 
+/// The Codex injection resolves a family word through Codex's model list (CodexModelFamily.swift).
+/// This suite hands it an EMPTY list so that the model strings its fixtures use (Claude alias names,
+/// `deepseek`) are what they are in a real launch: lowercase words that are not a built-in family
+/// (`codexBuiltInFamilies`), so ids, injected as typed. A list that carried them as slugs would let a
+/// launch that dropped them pass; this machine's own ~/.codex is never read.
+func installFixtureCodexCatalog() {
+    codexCatalogSource = { parseCodexCatalog(Data(#"{"models":[]}"#.utf8), path: "fixture") }
+}
+
 /// codex's model axis in every spelling its parser takes, the images that swallow the word behind
 /// them, and the three names an appended `-c` never reaches.
 ///
@@ -397,6 +406,127 @@ func runCodexModelSpellingChecks() {
     check("…while `codex doctor` still gets both overrides at the end",
           applyLaunchDefaults(["doctor"], policy: appDefaults, providerID: "codex")
               == ["doctor", "-c", "model=\"fable\"", "-c", "model_reasoning_effort=\"high\""])
+
+    // A FAMILY WORD IS RESOLVED WHEN THE WINDOW OPENS, by the same function whichever scope stored it.
+    let list = parseCodexCatalog(Data(#"{"models":[{"slug":"gpt-6.1-sol"},{"slug":"gpt-6.2-sol"},{"slug":"gpt-5.6-sol"}]}"#.utf8),
+                                 path: "fixture")
+    var family = LaunchPolicy()
+    family.model = "sol"
+    family.effort = "high"
+    check("a stored `sol` is injected as the newest Sol in the list",
+          applyCodexLaunchDefaults([], policy: family, catalog: { list })
+              == ["-m", "gpt-6.2-sol", "-c", "model_reasoning_effort=\"high\""])
+    var reasons: [String] = []
+    check("an unreadable list injects no model, keeps the effort, and says why",
+          applyCodexLaunchDefaults([], policy: family, catalog: { .unavailable(.notFound) },
+                                   onUnresolved: { reasons.append($0) })
+              == ["-c", "model_reasoning_effort=\"high\""]
+              && reasons.count == 1 && reasons[0].contains("\"sol\" family could not be resolved"))
+    check("a `codex review` launch gets the resolved model through the config override",
+          applyCodexLaunchDefaults(["review"], policy: family, catalog: { list })
+              == ["review", "-c", "model=\"gpt-6.2-sol\"", "-c", "model_reasoning_effort=\"high\""])
+
+    // A LOWERCASE WORD THE LIST HAS NO FAMILY FOR IS AN ID (B-6022): a project file's `deepseek` was
+    // injected before the family rule and must still be, in both spellings, while `sol` resolves.
+    var own = LaunchPolicy()
+    own.model = "deepseek"
+    own.effort = "high"
+    var unresolvedCalls = 0
+    check("a project's `deepseek` is injected as typed when the list has no such family",
+          applyCodexLaunchDefaults([], policy: own, catalog: { list }, onUnresolved: { _ in unresolvedCalls += 1 })
+              == ["-m", "deepseek", "-c", "model_reasoning_effort=\"high\""] && unresolvedCalls == 0)
+    check("…and `codex review` gets it through the config override",
+          applyCodexLaunchDefaults(["review"], policy: own, catalog: { list })
+              == ["review", "-c", "model=\"deepseek\"", "-c", "model_reasoning_effort=\"high\""])
+    own.model = "qwen"
+    check("…for any other lowercase word too",
+          applyCodexLaunchDefaults([], policy: own, catalog: { list })
+              == ["-m", "qwen", "-c", "model_reasoning_effort=\"high\""])
+    own.model = "sol"
+    check("…while a family the list has still resolves to its newest version",
+          applyCodexLaunchDefaults([], policy: own, catalog: { list })
+              == ["-m", "gpt-6.2-sol", "-c", "model_reasoning_effort=\"high\""])
+
+    // A BUILT-IN FAMILY WORD THAT LEFT THE LOADED LIST IS NOT AN ID (B-6022, second closing review):
+    // `sol` is the factory default, so it must not go out as `-m sol`. Nothing is injected, once, said.
+    let astraOnly = parseCodexCatalog(Data(#"{"models":[{"slug":"gpt-6.2-astra"}]}"#.utf8), path: "fixture")
+    let emptyList = parseCodexCatalog(Data(#"{"models":[]}"#.utf8), path: "fixture")
+    for (label, gone) in [("a list with only astra", astraOnly), ("a valid empty list", emptyList)] {
+        for sub in [[], ["review"]] {
+            var said: [String] = []
+            check("a stored `sol` with \(label) injects no model for `codex \(sub.joined(separator: " "))` and warns once",
+                  applyCodexLaunchDefaults(sub, policy: family, catalog: { gone }, onUnresolved: { said.append($0) })
+                      == sub + ["-c", "model_reasoning_effort=\"high\""] && said.count == 1)
+        }
+    }
+    // …and the same word through the other three entrances gives the same answer as the launch.
+    check("the settings caption says no usable Sol when the list lost it",
+          codexModelCaption(model: "sol", catalog: astraOnly) == .noUsableFamily("sol")
+              && codexModelCaption(model: "sol", catalog: emptyList) == .noUsableFamily("sol"))
+    check("…and says nothing about a project's own `deepseek` once the list is loaded",
+          codexModelCaption(model: "deepseek", catalog: list) == nil)
+    check("the panel chip keeps a project's own `deepseek` as typed, not capitalized",
+          codexModelChipLabel("deepseek", catalog: list) == "deepseek")
+    check("…while a missing built-in family is still shown capitalized",
+          codexModelChipLabel("sol", catalog: astraOnly) == "Sol")
+
+    // THE FIVE ENTRANCES ASK ONE QUESTION (B-6022 third round): for each (word, list) the launch, model-resolve,
+    // the settings caption, the panel chip and the settings picker must agree on family or id. The expected
+    // answer is written down per word here, not derived from the code under test: `deepseek` is somebody's
+    // own id with the list missing, unreadable, loaded or lacking the family; `sol` is the built-in family.
+    let lists: [(String, CodexCatalogRead)] = [("no list", .unavailable(.notFound)),
+        ("unreadable list", .unavailable(.unreadable(path: "p", detail: "d"))), ("a list with sol", list), ("only astra", astraOnly)]
+    for word in ["deepseek", "sol"] {
+        for (label, cat) in lists {
+            var matrix = LaunchPolicy()
+            matrix.model = word
+            var said: [String] = []
+            let argv = applyCodexLaunchDefaults([], policy: matrix, catalog: { cat }, onUnresolved: { said.append($0) })
+            let report = codexModelResolveReport(stored: word, effort: nil, catalog: cat)
+            let tag = "`\(word)` with \(label)"
+            let offered = codexPickerOptions(cat, stored: word).families.contains(word)
+            if word == "deepseek" {
+                check("\(tag): launch injects it as typed, silently", argv == ["-m", "deepseek"] && said.isEmpty)
+                check("\(tag): model-resolve says specific model, used as is", report.resolved && report.text.contains("(specific model)")
+                      && report.text.contains("resolves to: deepseek (used as is)"))
+                check("\(tag): no caption, chip is the word as typed", codexModelCaption(model: word, catalog: cat) == nil
+                      && codexModelChipLabel(word, catalog: cat) == "deepseek")
+                check("\(tag): the picker does not offer it as a family", !offered)
+            } else {
+                let launchedSol = argv.contains("-m") ? argv[argv.firstIndex(of: "-m")! + 1] : nil
+                check("\(tag): launch never sends the bare family word", launchedSol != "sol" && (launchedSol == nil) == (cat != list))
+                check("\(tag): model-resolve says family", report.text.contains("(family)"))
+                check("\(tag): the caption and the capitalized chip name the family",
+                      codexModelCaption(model: word, catalog: cat) != nil && codexModelChipLabel(word, catalog: cat).hasPrefix("Sol"))
+                check("\(tag): the picker keeps it as the selected family", offered)
+            }
+        }
+    }
+    // The two writing entrances normalize through ONE function; the CLI one is a source lock (it execs).
+    check("`tally project set --model` stores a Codex family word through normalizedCodexModelInput",
+          policySource.contains(#"policy.model = providerID == "codex" ? normalizedCodexModelInput(model) : model"#))
+
+    // `tally codex model-resolve` is the same resolver: `deepseek` is an id (exit 0, no family lines),
+    // `sol` with only astra left is unresolved (exit 1).
+    let resolveDir = tmp.appendingPathComponent("model-resolve-catalogs")
+    try? FileManager.default.createDirectory(at: resolveDir, withIntermediateDirectories: true)
+    let withSol = resolveDir.appendingPathComponent("with-sol.json").path
+    let onlyAstra = resolveDir.appendingPathComponent("only-astra.json").path
+    FileManager.default.createFile(atPath: withSol, contents: Data(#"{"models":[{"slug":"gpt-6.2-sol"},{"slug":"gpt-6.2-astra"}]}"#.utf8))
+    FileManager.default.createFile(atPath: onlyAstra, contents: Data(#"{"models":[{"slug":"gpt-6.2-astra"}]}"#.utf8))
+    let idReport = codexModelResolveReport(stored: "deepseek", effort: nil, catalog: readCodexCatalogFile(withSol))
+    check("model-resolve for a project's `deepseek` resolves it as typed and prints no family lines",
+          idReport.resolved && idReport.text.contains("resolves to: deepseek (used as is)")
+              && !idReport.text.contains("(family)") && !idReport.text.contains("cross-check")
+              && !idReport.text.contains("family in the list"))
+    check("model-resolve exits 0 for `deepseek` with a list that has sol",
+          runCodexModelResolve(args: ["deepseek", "--catalog", withSol]) == 0)
+    let lostReport = codexModelResolveReport(stored: "sol", effort: nil, catalog: readCodexCatalogFile(onlyAstra))
+    check("model-resolve for `sol` with only astra left is a family that resolves to nothing",
+          !lostReport.resolved && lostReport.text.contains("stored: sol (family)")
+              && lostReport.text.contains("resolves to: nothing"))
+    check("model-resolve exits 1 for `sol` with only astra left",
+          runCodexModelResolve(args: ["sol", "--catalog", onlyAstra]) == 1)
 }
 
 /// The entrance side: what `tally project set` may store as a model or an effort.

@@ -21,7 +21,7 @@ func runExportedHomeChecks(launcher: String) {
     let folded = launcher.split(whereSeparator: { $0 == " " || $0 == "\n" || $0 == "\t" })
         .joined(separator: " ")
     func at(_ needle: String) -> String.Index? { folded.range(of: needle)?.lowerBound }
-    let defaultsInjection = at("passthrough = applyLaunchDefaults(passthrough,")
+    let defaultsInjection = at("passthrough = launchDefaults(passthrough,")
     let decideAt = at("let decision = resolveLaunch(provider, intent: intent,")
     let unset = at("decision.envToUnset.forEach { unsetenv($0) }")
     let firstStart = at("startModeArgs(passthrough, home:")

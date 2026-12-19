@@ -223,15 +223,13 @@ func runSupervisorFreshnessChecks() {
 
     // MARK: the wiring, off the source
 
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     let sync = (try? String(contentsOfFile: "TallyCLI/SessionStateSync.swift",
                             encoding: .utf8)) ?? ""
-    let card = (try? String(contentsOfFile: "Tally/Views/SessionCardView.swift",
+    let card = (try? String(contentsOfFile: "Tally/Views/SessionTableCell.swift",
                             encoding: .utf8)) ?? ""
-    let board = (try? String(contentsOfFile: "Tally/Views/SessionBoardView.swift",
-                             encoding: .utf8)) ?? ""
     check("the sources this suite reads are readable from it",
-          !loop.isEmpty && !sync.isEmpty && !card.isEmpty && !board.isEmpty)
+          !loop.isEmpty && !sync.isEmpty && !card.isEmpty)
 
     /// The source with its comment lines taken out: every rule below is also EXPLAINED in prose
     /// beside the code, and a check that cannot tell the two apart would be green for the sentence.
@@ -240,7 +238,7 @@ func runSupervisorFreshnessChecks() {
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
     }
-    let loopCode = code(loop), syncCode = code(sync), cardCode = code(card)
+    let loopCode = code(loop), syncCode = code(sync), cellCode = code(card)
 
     /// THE BOARD PUBLISH ALONE, cut out of the tick rather than searched for across the whole file:
     /// the same `let` is handed to the child's environment two hundred lines up, under the same
@@ -271,52 +269,18 @@ func runSupervisorFreshnessChecks() {
     // EXCEPTION-ONLY ON BOTH SURFACES, which is the whole design: a resident version on every card
     // would spend a segment of the identity line for a reading that is worth acting on for minutes
     // a week, and a resident "0 updating" would spend a summary slot on the uninteresting answer.
-    check("the card draws the badge only when there is a version to name",
-          cardCode.contains("if let outdated = row.outdatedSupervisorVersion {"))
-    // A CHIP RATHER THAN A SENTENCE (Albert, 2026-08-24), in the panel header's own update
-    // vocabulary: the badge names the build and the callout says the rest. Both halves are pinned,
-    // because either one alone is a defect - a bare `↻ 0.64.3` nobody can expand says nothing about
-    // what is going to happen, and a hover with no visible chip has no target to be found on.
+    // THE UPDATE LINE LIVES IN THE TABLE CELL'S HOVER NOW (SessionTableCell), where the card's chip was.
+    // Retired with the card: the chip's styling, its own accessibility label and its forced-preview
+    // target; the one channel a listener has is the cell's single hover text (`spoken`).
+    check("the cell says the update only when there is a version to name",
+          cellCode.contains("if let version = row.outdatedSupervisorVersion {"))
     check("…as the glyph and the build the header's update chip already spells",
-          cardCode.contains(#"Text(verbatim: "↻ \(version)")"#))
-    check("…and the sentence that says the update is already under way moved into the callout",
-          cardCode.contains(#"L("Supervisor %@ is watching this session")"#)
-              && cardCode.contains(#"L("It updates to the installed build at the next idle "#))
-    /// The BADGE alone, cut out of the card for the same reason the board publish is cut out of the
-    /// tick: this card draws several buttons of its own, so "no Button here" asked of the whole file
-    /// would be red for every one of them and could never be green.
-    let cardBadge = (cardCode.components(separatedBy: "private func supervisorBadge(")
-        .dropFirst().first ?? "").components(separatedBy: "\n    }").first ?? ""
-    check("the harness really cut out the badge", !cardBadge.isEmpty)
-    // NOT A CONTROL: the header's chip installs on a click, this one has nothing to press for. A
-    // button here would promise an action the supervisor takes on its own.
-    check("…drawn as quiet text rather than as something to press",
-          cardBadge.contains(".foregroundStyle(.secondary)")
-              && !cardBadge.contains("Button") && !cardBadge.contains("onTapGesture"))
-    // BOTH SENTENCES REACH A LISTENER, not just the one naming the version. The card is a single
-    // `Button`, so the only channel out of a child is its LABEL - a child hint belongs to an element
-    // nothing can land on, and the card's own hint and value are already spent on what a click does
-    // and on what a blocked session is waiting for (`SessionCardView.body`, `SessionWaitSpoken`).
-    // This card has lost a sentence to that trap twice (dc39003, 22e9dcd), so the label carrying the
-    // WHOLE callout is the rule, and the count is the assertion: a label built from `owner` alone
-    // would leave "it updates itself" as a pointer-only fact.
-    check("the badge speaks both callout lines through the one channel a child element has",
-          cardBadge.contains(".accessibilityLabel(Text(TallyTooltipContent.lines([owner, update])")
-              && !cardBadge.contains("accessibilityHint")
-              && !cardBadge.contains("accessibilityValue"))
-    check("…from the same two strings the pointer is shown, so the two cannot drift",
-          cardBadge.contains(".tallyTooltip(owner, detail: update,"))
-    // ONE FORCED TARGET, WHICH IS THE PREVIEW FLAG'S WHOLE CONTRACT: every forcible callout publishes
-    // into a single preference slot, so two held open at once race for it. A dev build watching real
-    // sessions can be behind on several at a time; the demo board is exactly one lagging card by
-    // construction, which is why the fixtures are what the badge asks about rather than the flag
-    // alone (`TallyTooltip.PreviewTarget.supervisor`).
-    // The premise that makes the fixtures a sufficient guarantee is pinned where the fixtures are:
-    // "exactly one fixture card is watched by a build other than the installed one"
-    // (`demoboardchecks.swift`, same binary). A second copy of that count here would be one more
-    // place to forget rather than one more thing that cannot break.
-    check("the badge forces its callout only where exactly one of them can exist",
-          cardBadge.contains("DemoUsage.isActive && TallyTooltip.previewForced(.supervisor)"))
+          cellCode.contains(#""\u{21BB} " + String(format: L("Supervisor %@ is watching this session"), version)"#))
+    check("…and the sentence that says the update is already under way follows it",
+          cellCode.contains(#"L("It updates to the installed build at the next idle moment.")"#)
+              && cellCode.contains(#"L("Restart this session to use the installed supervisor build.")"#))
+    check("…and a listener hears the same text the pointer is shown",
+          cellCode.contains("TallyTooltipContent.lines(hover.components(separatedBy: \"\\n\")).spoken"))
     // EVERY WORD OF THE CALLOUT IS IN THE CATALOGUE, in all four translations: the app ships five
     // languages, and a hover that answers in English on a Japanese machine is a missing translation
     // nobody notices until they see it (the same check the panel-width suite makes of its sentence).
@@ -332,6 +296,4 @@ func runSupervisorFreshnessChecks() {
         check("\(word.prefix(28)) is translated into every language Tally ships",
               ["zh-Hant", "zh-Hans", "ja", "ko"].allSatisfy { localizations[$0] != nil })
     }
-    check("the summary counts them only when there are any",
-          code(board).contains("if roster.updatingCount > 0 {"))
 }

@@ -16,11 +16,14 @@ struct HarnessInboxAddress: Codable, Equatable {
             }
         }
         self.provider = provider; self.home = HarnessIO.canonical(home)
-        let result = try HarnessProcess.run(executable: "/usr/bin/git", arguments: ["rev-parse", "--show-toplevel"],
-            input: Data(), cwd: project, environment: ProcessInfo.processInfo.environment, timeout: 3)
-        self.project = result.code == 0 && result.failure == nil
-            ? HarnessIO.canonical(String(decoding: result.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
-            : HarnessIO.canonical(project)
+        // Nearest ancestor holding `.git` (a file in a worktree). No subprocess: a git call that
+        // timed out on one side used to give post and list two different addresses for one project.
+        var directory = HarnessIO.canonical(project)
+        let start = directory
+        while !FileManager.default.fileExists(atPath: directory + "/.git"), directory != "/" {
+            directory = (directory as NSString).deletingLastPathComponent
+        }
+        self.project = directory == "/" ? start : directory
     }
     var object: [String: String] { ["provider": provider, "home": home, "project": project] }
 
@@ -89,11 +92,12 @@ enum HarnessInbox {
         }
     }
 
-    static func list(_ root: String, address: HarnessInboxAddress) throws -> [[String: Any]] {
+    /// Messages are replaced by atomic rename, so a read without the lock sees whole old or new files.
+    static func list(_ root: String, address: HarnessInboxAddress, locking: Bool = true) throws -> [[String: Any]] {
         let directory = box(root, address)
         if !HarnessIO.exists(directory) { return [] }
         try HarnessIO.rejectSymlink(directory)
-        return try HarnessIO.locked(directory) {
+        let read = { () throws -> [[String: Any]] in
             let names = try FileManager.default.contentsOfDirectory(atPath: directory).filter { $0.hasSuffix(".json") }.sorted()
             guard names.count <= 5_000 else { throw HarnessError("Mailbox exceeds the inspection limit.") }
             return names.compactMap { name in
@@ -102,11 +106,44 @@ enum HarnessInbox {
                     return ["id": id, "state": "unreadable", "home": address.home]
                 }
                 if value["state"] as? String == "archived" { return nil }
+                if isExpired(value) {
+                    // Never counted. The move needs the mailbox lock; a hook that holds none takes it only for this
+                    // and gives up quietly if it is busy or read-only (the next scan or claim moves it).
+                    if locking { try? moveExpired(directory, id: id) }
+                    else { try? expireUnderLock(root, address: address, id: id) }
+                    return nil
+                }
                 return ["id": id, "state": value["state"]!, "home": address.home,
                         "created_at": value["created_at"] ?? NSNull(),
                         "owner": (value["claim"] as? [String: Any])?["owner"] ?? NSNull()]
             }
         }
+        return locking ? try HarnessIO.locked(directory, body: read) : try read()
+    }
+
+    /// A pending message 7 days old (Rust decides) is expired; claimed ones are not.
+    static func isExpired(_ value: [String: Any]) -> Bool {
+        guard value["state"] as? String == "pending", let created = value["created_at"] as? Double else { return false }
+        return inboxIsExpired(createdAt: created, now: Date().timeIntervalSince1970)
+    }
+
+    /// For a reader that holds no lock: another window may have claimed the message since it was read,
+    /// so the file is read again under the lock and moved only if it is still an expired pending one.
+    static func expireUnderLock(_ root: String, address: HarnessInboxAddress, id: String) throws {
+        let directory = box(root, address)
+        try HarnessIO.locked(directory) {
+            guard let (_, _, value) = try? message(root, address: address, id: id), isExpired(value) else { return }
+            try moveExpired(directory, id: id)
+        }
+    }
+
+    /// Moves a message to `.dead-letter/expired/`, never deletes it. The caller holds the mailbox lock.
+    static func moveExpired(_ directory: String, id: String) throws {
+        let target = directory + "/.dead-letter/expired"
+        try HarnessIO.rejectSymlink(directory + "/.dead-letter")
+        try HarnessIO.makeDirectory(target)
+        guard !HarnessIO.exists(target + "/" + id + ".json") else { throw HarnessError("Expired message already exists: \(id)") }
+        try FileManager.default.moveItem(atPath: directory + "/" + id + ".json", toPath: target + "/" + id + ".json")
     }
 
     static func addresses(_ root: String, address: HarnessInboxAddress) throws -> [HarnessInboxAddress] {
@@ -142,6 +179,7 @@ enum HarnessInbox {
         try HarnessIO.rejectSymlink(directory)
         return try HarnessIO.locked(directory) {
             let (path, original, loaded) = try message(root, address: address, id: id)
+            if isExpired(loaded) { try? moveExpired(directory, id: id); throw HarnessError("Message expired after 7 days.") }
             var value = loaded
             let claim = value["claim"] as? [String: Any]
             if action == "claim" {

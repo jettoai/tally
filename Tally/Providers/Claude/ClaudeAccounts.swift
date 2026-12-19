@@ -3,7 +3,7 @@ import Foundation
 /// Discovers Claude Code accounts on this machine. Discovery only PROBES that each config dir's
 /// Keychain login exists (an attribute check - the secret is never read); usage itself is fetched
 /// through the official CLI (`ClaudeUsageCLI`). These discovery and usage paths do not read
-/// credential values; login expiry metadata is read separately by `ClaudeLoginExpiry`.
+/// credential values, so a login's expiry date is unknown to Tally.
 ///
 /// Claude Code namespaces its Keychain item by config dir: the default `~/.claude` uses the bare
 /// service name; any dir set via `CLAUDE_CONFIG_DIR` (e.g. `~/.claude2`) appends
@@ -40,7 +40,7 @@ enum ClaudeAccounts {
         // Names only: see AccountHomeListing for why no other home entry may be asked about.
         dirs += accountConfigDirs(base: ".claude", home: home)
 
-        return dirs.compactMap { dir in
+        return RemovedHomes.withoutRemoved(dirs.compactMap { dir in
             let svc = service(forConfigDir: dir)
             guard KeychainReader.exists(service: svc) else { return nil }
             return ProviderAccount(
@@ -50,7 +50,7 @@ enum ClaudeAccounts {
                 locator: ["service": svc, "configDir": dir.path],
                 launchHome: dir.path
             )
-        }
+        })
     }
 
     /// What the account's non-secret CLI config (`.claude.json` → `oauthAccount`) can say about the
@@ -66,6 +66,10 @@ enum ClaudeAccounts {
         /// (SharedLogin.swift, jettoai/tally#6). An identity, so never logged, printed, written to a
         /// file or published to the snapshot. nil when the file predates the field or is missing.
         var accountUUID: String?
+        /// `oauthAccount.billingType`: "none" on an account with no plan, "stripe_subscription" on a
+        /// paying one. nil when the file, the field or a string value is missing, which means "do not
+        /// know" and never "no plan" (`ClaudeUsageCLI.hasNoSubscription`). Not a credential.
+        var billingType: String?
     }
 
     /// Both config-derived account facts in one decode: the file runs to six figures of bytes
@@ -79,7 +83,8 @@ enum ClaudeAccounts {
         guard let data = try? Data(contentsOf: url),
               let config = try? JSONDecoder().decode(Config.self, from: data),
               let account = config.oauthAccount else { return Profile() }
-        return Profile(plan: account.planLabel, email: account.email, accountUUID: account.uuid)
+        return Profile(plan: account.planLabel, email: account.email, accountUUID: account.uuid,
+                       billingType: account.billingType?.value)
     }
 
     /// The same read, skipped when an earlier one already named the account. A login lands its
@@ -90,6 +95,13 @@ enum ClaudeAccounts {
         earlier.email != nil ? earlier : profile(configDir: configDir)
     }
 
+    /// A string field whose value of another type reads as absent, so one vendor format change in
+    /// this field cannot cost the account its email, plan and identity.
+    private struct LenientString: Decodable {
+        let value: String?
+        init(from decoder: Decoder) throws { value = try? decoder.singleValueContainer().decode(String.self) }
+    }
+
     private struct Config: Decodable {
         var oauthAccount: Account?
 
@@ -98,6 +110,7 @@ enum ClaudeAccounts {
             var organizationType: String?
             var emailAddress: String?
             var accountUuid: String?
+            var billingType: LenientString?
 
             var uuid: String? {
                 guard let value = accountUuid, !value.isEmpty else { return nil }

@@ -1,0 +1,60 @@
+{"type": "user", "uuid": "u01", "parentUuid": null, "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}}
+{"type": "assistant", "uuid": "u02", "parentUuid": "u01", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {}}]}}
+{"type": "user", "uuid": "u03", "parentUuid": "u02", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}}
+{"type": "attachment", "uuid": "u04", "parentUuid": "u03", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "attachment", "uuid": "u05", "parentUuid": "u04", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "assistant", "uuid": "u06", "parentUuid": "u05", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {}}]}}
+{"type": "user", "uuid": "u07", "parentUuid": "u06", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}}
+{"type": "attachment", "uuid": "u08", "parentUuid": "u07", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "assistant", "uuid": "u09", "parentUuid": "u08", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "assistant", "content": [{"type": "text", "text": "text"}]}}
+{"type": "attachment", "uuid": "u10", "parentUuid": "u09", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "attachment", "uuid": "u11", "parentUuid": "u10", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "system", "uuid": "u12", "parentUuid": "u11", "isSidechain": false, "sessionId": "sess-fixture", "subtype": "stop_hook_summary"}
+{"type": "system", "uuid": "u13", "parentUuid": "u12", "isSidechain": false, "isMeta": false, "sessionId": "sess-fixture", "subtype": "turn_duration"}
+{"type": "user", "uuid": "u14", "parentUuid": "u13", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "user", "content": "prompt text"}}
+{"type": "attachment", "uuid": "u15", "parentUuid": "u14", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "attachment", "uuid": "u16", "parentUuid": "u15", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "assistant", "uuid": "u17", "parentUuid": "u16", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "assistant", "content": [{"type": "thinking"}]}}
+{"type": "assistant", "uuid": "u18", "parentUuid": "u17", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {}}]}}
+{"type": "user", "uuid": "u19", "parentUuid": "u18", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}}
+{"type": "attachment", "uuid": "u20", "parentUuid": "u19", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "assistant", "uuid": "u21", "parentUuid": "u20", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {}}]}}
+{"type": "user", "uuid": "u22", "parentUuid": "u21", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}}
+{"type": "attachment", "uuid": "u23", "parentUuid": "u22", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "assistant", "uuid": "u24", "parentUuid": "u23", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {}}]}}
+{"type": "user", "uuid": "u25", "parentUuid": "u24", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}}
+{"type": "attachment", "uuid": "u26", "parentUuid": "u25", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "assistant", "uuid": "u27", "parentUuid": "u26", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "assistant", "content": [{"type": "thinking"}]}}
+{"type": "assistant", "uuid": "u28", "parentUuid": "u27", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "assistant", "content": [{"type": "thinking"}]}}
+{"type": "assistant", "uuid": "u29", "parentUuid": "u28", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {}}]}}
+{"type": "user", "uuid": "u30", "parentUuid": "u29", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}}
+{"type": "attachment", "uuid": "u31", "parentUuid": "u30", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "assistant", "uuid": "u32", "parentUuid": "u31", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "assistant", "content": [{"type": "text", "text": "text"}]}}
+{"type": "attachment", "uuid": "u33", "parentUuid": "u32", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "attachment", "uuid": "u34", "parentUuid": "u33", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "user", "uuid": "u35", "parentUuid": "u34", "isSidechain": false, "isMeta": true, "sessionId": "sess-fixture", "rowSource": "hook", "message": {"role": "user", "content": "prompt text"}}
+{"type": "attachment", "uuid": "u36", "parentUuid": "u35", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "attachment", "uuid": "u37", "parentUuid": "u36", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "user", "uuid": "u38", "parentUuid": "u37", "isSidechain": false, "isMeta": true, "sessionId": "sess-fixture", "rowSource": "hook", "message": {"role": "user", "content": "prompt text"}}
+{"type": "attachment", "uuid": "u39", "parentUuid": "u38", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "system", "uuid": "u40", "parentUuid": "u39", "isSidechain": false, "sessionId": "sess-fixture", "subtype": "stop_hook_summary"}
+{"type": "assistant", "uuid": "u41", "parentUuid": "u40", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "assistant", "content": [{"type": "thinking"}]}}
+{"type": "assistant", "uuid": "u42", "parentUuid": "u41", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {}}]}}
+{"type": "user", "uuid": "u43", "parentUuid": "u42", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}}
+{"type": "attachment", "uuid": "u44", "parentUuid": "u43", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "assistant", "uuid": "u45", "parentUuid": "u44", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "assistant", "content": [{"type": "thinking"}]}}
+{"type": "assistant", "uuid": "u46", "parentUuid": "u45", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {}}]}}
+{"type": "user", "uuid": "u47", "parentUuid": "u46", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}}
+{"type": "attachment", "uuid": "u48", "parentUuid": "u47", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "assistant", "uuid": "u49", "parentUuid": "u48", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "assistant", "content": [{"type": "thinking"}]}}
+{"type": "assistant", "uuid": "u50", "parentUuid": "u49", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "assistant", "content": [{"type": "text", "text": "text"}]}}
+{"type": "attachment", "uuid": "u51", "parentUuid": "u50", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "attachment", "uuid": "u52", "parentUuid": "u51", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "system", "uuid": "u53", "parentUuid": "u52", "isSidechain": false, "sessionId": "sess-fixture", "subtype": "stop_hook_summary"}
+{"type": "system", "uuid": "u54", "parentUuid": "u53", "isSidechain": false, "isMeta": false, "sessionId": "sess-fixture", "subtype": "turn_duration"}
+{"type": "user", "uuid": "u55", "parentUuid": "u54", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "user", "content": "prompt text"}}
+{"type": "assistant", "uuid": "u56", "parentUuid": "u55", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "assistant", "content": [{"type": "thinking"}]}}
+{"type": "assistant", "uuid": "u57", "parentUuid": "u56", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {}}]}}
+{"type": "user", "uuid": "u58", "parentUuid": "u57", "isSidechain": false, "sessionId": "sess-fixture", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}}
+{"type": "attachment", "uuid": "u59", "parentUuid": "u58", "isSidechain": false, "sessionId": "sess-fixture", "attachment": {"type": "x"}}
+{"type": "user", "uuid": "u60", "parentUuid": "u59", "isSidechain": false, "sessionId": "sess-fixture", "rowSource": "harness", "interruptedMessageId": "msg-gone", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user]"}]}}

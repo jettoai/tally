@@ -41,6 +41,8 @@ struct SettingsAccountsView: View {
             .overlay { if let rowLift { liftedRow(rowLift) } }
             .coordinateSpace(name: Self.reorderSpace)
         }
+        // The way back for an account just removed (PendingRemovalStore), docked where the eye is.
+        .overlay(alignment: .bottom) { RemovalUndoBars() }
         // One sheet for both provider groups: which one opened it is a preselection, not a
         // different flow, and the sheet lets the user change their mind about it anyway.
         .sheet(isPresented: $addingAccount) {
@@ -160,6 +162,7 @@ struct SettingsAccountsView: View {
                 // converges live data and the CLI snapshot.
                 if on { store.showCachedAccounts(providerID: id) }
                 else { store.hideAccounts { $0.providerID == id } }
+                store.commitWithdrawal(of: on ? [] : store.accountIDs(ofProvider: id))
                 Task { await store.refresh(userInitiated: false) }
             }
         )) { EmptyView() }
@@ -176,47 +179,57 @@ struct SettingsAccountsView: View {
         } else {
             compactHeader()
         }
-        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-            // The account's row and, under the marked account, its reserve line are one block: one
-            // hover wash and no divider between them (B-2526 G17).
-            VStack(alignment: .leading, spacing: 0) {
-                // Same numbering the menu-bar strip uses for same-provider accounts, so the
-                // settings row visibly maps to a strip segment.
-                compactRow(
-                    item,
-                    usage: store.accounts.first { $0.id == item.id },
-                    badge: items.count > 1 ? index + 1 : nil,
-                    moveUp: index > 0 ? { swapAccounts(items, index, index - 1) } : nil,
-                    moveDown: index < items.count - 1 ? { swapAccounts(items, index, index + 1) } : nil)
-                // The row in hand leaves its seat empty; the floating copy is what moves.
-                .opacity(rowLift?.id == item.id ? 0 : 1)
-                .contentShape(Rectangle())
-                .cardFrame(id: item.id, in: Self.reorderSpace)
-                // The reserve belongs to the marked account and appears NOWHERE ELSE - not greyed
-                // on the other rows, not a line the pane always carries. A machine with one
-                // account, or one where nobody has marked theirs, has nothing to reserve quota
-                // from, and a control standing there anyway is a question the user cannot answer.
-                if let home = PersonalAccount.home(accountID: item.id, launchHome: item.launchHome),
-                   PersonalAccount.isPersonal(accountID: item.id, home: home) {
-                    reserveRow(home,
-                               owner: settings.displayLabel(accountID: item.id, fallback: item.label))
+        // One identity per account: the add in flight stands in a slot under the id its account will
+        // have (Rust adoption.rs), so the adopted account takes that very row over.
+        ForEach(accountSlots(id, items), id: \.id) { slot in
+            if let index = items.firstIndex(where: { $0.id == slot.id }) {
+                let item = items[index]
+                // The account's row and, under the marked account, its reserve line are one block: one
+                // hover wash and no divider between them (B-2526 G17).
+                VStack(alignment: .leading, spacing: 0) {
+                    // Same numbering the menu-bar strip uses for same-provider accounts, so the
+                    // settings row visibly maps to a strip segment.
+                    compactRow(
+                        item,
+                        usage: store.accounts.first { $0.id == item.id },
+                        badge: items.count > 1 ? index + 1 : nil,
+                        moveUp: index > 0 ? { swapAccounts(items, index, index - 1) } : nil,
+                        moveDown: index < items.count - 1 ? { swapAccounts(items, index, index + 1) } : nil)
+                    // The row in hand leaves its seat empty; the floating copy is what moves.
+                    .opacity(rowLift?.id == item.id ? 0 : 1)
+                    .contentShape(Rectangle())
+                    .cardFrame(id: item.id, in: Self.reorderSpace)
+                    // The reserve belongs to the marked account and appears NOWHERE ELSE - not greyed
+                    // on the other rows, not a line the pane always carries. A machine with one
+                    // account, or one where nobody has marked theirs, has nothing to reserve quota
+                    // from, and a control standing there anyway is a question the user cannot answer.
+                    if let home = PersonalAccount.home(accountID: item.id, launchHome: item.launchHome),
+                       PersonalAccount.isPersonal(accountID: item.id, home: home) {
+                        reserveRow(home,
+                                   owner: settings.displayLabel(accountID: item.id, fallback: item.label))
+                    }
                 }
+                .background(Rectangle()
+                    .fill(hoveredAccountID == item.id && rowLift == nil ? Color.primary.opacity(0.03)
+                          : .clear))
+                .onHover { inside in
+                    if inside { hoveredAccountID = item.id }
+                    else if hoveredAccountID == item.id { hoveredAccountID = nil }
+                }
+                .overlay(alignment: .top) { rowDivider }
+            } else if slot.pending {
+                SettingsPendingAccountRow(flow: flow).overlay(alignment: .top) { rowDivider }
             }
-            .background(Rectangle()
-                .fill(hoveredAccountID == item.id && rowLift == nil ? Color.primary.opacity(0.03)
-                      : .clear))
-            .onHover { inside in
-                if inside { hoveredAccountID = item.id }
-                else if hoveredAccountID == item.id { hoveredAccountID = nil }
-            }
-            .overlay(alignment: .top) { rowDivider }
         }
-        // The add in flight, at the end of the list where its account will land, until that
-        // account is listed as itself (the watcher can adopt it a beat before the flow lands).
-        if flow.runProviderID == id, SettingsPendingAccountRow.content(flow.phase) != nil,
-           !flow.phase.isListed(among: items.compactMap(\.launchHome)) {
-            SettingsPendingAccountRow(flow: flow).overlay(alignment: .top) { rowDivider }
-        }
+    }
+
+    /// The list's slots: the accounts, plus the add in flight at the end until its account is listed.
+    private func accountSlots(_ providerID: String, _ items: [ProviderAccount]) -> [FfiSettingsSlot] {
+        let adding = flow.runProviderID == providerID && SettingsPendingAccountRow.content(flow.phase) != nil
+        return accountSettingsSlots(
+            accounts: items.map(\.id),
+            pendingId: adding ? accountIdForHome(providerId: providerID,
+                                                 homeName: flow.phase.homeName ?? "adding") : nil)
     }
 
     /// The entry to the add-account flow (SettingsAddAccountView): Tally creates the next free

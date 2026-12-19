@@ -153,6 +153,39 @@ extension TranscriptWatcher {
         return resumeID == file.deletingPathExtension().lastPathComponent
     }
 
+    /// The witness this binding rests on, in the words of Rust's table (`terminal-host` identity.rs):
+    /// the status line that reported this very file, or what moved the watcher onto it (`request`,
+    /// `fork`), or the id the launch was told (`argv`), or `mtime`: the guess, a place to LOOK that
+    /// vouches for nothing. A file time, however measured, never raises it.
+    var evidenceKind: String {
+        if vouchedAt != nil { return "statusline" }
+        if let movedEvidence { return movedEvidence }
+        return boundByEvidence ? "argv" : "mtime"
+    }
+
+    /// The conversation id this binding may be ACTED ON under, for one act (`carry`, `pin`, `publish`,
+    /// `send`, `joinkey`), or nil when its evidence does not vouch for that act. `transcriptSessionID`
+    /// stays the id to LOOK at (display, who-holds-it questions); anything that copies, resumes, pins,
+    /// publishes or types asks here, and Rust's table answers.
+    func sessionID(for act: String) -> String? {
+        guard !identityHeld, let id = transcriptSessionID else { return nil }
+        return terminalHostIdentityPermits(evidence: evidenceKind, act: act) ? id : nil
+    }
+
+    /// Whether the bound file says this child is past its startup: only a binding some witness
+    /// vouched for. An observed guess may hold a window busy, never declare it located or skip the
+    /// age bar (what `carryableSession` and the quiet gates ask).
+    var hasOwnTranscript: Bool {
+        sessionID(for: "carry") != nil
+    }
+
+    /// What this conversation was told about its account's weekly reset, once its file is vouched for.
+    /// The observer writes the account's shared record and the hold and the typing act on it, so a line
+    /// read in a file that may be a sibling's is not a reading about this window's account.
+    var confirmedLimitReset: (outcome: LimitResetOutcome, at: Date)? {
+        sessionID(for: "cap") != nil ? lastLimitReset : nil
+    }
+
     /// Re-point at the transcript the conversation moved to, when it moved (see the fork notes at
     /// the top of this file). Everything the watcher does from then on - quiet, cap detection, the
     /// subagent directory, and above all the id the next relaunch resumes - follows the live file.
@@ -177,10 +210,22 @@ extension TranscriptWatcher {
         // growing. Without this the constant join key would adopt an already dead fork of this same
         // child straight back, because it carries the very same marker as the live one.
         let live = boundModified ?? .distantPast
-        let scan = scanCandidates(marker: launchKey(boundTo: boundID), excluding: boundID)
+        // NO LAUNCH KEY, NO CHAIN: the join key must come from a witness (the launch's own id or the
+        // status line), never from a file guessed by its mtime, or a stranger's id becomes the key and
+        // that stranger's own `/clear` reads as ours (`launchKey`).
+        guard let marker = launchKey(boundTo: boundID) else {
+            hasUnresolvedFork = false
+            return
+        }
+        let scan = scanCandidates(marker: marker, excluding: boundID)
         // Recomputed on every scan rather than latched, so a candidate that resolves (either way)
         // releases the hold on the next pass without any bookkeeping of its own.
-        hasUnresolvedFork = scan.unresolved.contains { $0 > live }
+        // A candidate born before the child's own status line last named the bound file is not where
+        // the conversation went. A `/clear` file is born after that report was written, so it stays
+        // held until the status line rewrites the report.
+        hasUnresolvedFork = scan.unresolved.contains { candidate in
+            candidate.modified > live && vouchedAt.map { candidate.created >= $0 } ?? true
+        }
         // AND NEVER A FILE ANOTHER LIVE SESSION HERE IS WRITING, the rule `bindFile` already follows.
         // The marker proves a fork only when the join key is ours, and two paths make it somebody
         // else's: a first binding guessed onto a sibling's file (the key latches the sibling's id,
@@ -203,7 +248,7 @@ extension TranscriptWatcher {
             }
             return
         }
-        moveTo(newest.url)
+        moveTo(newest.url, evidence: "fork")
     }
 
     /// Re-point at `url` and drop everything that was true only of the file being left.
@@ -212,13 +257,15 @@ extension TranscriptWatcher {
     /// above proving where the conversation went, and a request that names the file outright
     /// (RequestTranscript.swift). A second copy of this list would be a second answer to "what
     /// survives a move", and the half that got left behind would be the half nobody tested.
-    mutating func moveTo(_ url: URL) {
+    /// `evidence` is the witness that moved the watcher (`fork`, `request`, `statusline`); nil is a RE-GUESS (a picker window whose mtime guess was a sibling's): the same
+    /// reset, but `resumeID` is not written, so the new file is still only a place to look.
+    mutating func moveTo(_ url: URL, evidence: String?) {
         // The join key belongs to the file being LEFT and is latched before `resumeID` moves: it
         // names the id this child was LAUNCHED with, which every file the conversation moves into
         // carries forever (the notes at the top of this file). Resolved after the move it would latch
         // the id just adopted, and the next move would be invisible for the rest of the child's life.
         // A no-op on the scan's path, which has already asked.
-        if let current = file, boundByEvidence {
+        if let current = file, evidenceKind != "mtime" {
             _ = launchKey(boundTo: current.deletingPathExtension().lastPathComponent)
         } else {
             // UNLESS THE ORIGIN WAS A GUESS, in which case this move REPLACES it rather than dating
@@ -237,10 +284,20 @@ extension TranscriptWatcher {
             forkSibling.removeAll()
         }
         file = url
-        resumeID = url.deletingPathExtension().lastPathComponent
+        vouchedAt = nil
+        if let evidence {
+            resumeID = url.deletingPathExtension().lastPathComponent
+            movedEvidence = evidence
+        } else {
+            movedEvidence = nil
+        }
         // Cap detection restarts at the top of the new file (its events are all post-launch, and
         // the `since` guards in `sawCapHit` still filter anything replayed from before it).
         offset = 0
+        // A READING BELONGS TO THE FILE IT WAS READ IN: what the account's weekly reset was said to be
+        // in the file being left (a guess may have been a sibling's) is not this file's to hand on. The
+        // new file is scanned from its top, so a sentence it really carries is read again.
+        lastLimitReset = nil
         forkScanOffsets.removeAll()
         forkMarked.removeAll()
         // AND THE TURN MAP GOES WITH THE FILE. A uuid identifies an event inside ONE transcript, so
@@ -270,23 +327,27 @@ extension TranscriptWatcher {
     ///
     /// Not private, because the request adoption has to latch it against the file it is leaving too
     /// (RequestTranscript.swift). Idempotent by construction, so asking twice on one move is free.
-    mutating func launchKey(boundTo boundID: String) -> String {
+    mutating func launchKey(boundTo boundID: String) -> String? {
         if let launchID { return launchID }
+        // Only a witness may start a chain: the id the launch was told, or the one the status line
+        // reported. A file guessed by its mtime, or moved onto by a request or a fork (they vouch for
+        // a conversation, not for which id THIS child was launched with), starts nothing.
+        guard terminalHostIdentityPermits(evidence: evidenceKind, act: "joinkey") else { return nil }
         let key = resumeID ?? boundID
         launchID = key
         return key
     }
 
     /// The candidates in this directory, split by what they can be proven to be: the files carrying
-    /// `marker` (newest first - what adoption chooses between) and the mtimes of the files nothing
-    /// can be said about yet, which is all the hold needs from them.
+    /// `marker` (newest first - what adoption chooses between) and the two dates of the files
+    /// nothing can be said about yet, which is all the hold needs from them.
     ///
     /// One enumeration feeds both: born after this child launched (a transcript that predates the
     /// launch cannot be where it moved to, and cannot be a session this one has to wait for), and
     /// not the bound file, which is not somewhere to move to and, under a constant marker, can be
     /// one of the matches itself.
     mutating func scanCandidates(marker: String, excluding boundID: String)
-        -> (forks: [(url: URL, modified: Date)], unresolved: [Date]) {
+        -> (forks: [(url: URL, modified: Date)], unresolved: [(modified: Date, created: Date)]) {
         let keys: [URLResourceKey] = [.contentModificationDateKey, .creationDateKey]
         // NOTHING IS PREFETCHED HERE, and the two dates are asked for below instead, one survivor at
         // a time. A prefetch attaches a `_FileCache` to every URL the enumeration returns - 320 of
@@ -298,7 +359,7 @@ extension TranscriptWatcher {
         let files = (try? FileManager.default.contentsOfDirectory(
             at: projectDir, includingPropertiesForKeys: nil)) ?? []
         var found: [(url: URL, modified: Date)] = []
-        var unresolved: [Date] = []
+        var unresolved: [(modified: Date, created: Date)] = []
         for url in files where url.pathExtension == "jsonl" {
             let id = url.deletingPathExtension().lastPathComponent
             guard id != boundID,
@@ -308,7 +369,7 @@ extension TranscriptWatcher {
                   created >= since.addingTimeInterval(-5) else { continue }
             switch forkEvidence(url, id: id, launchedWith: marker) {
             case .fork: found.append((url, modified))
-            case .unresolved: unresolved.append(modified)
+            case .unresolved: unresolved.append((modified, created))
             case .sibling: continue
             }
         }

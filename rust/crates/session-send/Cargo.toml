@@ -1,0 +1,21 @@
+[package]
+name = "tally_session_send"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The per-request turn judge `--wait` reads its verdicts from (claude-state/src/turn.rs).
+claude-state = { path = "../claude-state" }
+tally_agent_census = { path = "../agent-census" }
+tally_terminal_host = { path = "../terminal-host" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[features]
+# Test-only: a hand-driven `Clock` (`Clock::fake`/`scripted`). Never enabled by a shipped build.
+test-clock = []
+
+[dev-dependencies]
+tally_session_send = { path = ".", features = ["test-clock"] }

@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// Model choices for the launch-default pickers, from the most authoritative source each
 /// provider offers. Neither list is a hard gate - the UI always keeps a Custom escape hatch,
@@ -10,20 +11,45 @@ enum ModelCatalog {
     static let claudeAliases = claudeModelAliases
 
     /// Codex maintains its own model list on disk (`models_cache.json`, fetched and refreshed by
-    /// the CLI itself with etag semantics) - read the slugs from the first home that has one.
-    static let codexModels: [String] = {
-        struct Cache: Decodable {
-            struct Entry: Decodable { var slug: String? }
-            var models: [Entry]?
+    /// the CLI itself with etag semantics); the newest read across the accounts' homes wins
+    /// (CodexModelFamily.swift). Nil until the first read lands (CodexCatalogCache).
+    @MainActor static func codexCatalog() -> CodexCatalogRead? { CodexCatalogCache.shared.current() }
+}
+
+/// Codex's model list, read off the main thread: the settings rows and the panel chip ask on every
+/// redraw, so a read older than 30 seconds is answered from the cache while a fresh one is taken in
+/// the background, and the views redraw when it lands (the `EffortLevels` pattern). A Dev build can
+/// point `-TallyCodexCatalogPath <file>` at a copy of the list to look at the unreadable and changed
+/// states without touching Codex's own file.
+@MainActor
+@Observable
+final class CodexCatalogCache {
+    static let shared = CodexCatalogCache()
+
+    private(set) var read: CodexCatalogRead?
+    @ObservationIgnored private var readAt = Date.distantPast
+    @ObservationIgnored private var reading = false
+
+    func current() -> CodexCatalogRead? {
+        if !reading, Date().timeIntervalSince(readAt) >= 30 {
+            reading = true
+            Task.detached(priority: .utility) {
+                let fresh = Self.load()
+                await MainActor.run {
+                    let cache = CodexCatalogCache.shared
+                    cache.read = fresh
+                    cache.readAt = Date()
+                    cache.reading = false
+                }
+            }
         }
-        for account in CodexAccounts.discover() {
-            guard let home = account.launchHome else { continue }
-            let url = URL(fileURLWithPath: home).appendingPathComponent("models_cache.json")
-            guard let data = try? Data(contentsOf: url),
-                  let cache = try? JSONDecoder().decode(Cache.self, from: data) else { continue }
-            let slugs = (cache.models ?? []).compactMap(\.slug)
-            if !slugs.isEmpty { return slugs }
+        return read
+    }
+
+    nonisolated static func load() -> CodexCatalogRead {
+        if BuildVariant.isDev, let path = UserDefaults.standard.string(forKey: "TallyCodexCatalogPath") {
+            return readCodexCatalogFile(path)
         }
-        return []
-    }()
+        return readCodexCatalog(homes: CodexAccounts.discover().compactMap(\.launchHome))
+    }
 }

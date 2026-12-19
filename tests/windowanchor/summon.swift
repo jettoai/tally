@@ -153,7 +153,7 @@ func checkPanelSummon() {
           !panelSource.contains("func bringToFront"))
     // The status item is what says WHICH display, so its own rectangle is what goes in - the same
     // rectangle the decoy is put at, read the same way.
-    // The controller's three files as one (`statusControllerFiles`, main.swift): the two claims
+    // The controller's four files as one (`statusControllerFiles`, main.swift): the two claims
     // below are about the controller, and one of them is a COUNT - the shape most quietly defeated
     // by moving a statement into a sibling file.
     check("the item hands its own rectangle to that summon",
@@ -374,8 +374,7 @@ func checkPanelSummon() {
     let skeleton = code(of: "Tally/Views/SettingsSkeleton.swift")
     let skeletonSidebar = code(of: "Tally/Views/SettingsSkeletonSidebar.swift")
     check("…and the sidebar's footer is pushed to the foot of the window by a spacer, not measured",
-          settingsView.contains("} footer: {\n            overlaySidebarFooter")
-              && skeletonSidebar.contains("Spacer(minLength: 0)\n            footer"))
+          skeletonSidebar.contains("Spacer(minLength: 0)\n            footer"))
     // THE SKELETON IS APP-FREE AND SIZE-FREE: it moves into a shared package, and it reports nothing
     // to the window. Its only GeometryReaders are the scroll-offset probe and the DEBUG landmark probe.
     let skeletonFiles = skeleton + skeletonSidebar

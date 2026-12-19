@@ -1,0 +1,2 @@
+shim home/tally-home/bin home/.zshenv claude
+shim home/tally-home/bin home/.zshenv codex

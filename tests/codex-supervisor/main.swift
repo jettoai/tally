@@ -158,6 +158,8 @@ paginated.poll(home: home.path)
 check("completed paginated UserMessage is an exact native input receipt",
       paginated.inputReceiptsAvailable && paginated.receivedInput(" target prompt\n", after: start)
       && !paginated.receivedInput("another prompt", after: start))
+check("a modern receipt names the native turn it was recorded in, and only for the text it matched",
+      paginated.receivedTurn("target prompt", after: start) == turn && paginated.receivedTurn("another prompt", after: start) == nil)
 check("paginated user receipt updates the human-turn guard", paginated.lastUserTurnAt == start.addingTimeInterval(6))
 check("only a native user receipt records the startup draft release boundary",
       paginated.lastInputReceiptAt == start.addingTimeInterval(6))
@@ -177,6 +179,8 @@ observer.poll(home: home.path)
 check("Codex native receipt must match the exact requested text", observer.receivedInput("fixture prompt", after: start)
     && !observer.receivedInput("another prompt", after: start))
 check("Codex receipt follows native edge-whitespace trimming", observer.receivedInput("  fixture prompt\n", after: start))
+check("a legacy user_message receipt is received but names no native turn",
+      observer.receivedInput("fixture prompt", after: start) && observer.receivedTurn("fixture prompt", after: start) == nil)
 check("Codex old matching text cannot confirm a new request", !observer.receivedInput("fixture prompt", after: start.addingTimeInterval(3)))
 check("Codex completed turn permits input only after catching up", observer.canAcceptInput)
 check("Codex records the latest actual user turn boundary", observer.lastUserTurnAt != nil)
@@ -330,6 +334,8 @@ check("truncation invalidates the binding", truncated.state == .unknown)
 
 for (name, contents) in [("wrong-id", try meta(id: UUID().uuidString)),
                           ("exec-source", try meta(source: "exec")),
+                          // A TUI thread hosted on a local app-server daemon is written with source "vscode" (B-6134 r3).
+                          ("vscode-source", try meta(source: "vscode")),
                           ("child", try meta(parent: UUID().uuidString))] {
     var (_, candidate) = try fixture(name, contents: contents + event("task_started"))
     candidate.poll(home: home.path)
@@ -373,7 +379,12 @@ let hooksURL = home.appendingPathComponent("hooks.json")
 let user: [String: Any] = ["matcher": "*", "hooks": [["type": "command", "command": "echo user"]]]
 let original: [String: Any] = ["extra": ["keep": true], "hooks": ["SessionStart": [user], "Stop": [user]]]
 try JSONSerialization.data(withJSONObject: original).write(to: hooksURL)
-let installCommand = "/fixture/tally codex-session-hook"
+// The registered entry has to be a file that can start: this one is, until a check below breaks it.
+let launcher = root.appendingPathComponent("fixture-tally")
+try Data("#!/bin/sh\n".utf8).write(to: launcher)
+func setLauncher(mode: Int) { try? FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: launcher.path) }
+setLauncher(mode: 0o755)
+let installCommand = "\(launcher.path) codex-session-hook"
 try CodexSessionHooks.install(homes: [home.path], root: installRoot, command: installCommand)
 check("explicit installer registers three events", try CodexSessionHooks.installed(homes: [home.path], root: installRoot))
 check("selected installed home permits resume initialization", CodexSessionHooks.installed(home: home.path, root: installRoot))
@@ -384,6 +395,36 @@ try JSONEncoder().encode(multipleReceipt).write(to: CodexSessionHooks.receiptURL
 check("selected home remains installed when the receipt lists multiple account paths", CodexSessionHooks.installed(home: home.path, root: installRoot))
 multipleReceipt.paths.removeLast()
 try JSONEncoder().encode(multipleReceipt).write(to: CodexSessionHooks.receiptURL(root: installRoot))
+// Two homes, three registrations each: one registration gone, or the entry they all run unable to
+// start (no execute permission, absent, a folder, a link to nothing), is not ready.
+let pairRoot = root.appendingPathComponent("install-state-pair")
+let pairA = root.appendingPathComponent("pair-a"), pairB = root.appendingPathComponent("pair-b")
+for dir in [pairA, pairB] { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+try CodexSessionHooks.install(homes: [pairA.path, pairB.path], root: pairRoot, command: installCommand)
+func pairReady() -> Bool { (try? CodexSessionHooks.installed(homes: [pairA.path, pairB.path], root: pairRoot)) == true }
+check("six registrations over two homes with a runnable entry are ready", pairReady()
+      && CodexSessionHooks.installed(home: pairA.path, root: pairRoot))
+setLauncher(mode: 0o644)
+check("an entry without execute permission is not ready", !pairReady()
+      && !CodexSessionHooks.installed(home: pairA.path, root: pairRoot))
+setLauncher(mode: 0o755)
+try FileManager.default.moveItem(at: launcher, to: launcher.appendingPathExtension("away"))
+check("an absent entry is not ready", !pairReady())
+try FileManager.default.createDirectory(at: launcher, withIntermediateDirectories: false)
+check("a folder in place of the entry is not ready", !pairReady())
+try FileManager.default.removeItem(at: launcher)
+try FileManager.default.createSymbolicLink(at: launcher, withDestinationURL: root.appendingPathComponent("nothing-here"))
+check("a link to nothing is not ready", !pairReady())
+try FileManager.default.removeItem(at: launcher)
+try FileManager.default.moveItem(at: launcher.appendingPathExtension("away"), to: launcher)
+check("the entry back in place is ready again", pairReady())
+let pairHooksB = pairB.appendingPathComponent("hooks.json")
+var pairDoc = try CodexSessionHooks.document(path: pairHooksB.path)
+var pairEvents = pairDoc["hooks"] as! [String: Any]
+pairEvents["PermissionRequest"] = nil
+pairDoc["hooks"] = pairEvents
+try JSONSerialization.data(withJSONObject: pairDoc).write(to: pairHooksB)
+check("one registration missing out of six is not ready", !pairReady())
 var installed = try CodexSessionHooks.document(path: hooksURL.path)
 var hooks = installed["hooks"] as! [String: Any]
 check("install preserves existing SessionStart registration", (hooks["SessionStart"] as! [[String: Any]]).contains { CodexSessionHooks.same($0, user) })

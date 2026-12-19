@@ -1,4 +1,6 @@
 import Foundation
+import CryptoKit
+import Darwin
 
 enum HarnessObservation {
     static func refreshSkill(_ entries: inout [String: String], path: String,
@@ -13,23 +15,45 @@ enum HarnessObservation {
         }
     }
 
-    static func capture(_ location: HarnessLocation) throws -> [String: String] {
+    static func capture(_ location: HarnessLocation, fileLimit: Int = 268_435_456,
+                        totalLimit: Int = 2_147_483_648) throws -> [String: String] {
         var entries: [String: String] = [:], bytes = 0
         let roots = location.sourceConfigs + [location.targetConfig, location.sourceInstructions,
             location.targetInstructions, location.targetSkills]
             + ["hooks", "scripts", "skills", "rules", "agents"].map { location.sourceRoot + "/" + $0 }
+        func digest(_ path: String) throws -> String {
+            let fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+            guard fd >= 0 else { throw HarnessError("Cannot read inventory file: \(path)") }
+            let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            defer { try? handle.close() }
+            var info = stat()
+            guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else {
+                throw HarnessError("Not a readable regular file: \(path)")
+            }
+            guard info.st_size <= fileLimit, info.st_size <= totalLimit - bytes else {
+                throw HarnessError("Harness inventory exceeded its byte limit.")
+            }
+            var hash = SHA256(), count = 0
+            while let chunk = try handle.read(upToCount: 65_536), !chunk.isEmpty {
+                count += chunk.count
+                guard count <= fileLimit, chunk.count <= totalLimit - bytes else {
+                    throw HarnessError("Harness inventory exceeded its byte limit.")
+                }
+                bytes += chunk.count
+                hash.update(data: chunk)
+            }
+            return hash.finalize().map { String(format: "%02x", $0) }.joined()
+                + ":mode=" + String(info.st_mode & 0o7777)
+        }
         func visit(_ path: String) throws {
-            guard entries.count < 20_000, bytes <= 67_108_864 else { throw HarnessError("Harness inventory exceeded its size limit.") }
+            guard entries.count < 20_000 else { throw HarnessError("Harness inventory exceeded its size limit.") }
             if let link = try? FileManager.default.destinationOfSymbolicLink(atPath: path) {
                 // Directory links are observed, not recursively followed into arbitrary trees.
                 entries[path] = "link:" + link + ":" + HarnessIO.canonical(path)
                 let resolved = HarnessIO.canonical(path)
                 if (try? URL(fileURLWithPath: resolved).resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
-                   let data = try HarnessIO.data(resolved) {
-                    bytes += data.count
-                    guard bytes <= 67_108_864 else { throw HarnessError("Harness inventory exceeded its byte limit.") }
-                    let mode = try FileManager.default.attributesOfItem(atPath: resolved)[.posixPermissions] as? NSNumber
-                    entries[path] = entries[path]! + ":" + HarnessIO.hash(data) + ":mode=" + (mode?.stringValue ?? "unknown")
+                   HarnessIO.exists(resolved) {
+                    entries[path] = entries[path]! + ":" + (try digest(resolved))
                 }
                 return
             }
@@ -41,11 +65,8 @@ enum HarnessObservation {
                     where ![".git", "__pycache__", "node_modules", ".venv", ".DS_Store"].contains(name) {
                     try visit(path + "/" + name)
                 }
-            } else if let data = try HarnessIO.data(path) {
-                bytes += data.count
-                guard bytes <= 67_108_864 else { throw HarnessError("Harness inventory exceeded its byte limit.") }
-                let mode = attributes[.posixPermissions] as? NSNumber
-                entries[path] = HarnessIO.hash(data) + ":mode=" + (mode?.stringValue ?? "unknown")
+            } else {
+                entries[path] = try digest(path)
             }
         }
         for root in Set(roots).sorted() { try visit(root) }

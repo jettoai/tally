@@ -15,37 +15,27 @@ func runSessionStateChecks() {
 
     let t0 = Date(timeIntervalSince1970: 1_786_571_200)
 
-    // MARK: the machine
+    // MARK: the projection of the judge's card onto the board word
 
-    check("a moving transcript is working",
-          supervisedSessionState(wait: nil, hasTranscript: true, quiet: false) == .working)
-    check("a quiet one with nothing outstanding is idle",
-          supervisedSessionState(wait: nil, hasTranscript: true, quiet: true) == .idle)
-    // A child that has not bound a conversation has written nothing anywhere, so `isQuiet` answers
-    // true about a file it never found. Reading that as idle would be a guess dressed as a reading.
-    check("no transcript is unknown rather than idle",
-          supervisedSessionState(wait: nil, hasTranscript: false, quiet: true) == .unknown)
-    // A HARD WAIT LEADS, including over an unbound transcript: a session whose first act is a
-    // permission request is exactly that case, and unknown would hide the one state the board
-    // exists for. A dialog is open, and a subagent writing in the background is not an answer to it.
-    check("a permission request is blocked whatever the transcript says",
-          supervisedSessionState(wait: .hard, hasTranscript: true, quiet: false) == .blocked
-              && supervisedSessionState(wait: .hard, hasTranscript: true, quiet: true) == .blocked
-              && supervisedSessionState(wait: .hard, hasTranscript: false, quiet: true) == .blocked)
-    // THE ASSERTION THIS REPLACES SAID `blocked: true, quiet: false` IS BLOCKED, WHATEVER ELSE WAS
-    // TRUE - and that shape is the defect itself, not a contract: it is a fan-out, where the main
-    // transcript stops the instant the subagents start, Claude Code's 60s timer fires an
-    // `idle_prompt`, and nobody is being waited for at all. Measured 2026-08-15: two of six live
-    // sessions on this machine stood red for minutes while their subagents wrote. Left as a passing
-    // assertion, it would have gone on telling the next reader the behaviour was intended.
-    check("a session that is merely free to speak, while work is still going on, is working",
-          supervisedSessionState(wait: .soft, hasTranscript: true, quiet: false) == .working)
-    check("…and is a call for somebody once the work stops",
-          supervisedSessionState(wait: .soft, hasTranscript: true, quiet: true) == .blocked)
-    // Not over `unknown`: with no transcript bound, quiet is true in a way that means nothing, so a
-    // soft wait there is a sentence about a conversation nobody can see.
-    check("…but says nothing about a session that has bound no conversation yet",
-          supervisedSessionState(wait: .soft, hasTranscript: false, quiet: true) == .unknown)
+    // The board word is no longer decided here: the Rust judge (ClaudeWindowState.swift) publishes a
+    // card and this process only projects it. What the projection must never do is turn a silent
+    // transcript or a soft notice into a call for somebody, which is what the machine this replaced did.
+    func snapshot(_ card: FfiCard) -> FfiWindowSnapshot {
+        FfiWindowSnapshot(revision: 1, windowGeneration: 1, conversationGeneration: 1, card: card,
+                          foreground: .unknown, background: .unknown, backgroundCount: nil, frame: nil,
+                          interventionConfirmed: false, interventionSince: nil, loginFailed: false,
+                          waitingOnPerson: false, dialogPossible: false, reasonCode: "evidence_unavailable", turnEnds: [])
+    }
+    check("a confirmed permission or question dialog and a login failure are blocked",
+          [FfiCard.permission, .question, .loginFailed].allSatisfy { snapshot($0).supervisedState == .blocked })
+    check("running, with or without background work, is working",
+          snapshot(.running).supervisedState == .working && snapshot(.runningWithBackground).supervisedState == .working)
+    check("an idle window that can take a line is idle", snapshot(.idleReady).supervisedState == .idle)
+    check("a window nothing can be said about is unknown rather than idle or blocked",
+          snapshot(.unknown).supervisedState == .unknown)
+    check("every card has its own published key",
+          Set([FfiCard.permission, .question, .loginFailed, .runningWithBackground, .running, .idleReady, .unknown]
+                  .map { snapshot($0).cardKey }).count == 7)
 
     // MARK: which kind of wait an event is
 
@@ -61,18 +51,16 @@ func runSessionStateChecks() {
               && userWait(notificationType: "elicitation_dialog") == .hard
               && userWait(notificationType: "elicitation_url_dialog") == .hard)
     check("the floor being free is the soft one, and the only one",
-          userWait(notificationType: "idle_prompt") == .soft
-              && softWaitNotificationTypes == ["idle_prompt"])
+          userWait(notificationType: "idle_prompt") == .soft)
     check("a notice from before the type was recorded is read as hard",
           userWait(notificationType: nil) == .hard)
     check("…and so is a type this build has never heard of",
           userWait(notificationType: "some_future_type") == .hard)
     // Every waiting type is classified, so a type added to the vocabulary cannot arrive here as
     // neither one thing nor the other.
-    check("every waiting type has a kind",
-          waitingNotificationTypes.allSatisfy {
-              userWait(notificationType: $0) == (softWaitNotificationTypes.contains($0)
-                                                     ? .soft : .hard)
+    check("every registered type has a kind",
+          notificationHookMatcher.split(separator: "|").map(String.init).allSatisfy {
+              userWait(notificationType: $0) == ($0 == "idle_prompt" ? .soft : .hard)
           })
 
     // MARK: the type the hook writes down
@@ -98,7 +86,7 @@ func runSessionStateChecks() {
     check("the hook source is readable from the session-state checks", !hookSource.isEmpty)
     check("the type the hook filtered on is the type it writes down",
           hookSource.contains("let type = notificationTypeInEvent(event)")
-              && hookSource.contains("guard notificationWaitsForUser(type) else")
+              && hookSource.contains("noticeHookAction(kind: type, eventSession: sessionID")
               && hookSource.contains("type: type, sessionID: sessionID)"))
 
     // MARK: a soft event does not overwrite a hard one nobody has answered
@@ -186,31 +174,42 @@ func runSessionStateChecks() {
 
     // FOUR OF THE NINE ARE NEWS, NOT A WAIT. `agent_completed` is the one that would have hurt
     // most: a session that dispatches subagents would go red every time one FINISHED, and stand
-    // red until somebody typed in that terminal.
-    check("the five waiting types are waits",
-          waitingNotificationTypes.allSatisfy { notificationWaitsForUser($0) })
-    check("the four settled ones are not",
-          settledNotificationTypes.allSatisfy { !notificationWaitsForUser($0) })
-    check("an agent finishing is never a wait", !notificationWaitsForUser("agent_completed"))
+    // red until somebody typed in that terminal. The table is Rust's (notice.rs); these are its
+    // answers, written out by hand.
+    func hookAction(_ type: String?) -> String {
+        noticeHookAction(kind: type, eventSession: nil, watching: nil)
+    }
+    let waitingTypes = ["permission_prompt", "worker_permission_prompt", "idle_prompt",
+                        "agent_needs_input", "elicitation_dialog", "elicitation_url_dialog"]
+    check("the six waiting types are waits", waitingTypes.allSatisfy { hookAction($0) == "record" })
+    check("the other news is not",
+          ["agent_completed", "elicitation_complete", "elicitation_response"].allSatisfy {
+              hookAction($0) == "ignore"
+          })
+    check("an agent finishing is never a wait", hookAction("agent_completed") == "ignore")
     // FAIL-OPEN IN BOTH DIRECTIONS, which is the compatibility rule: an older Claude Code whose
     // payload carries no type at all, and a TENTH type invented by a later one, are both treated
     // as possible waits. A missed wait is the state this board exists to show; a spurious one
     // clears on the next tick.
-    check("an event with no type at all is treated as a wait", notificationWaitsForUser(nil))
-    check("…and so is a type this build has never heard of",
-          notificationWaitsForUser("some_future_type"))
-    // The matcher the registration carries is built from the same list, so the two ends cannot
-    // come to disagree about which types are asked for.
-    check("the matcher asks for exactly the waiting types and nothing else",
-          notificationHookMatcher == waitingNotificationTypes.joined(separator: "|"))
+    check("an event with no type at all is treated as a wait", hookAction(nil) == "record")
+    check("…and so is a type this build has never heard of", hookAction("some_future_type") == "record")
+    // The matcher the registration carries is the one ordered table's registered types.
+    // B-4530: `auth_success` is heard (it retires a session's login mark) without being a wait.
+    check("the matcher asks for the waiting types and the heard one, in a fixed order, nothing else",
+          notificationHookMatcher == "permission_prompt|worker_permission_prompt|idle_prompt|agent_needs_input"
+              + "|elicitation_dialog|elicitation_url_dialog|auth_success")
+    check("auth_success is heard but is still not a wait", hookAction("auth_success") == "loginRenewed")
+    check("a nested session's login clears nothing of its parent's",
+          noticeHookAction(kind: "auth_success", eventSession: "child", watching: "parent") == "ignore")
+    check("a login-renewed stamp is swept with its supervisor's other files",
+          supervisorStatePid(ofFile: "4242" + loginRenewedSuffix) == 4242)
     // A TYPE ABSENT FROM THE MATCHER IS ONE THE HOOK IS NEVER FIRED FOR: Claude Code matches a
     // pattern made only of `[A-Za-z0-9_|]` by splitting on `|` and testing membership rather than
     // as a regular expression, so the fail-open belt above cannot reach a type nobody asked for.
     // `worker_permission_prompt` (2.1.233) is a permission request for a background worker, and
     // until it was named here that request stood with nothing on the board at all.
     check("a permission request raised for a worker is asked for",
-          waitingNotificationTypes.contains("worker_permission_prompt")
-              && notificationHookMatcher.contains("worker_permission_prompt"))
+          notificationHookMatcher.contains("worker_permission_prompt"))
     check("…and the matcher stays a plain alternation, which is what makes it an exact list",
           notificationHookMatcher.allSatisfy {
               $0 == "|" || $0 == "_" || $0.isLetter || $0.isNumber
@@ -353,8 +352,8 @@ func runSessionStateChecks() {
                      dir: dir, now: t0.addingTimeInterval(70))
     check("a tick that finds it still open leaves it standing",
           readUserNotice(pid: "9106", dir: dir)?.message == "standing")
-    check("…and reports the session as blocked while it stands",
-          readSessionState(pid: "9106", dir: dir)?.supervised == .blocked)
+    check("…and does not call the session blocked on a notice alone: only a confirmed dialog does",
+          readSessionState(pid: "9106", dir: dir)?.supervised != .blocked)
 
     // MARK: the two readings this board was getting wrong (2026-08-15)
 
@@ -367,14 +366,17 @@ func runSessionStateChecks() {
     let realNow = Date()
     let stamper = ISO8601DateFormatter()
     stamper.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    /// A live conversation in a directory of its own (so nothing here can be read as a fork of
-    /// anything else): its last turn open on `tool` or closed, written `age` seconds ago, with or
-    /// without a subagent that is writing right now.
+    /// A live conversation in a config home of its own (so nothing here can be read as a fork of
+    /// anything else, and its Claude Code registry has a place to live): its last turn open on `tool`
+    /// or closed, written `age` seconds ago, with or without a subagent that is writing right now.
     func conversation(open tool: String?, age: TimeInterval,
                       subagentWriting: Bool = false) -> URL {
         let home = dir.appendingPathComponent("live-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        let file = home.appendingPathComponent("session.jsonl")
+        let projects = home.appendingPathComponent("projects/p")
+        try? FileManager.default.createDirectory(at: projects, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: home.appendingPathComponent("sessions"),
+                                                 withIntermediateDirectories: true)
+        let file = projects.appendingPathComponent("session.jsonl")
         var body = "{\"parentUuid\":\"p0\",\"isSidechain\":false,\"type\":\"assistant\","
             + "\"uuid\":\"a1\",\"timestamp\":\"\(stamper.string(from: realNow.addingTimeInterval(-age)))\","
             + "\"message\":{\"model\":\"claude-opus-5\",\"role\":\"assistant\",\"content\":["
@@ -399,17 +401,26 @@ func runSessionStateChecks() {
         }
         return file
     }
-    /// One tick over that conversation, with whatever notice is standing, and what it published.
-    func tick(_ pid: String, file: URL, notice: UserNotice?) -> SessionStateRecord? {
+    /// One tick over that conversation, with whatever notice is standing and what Claude Code's own
+    /// registry says (`idle`, `busy`, or `waiting` with its `waitingFor`), and what it published.
+    func tick(_ pid: String, file: URL, notice: UserNotice?, registry status: String,
+              waitingFor: String? = nil) -> SessionStateRecord? {
         if let notice { writeUserNotice(notice, pid: pid, dir: dir) } else {
             clearUserNotice(pid: pid, dir: dir)
         }
+        let child = 70001
+        let home = file.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        var record: [String: Any] = ["pid": child, "status": status, "version": "2.1.337",
+                                     "statusUpdatedAt": Int((realNow.timeIntervalSince1970 - 5) * 1000)]
+        if let waitingFor { record["waitingFor"] = waitingFor }
+        try? JSONSerialization.data(withJSONObject: record)
+            .write(to: home.appendingPathComponent("sessions/\(child).json"))
         var writer = SessionStateWriter()
         var watcher = TranscriptWatcher(projectDir: file.deletingLastPathComponent(), file: file,
                                         since: t0)
         syncSessionState(&writer, pid: pid,
                          project: PickProject(name: "p", path: file.deletingLastPathComponent().path),
-                         accountID: "claude:.claude", childPid: nil, model: nil,
+                         accountID: "claude:.claude", childPid: child, model: nil,
                          supervisorVersion: nil, watcher: &watcher,
                          keyboardBurstAt: nil, dir: dir, now: realNow)
         return readSessionState(pid: pid, dir: dir)
@@ -420,71 +431,75 @@ func runSessionStateChecks() {
     }
 
     // A1: THE FAN-OUT. The main transcript stops the instant the subagents start, Claude Code's
-    // 60s timer fires an `idle_prompt`, and the card went red for the whole of the work package.
-    // The tick already knew better - the subagent walk had answered "not quiet" on the same pass.
+    // 60s timer fires an `idle_prompt`, and the card used to go red for the whole of the work package.
     let fanout = tick("9301", file: conversation(open: nil, age: 120, subagentWriting: true),
-                      notice: idlePrompt(60))
+                      notice: idlePrompt(60), registry: "busy")
     check("a session whose subagents are writing is working, whatever the idle prompt says",
           fanout?.supervised == .working)
     check("…and says nothing about a wait, because there is none to name",
           fanout?.reason == nil)
-    // A2: the same event with the work actually finished. This is what `idle_prompt` is FOR, and it
-    // still lands - the fix narrows the event to the case it describes rather than dropping it.
-    let free = tick("9302", file: conversation(open: nil, age: 120), notice: idlePrompt(60))
-    check("a conversation with nothing outstanding IS a call for somebody",
-          free?.supervised == .blocked && free?.reason == "Claude is waiting for your input")
-    // NO REGRESSION ON THE PATH THAT MATTERS. A permission dialog holds an open tool call, so the
-    // session is never quiet while one stands: any rule that let "busy" outrank a wait would hide
-    // exactly the state the board exists for.
+    // A2: the same event with the work actually finished. THIS USED TO BE A RED CARD ("a conversation
+    // with nothing outstanding IS a call for somebody") and that was the defect window-state pack D
+    // removes: `idle_prompt` says only that the floor is free, which a finished turn, a plain text
+    // question and a window nobody is talking to all produce. The registry says `idle`, so it is idle.
+    let free = tick("9302", file: conversation(open: nil, age: 120), notice: idlePrompt(60), registry: "idle")
+    check("a conversation with nothing outstanding and an idle prompt is idle, not a call for somebody",
+          free?.supervised == .idle && free?.reason == nil)
+    // NO REGRESSION ON THE PATH THAT MATTERS: a permission dialog the registry confirms is blocked
+    // whatever a subagent is writing.
     let permission = tick("9303", file: conversation(open: nil, age: 120, subagentWriting: true),
                           notice: UserNotice(message: "Claude needs your permission to use Bash",
                                              at: realNow.addingTimeInterval(-10),
-                                             type: "permission_prompt"))
+                                             type: "permission_prompt"),
+                          registry: "waiting", waitingFor: "permission prompt")
     check("a permission request stands even while a subagent writes",
           permission?.supervised == .blocked
               && permission?.reason == "Claude needs your permission to use Bash")
-    // And a notice from a supervisor that never recorded a type keeps the behaviour it had.
+    // A notice that names no type is not a confirmed dialog: nothing but the registry confirms one.
     let untyped = tick("9304", file: conversation(open: nil, age: 120, subagentWriting: true),
-                       notice: UserNotice(message: "older build", at: realNow.addingTimeInterval(-10)))
-    check("a notice naming no type is still taken as hard",
-          untyped?.supervised == .blocked)
+                       notice: UserNotice(message: "older build", at: realNow.addingTimeInterval(-10)),
+                       registry: "busy")
+    check("a notice naming no type calls for nobody while the registry says busy",
+          untyped?.supervised == .working)
 
     // B1: THE OTHER DIRECTION - the one state the board exists for was the one it could not show.
     // Claude Code fires no notification for `AskUserQuestion` or a plan awaiting approval, and the
     // open tool call made the session read as working. The transcript is asked instead.
-    let asked = tick("9305", file: conversation(open: "AskUserQuestion", age: 120), notice: nil)
+    let asked = tick("9305", file: conversation(open: "AskUserQuestion", age: 120), notice: nil, registry: "busy")
     check("a question nobody has answered is a wait, with no notification anywhere",
           asked?.supervised == .blocked && asked?.reason == "Claude is asking you a question")
-    let plan = tick("9306", file: conversation(open: "ExitPlanMode", age: 120), notice: nil)
+    let plan = tick("9306", file: conversation(open: "ExitPlanMode", age: 120), notice: nil, registry: "busy")
     check("…as is a plan waiting for approval",
           plan?.supervised == .blocked && plan?.reason == "A plan is waiting for approval")
     // A question outranks a soft notice rather than merging with one: both are standing after 60s,
     // and only one of them means somebody is being waited for.
     let askedAndIdle = tick("9307", file: conversation(open: "AskUserQuestion", age: 120),
-                            notice: idlePrompt(60))
+                            notice: idlePrompt(60), registry: "busy")
     check("a question standing behind an idle prompt is still a wait",
-          askedAndIdle?.supervised == .blocked)
+          askedAndIdle?.supervised == .blocked && askedAndIdle?.reason == "Claude is asking you a question")
     // An ordinary tool call is the session working, which is the whole of the distinction: only the
     // two tools a PERSON closes are read this way.
-    let building = tick("9308", file: conversation(open: "Bash", age: 120), notice: nil)
+    let building = tick("9308", file: conversation(open: "Bash", age: 120), notice: nil, registry: "busy")
     check("a session inside an ordinary tool call is working, not waiting",
           building?.supervised == .working && building?.reason == nil)
 
     // MARK: what the tick publishes about WHY (the diagnosis, not the decision)
 
-    check("a wait publishes the kind of event it came from",
+    check("a standing event publishes the kind it was, whether or not it is a wait",
           free?.noticeType == "idle_prompt" && permission?.noticeType == "permission_prompt")
     check("…and the quiet reading it was judged against",
           free?.quiet == true && fanout?.quiet == false)
     // THE MOST DIAGNOSTIC COMBINATION THERE IS, and the reason this field follows the EVENT rather
     // than the decision: `working` beside `idle_prompt` and `quiet: false` says the hook fired, the
-    // event is standing, and the card is not red because the conversation is not quiet - which is
-    // the entire judgement that was wrong before, in one line of a command's output.
+    // event is standing, and the card is not red because nobody is being waited for.
     check("a session that is working under a standing idle prompt says so",
           fanout?.supervised == .working && fanout?.noticeType == "idle_prompt"
               && fanout?.quiet == false)
     check("a session with no event standing at all names none",
           asked?.noticeType == nil && building?.noticeType == nil)
+    check("the published record carries the judge's card",
+          fanout?.card == "running" && free?.card == "idleReady" && permission?.card == "permission"
+              && asked?.card == "question")
 
     // MARK: a publish that failed is retried rather than believed
 
@@ -564,10 +579,11 @@ func runSessionStateChecks() {
     // publishes nothing more, so without one here the board hears nothing until an unrelated
     // supervisor happens to move - and for a session that was BLOCKED that is a red dot in the
     // menu bar for a conversation that no longer exists.
-    let loopSource = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loopSource = supervisorAllFiles()
     check("the supervisor source is readable from the session-state checks", !loopSource.isEmpty)
-    let teardown = loopSource.range(of: "removeSupervisorState(pid: supervisorPID)")
-        .map { String(loopSource[$0.lowerBound...]) } ?? ""
+    let teardownFile = supervisorFile("SupervisorChild")   // the exit path of the child loop
+    let teardown = teardownFile.range(of: "removeSupervisorState(pid: supervisorPID)")
+        .map { String(teardownFile[$0.lowerBound...]) } ?? ""
     // The same kind of boundary one file over: whether the TICK routes its clear through the guard
     // cannot be seen from a value assertion, because the race the guard narrows needs another
     // process writing between two reads inside one synchronous call. The guard's own behaviour IS

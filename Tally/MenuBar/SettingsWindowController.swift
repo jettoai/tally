@@ -14,6 +14,15 @@ import SwiftUI
 @MainActor
 final class SettingsWindowController {
     static let shared = SettingsWindowController()
+    static let selectNotification = Notification.Name("TallySettingsTabBenchSelect")
+
+    func showIntegrations(setupAssistant: Bool = false) {
+        if setupAssistant && !BuildVariant.isUnshipped { CodexHarnessStore.shared.setup() }
+        show()
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: Self.selectNotification, object: "integrations")
+        }
+    }
 
     private(set) var window: NSWindow?
 
@@ -100,7 +109,8 @@ final class SettingsWindowController {
             // wins there. The size it saves along with it is never read as the truth: every show
             // rewrites it (`applyFixedSize`), so the name does not need to move on when sizing
             // changes.
-            window.setFrameAutosaveName("TallySettingsWindow.v6")
+            // Saved once per drag by `TitleBarDragWindow` (same key, so saved positions carry over).
+            window.restoreFrame(named: "TallySettingsWindow.v6")
             ActivationPolicy.track(window)
             NotificationCenter.default.addObserver(
                 forName: NSWindow.willCloseNotification, object: window, queue: .main
@@ -195,16 +205,16 @@ extension SettingsWindowController {
     /// A capture launch runs in the background, so its window is never key and every switch in it
     /// draws grey, which on a review shot reads as "all switched off". Debug captures get a window
     /// that reports itself key and main so the controls draw as they do in front of the user.
-    fileprivate static func makeWindow(_ hosting: NSViewController) -> NSWindow {
+    fileprivate static func makeWindow(_ hosting: NSViewController) -> TitleBarDragWindow {
         #if DEBUG
         if SettingsCaptureLaunch.isActive { return CaptureKeyWindow(contentViewController: hosting) }
         #endif
-        return NSWindow(contentViewController: hosting)
+        return TitleBarDragWindow(contentViewController: hosting)
     }
 }
 
 #if DEBUG
-private final class CaptureKeyWindow: NSWindow {
+private final class CaptureKeyWindow: TitleBarDragWindow {
     override var isKeyWindow: Bool { true }
     override var isMainWindow: Bool { true }
     // Switches ask AppKit's own active-appearance queries rather than isKeyWindow; these are the

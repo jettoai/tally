@@ -130,16 +130,26 @@ enum DemoUsage {
     /// nor writes `~/.tally/limit-reset/` (LimitResetStore.refresh).
     static func limitReset(accountID: String, now: Date = Date()) -> LimitResetRecord? {
         switch accountID {
-        case "claude:demo-Claude":
-            return LimitResetRecord(state: .available, observedAt: now)
+        case "claude:demo-Claude":   // weekly reset available, 2 granted resets
+            var record = LimitResetRecord(state: .available, observedAt: now)
+            (record.grantsLeft, record.grantsObservedAt, record.grantsCountObservedAt) = (2, now, now)
+            record.grantsFirstExpiry = now.addingTimeInterval(5.2 * 86_400)
+            return record
+        case "claude:demo-Claude 2":   // 1 full reset, expiring inside 48h (warning colour)
+            var record = LimitResetRecord(observedAt: now)
+            (record.grantKind, record.grantKindLeft, record.grantsObservedAt) = ("full", 1, now)
+            record.grantsCountObservedAt = now
+            record.grantsFirstExpiry = now.addingTimeInterval(1.5 * 86_400)
+            return record
         case "claude:demo-Claude 3":
             return LimitResetRecord(state: .used,
                                     nextAvailableAt: now.addingTimeInterval(3.4 * 86_400),
                                     enabledSeenAt: now, observedAt: now)
-        case "claude:demo-Claude 4":
-            // Not supported on this login (redeemable on claude.ai only); Claude 2 and 5 stay
-            // unknown, so all four states are on screen.
+        case "claude:demo-Claude 4":   // not supported on this login; Claude 5 stays unknown
             return LimitResetRecord(state: .notEnabled, observedAt: now)
+        case "claude:demo-Claude 10":   // back date passed 2 days ago, read 9 days ago (B-5647)
+            return LimitResetRecord(state: .used, nextAvailableAt: now.addingTimeInterval(-2 * 86_400),
+                                    enabledSeenAt: now, observedAt: now.addingTimeInterval(-9 * 86_400))
         default:
             return nil
         }

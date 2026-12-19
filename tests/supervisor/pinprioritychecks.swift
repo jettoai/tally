@@ -284,8 +284,7 @@ func runPinPriorityChecks() {
 
     // MARK: - T24. The wiring this cannot reach without a child, read off the source
 
-    let supervisorCode = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift",
-                                      encoding: .utf8)) ?? ""
+    let supervisorCode = supervisorAllFiles()
     let mainCode = (try? String(contentsOfFile: "TallyCLI/main.swift", encoding: .utf8)) ?? ""
     check("the supervisor publishes `pinAway` on both of its publishes",
           supervisorCode.components(separatedBy: "pinAway: pinAwayAccount(fleetPolicy").count - 1

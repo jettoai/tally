@@ -1,0 +1,56 @@
+{
+    "model": "opus",
+    "env": {
+        "A": "1",
+        "B": "a/b"
+    },
+    "permissions": {
+        "allow": [
+            "Bash(ls:*)"
+        ],
+        "deny": []
+    },
+    "hooks": {
+        "Notification": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "/Users/u/bin/my-hook.sh"
+                    }
+                ]
+            }
+        ],
+        "Stop": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "/opt/bin/my-hook-agents Stop"
+                    }
+                ]
+            }
+        ],
+        "PreToolUse": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "/opt/bin/my-hook-artifact"
+                    }
+                ]
+            }
+        ],
+        "UserPromptExpansion": [
+            {
+                "matcher": "tally",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "/Users/u/bin/my-hook.sh"
+                    }
+                ]
+            }
+        ]
+    }
+}

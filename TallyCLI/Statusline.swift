@@ -31,15 +31,16 @@ func runStatusline(args: [String]) -> Never {
             : "\(purple)✦ Tally\(reset) \(yellow)(off)\(reset)")
         : (problem != nil ? "\(yellow)(tally off)\(reset)" : nil)
     // Supervision health: a session launched before an app update runs an OLD supervisor with stale
-    // handoff logic, so say so while it replaces itself. The supervisor stamps its build into the
-    // child env; a mismatch with THIS binary's version is "outdated", a missing stamp is "unknown"
+    // handoff logic, so say when that changes. The supervisor stamps its build into the child env;
+    // a mismatch with THIS binary's version is "outdated" or "deferred", a missing stamp is "unknown"
     // (an old pre-stamp supervisor, or a deliberate --no-handoff launch - never asserted as
     // outdated).
+    let installed = installedBuild()
     let supervisionPiece = supervisionStatus(
         steered: steered,
         supervised: ProcessInfo.processInfo.environment["TALLY_SUPERVISED"] != "0",
         supervisorVersion: ProcessInfo.processInfo.environment["TALLY_SUPERVISOR_VERSION"],
-        installedVersion: supervisorBuildVersion()).note.map { "\(yellow)\($0)\(reset)" }
+        installedVersion: installed.version, floor: installed.floor).note.map { "\(yellow)\($0)\(reset)" }
     // Model-drift badge: a Fable safeguard fell this session onto a fallback model and left it
     // there. The supervisor writes the from/to/category to a per-pid state file; render it only
     // while that supervisor still runs (a crashed supervisor's leftover file paints nothing). The
@@ -149,7 +150,9 @@ func runStatusline(args: [String]) -> Never {
     // one walk up the process tree they share are composed in `publishConversationIdentity`, so the
     // rule can be asserted with injected inputs rather than read off this entry point.
     publishConversationIdentity(sessionID: sessionJSON?["session_id"] as? String,
-                                cwd: sessionJSON?["cwd"] as? String)
+                                cwd: sessionJSON?["cwd"] as? String,
+                                transcriptPath: sessionJSON?["transcript_path"] as? String,
+                                modelID: (sessionJSON?["model"] as? [String: Any])?["id"] as? String)
     // The account's own rate limits as Claude Code reports them, for the app's poller
     // (LiveRates.swift). Without a snapshot to name the flagship, count the session as on it: the
     // app then probes once more rather than once less.

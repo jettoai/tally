@@ -6,13 +6,35 @@ import Foundation
 // already use - the refresh loop and the settings writes call in here, and nothing here fetches.
 
 extension UsageStore {
+    /// The rows under the names the panel shows (the user's nicknames, default names as fallback),
+    /// the form every published surface takes them in.
+    var displayLabeledAccounts: [AccountUsage] {
+        accounts.map { usage in
+            var copy = usage
+            copy.accountLabel = SettingsStore.shared.displayLabel(accountID: usage.id,
+                                                                  fallback: usage.accountLabel)
+            return copy
+        }
+    }
+
+    /// The list the next snapshot writes, from a round's commit or one row moved outside a round.
+    /// Once this launch has published an account, an empty list stays an answer (the Rust rule).
+    func notePublished(_ labeled: [AccountUsage]) {
+        lastPublishedAccounts = labeled
+        publishedAccountsThisLaunch = accountPublishMemory(hadAccounts: publishedAccountsThisLaunch,
+                                                           listed: UInt64(labeled.count),
+                                                           droppedByLedger: RemovedHomes.droppedThisLaunch)
+    }
+
     /// Rewrite the snapshot from the cached accounts + current settings. No-op for a build nobody
-    /// installed and for demo mode (neither may publish), or before the first successful refresh.
+    /// installed and for demo mode (neither may publish), or before this launch ever had an account
+    /// to publish. After that an EMPTY list is published as it is: the last account was removed, and
+    /// the file the CLI reads must stop naming a home that is in the Trash.
     /// `isUnshipped` rather than `isDev` because the settings writes reach here directly: gating only
     /// the refresh loop would leave a locally built Release republishing on every toggle.
     func republishSnapshot() {
-        guard !BuildVariant.isUnshipped, !DemoUsage.isActive,
-              !lastPublishedAccounts.isEmpty else { return }
+        guard accountSnapshotMayPublish(unshippedBuild: BuildVariant.isUnshipped, demo: DemoUsage.isActive,
+                                        hadAccounts: publishedAccountsThisLaunch) else { return }
         let (fleet, fleetPools) = fleetForSnapshot()
         // Outside the gauge switch and for single-account providers too: this is the one number a
         // reader draws a provider's remaining from, not a pool the panel shows.
@@ -33,7 +55,10 @@ extension UsageStore {
                            resetStates: Dictionary(lastPublishedAccounts.map {
                                ($0.id, RedeemAction.offer(for: $0).stateName)
                            }, uniquingKeysWith: { first, _ in first }),
-                           loginRejected: LoginStatusStore.shared.usageRejectedAccounts).write()
+                           loginRejected: LoginStatusStore.shared.usageRejectedAccounts,
+                           loginClaims: LoginStatusStore.shared.publishedLoginClaims(),
+                           withdrawn: withdrawnForSnapshot(),
+                           revision: AccountRevision.current).write()
     }
 
     /// Feed the claude flagship weekly pool to the dry-pool notifier. The flagship window is chosen

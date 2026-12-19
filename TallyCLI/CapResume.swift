@@ -150,6 +150,10 @@ enum CapResumeDrop: Equatable {
     /// it has to be: the work this line offers to resume is not in there any more, so there is
     /// nothing for a later tick to reconsider.
     case otherConversation
+    /// A wall's pending offer, and the child that is here is not the one it waited on (B-5936).
+    case otherChild
+    /// A wall's pending offer, and the conversation answered on its own since (B-5936).
+    case answered
 
     /// The word the log records it under.
     var word: String {
@@ -157,6 +161,8 @@ enum CapResumeDrop: Equatable {
         case .userTurn: return "user-turn"
         case .expired: return "expired"
         case .otherConversation: return "other-conversation"
+        case .otherChild: return "other-child"
+        case .answered: return "answered"
         }
     }
 }
@@ -168,45 +174,11 @@ enum CapResumeDecision: Equatable {
     case idle
     case hold(CapResumeHold)
     case drop(CapResumeDrop)
+    /// A wall's offer outlived its life: keep it, mark it pending and say what stood in the way
+    /// (nil: nothing did) (CapResumeReady.swift).
+    case pend(CapResumeHold?)
     /// Type this line.
     case type(String)
-}
-
-// MARK: - The rules, on their own
-
-/// Whether a relaunch is one that left work hanging.
-///
-/// THREE REFUSALS, and each of them is a way for there to be nothing to resume:
-///
-///  - the reason is not a cap handoff, so no wall cut anything short (the header names
-///    `cap-fallback`, the one neighbour this deliberately excludes);
-///  - the relaunch is FRESH, which is `tally session clear` asking for an empty window: what starts
-///    is a different conversation, and offering to continue the old one's work in it is the one
-///    thing that request said not to do;
-///  - a real assistant turn landed AFTER the cap, which is `observeCapHit`'s own recovery test read
-///    the other way round: the conversation answered something after the wall, so whatever the wall
-///    interrupted is not still sitting there.
-///
-/// A FOURTH - that there is a conversation to resume at all - is not asked here, and deliberately:
-/// `arm` has to UNWRAP that id to store it on the offer, so asking it here as well would be the
-/// same fact tested in two places, which is how the two come to disagree.
-///
-/// `answeredAt` nil means no post-launch main-chain turn was seen at all, which is the ordinary
-/// shape of a session whose only recent event IS the 429 - so it counts as interrupted.
-func capResumeInterrupted(reason: String, fresh: Bool, cappedAt: Date?,
-                          answeredAt: Date?) -> Bool {
-    guard reason == "cap", !fresh, let cappedAt else { return false }
-    return answeredAt.map { $0 <= cappedAt } ?? true
-}
-
-/// Whether this cap is one this session has not already armed for (`lastCapAt`).
-///
-/// STRICTLY NEWER, so a second handoff carrying the same pending cap arms nothing: that is the
-/// "one latch per wall" rule, and it is keyed on the cap's OWN instant rather than on the moment a
-/// tick noticed it, because that is the value the whole cap track is keyed on already
-/// (`PendingCapRecovery.cappedAt`, fixed once and never recomputed).
-func capResumeFreshCap(cappedAt: Date, lastCapAt: Date?) -> Bool {
-    lastCapAt.map { cappedAt > $0 } ?? true
 }
 
 // MARK: - What the supervisor carries between ticks
@@ -246,6 +218,11 @@ struct CapResumeState: Equatable {
         /// rebuilt because it is a sentence about a moment: by the time it is typed the session may
         /// have moved again, and a line naming where it is now would describe a different event.
         let line: String
+        /// A wall's offer (`arm`), as opposed to a self-switch's or a restart wake's: the only kind the
+        /// new rules of CapResumeReady.swift apply to.
+        var capWall = false
+        /// Set when a wall's offer outlived its life. It is kept, not dropped (CapResumeReady.swift).
+        var pendingAt: Date?
     }
 
     /// What is waiting to be typed, and nil on almost every tick of almost every session.
@@ -261,9 +238,22 @@ struct CapResumeState: Equatable {
     private(set) var nudges: [Date] = []
     /// The conversation of the offer being typed, held from `spend` to `noteTyped`.
     private var spending: String?
+    /// The last tick the ownership dialog stood in this window (B-5936). Not carried across an exec.
+    private(set) var dialogAt: Date?
+    /// Not carried across an exec (CapResumeReady.swift): the screen evidence, the child a pending offer
+    /// is bound to, and when the last `.held` write was put on the record.
+    var composer = ComposerEvidence()
+    var pendingChild: Int32?
+    var heldLoggedAt: Date?
 
     /// Whether anything is waiting to be typed, which is the one question the ordinary tick asks.
     var isArmed: Bool { offer != nil }
+
+    /// The ownership dialog ("This session belongs to another account") stands on this tick. The offer's
+    /// life is not spent waiting on it: it runs from the wall, or from the last tick the dialog stood.
+    /// 12-11 01:36Z: the dialog stood 32 minutes unseen and the offer expired under it, 30 minutes after
+    /// the wall, so the line that was to resume the work was never typed.
+    mutating func noteOwnerDialog(standing: Bool, now: Date) { if standing { dialogAt = now } }
 
     /// What the supervisor this process replaced was holding (`decodeCapResume`).
     init(offer: Offer? = nil, lastCapAt: Date? = nil, nudgedAt: Date? = nil,
@@ -305,7 +295,7 @@ struct CapResumeState: Equatable {
         else { return }
         lastCapAt = cappedAt
         offer = Offer(at: cappedAt, conversation: conversation,
-                      line: capResumeMessage(from: from, to: to))
+                      line: capResumeMessage(from: from, to: to), capWall: true)
     }
 
     /// Raise an arm for a move this conversation asked for ITSELF: a `tally account` run inside one
@@ -337,14 +327,28 @@ struct CapResumeState: Equatable {
     /// LAST: a composer behind a dialog is not one somebody is typing into. All are holds, so the
     /// order decides only which word the record carries.
     func decide(state: SupervisedState, quiet: SessionQuiet, turnEnded: Bool, keyboardIdle: Bool,
-                relaunchPlanned: Bool, dialogPossible: Bool, draftSuspected: Bool, caughtUp: Bool,
-                userTurnAt: Date?, conversation: String?, now: Date = Date()) -> CapResumeDecision {
+                relaunchPlanned: Bool, dialogPossible: @autoclosure () -> Bool, draftSuspected: Bool,
+                caughtUp: Bool,
+                userTurnAt: Date?, conversation: String?, readiness: CapReadiness? = nil,
+                now: Date = Date()) -> CapResumeDecision {
         guard let offer else { return .idle }
         // WHICH CONVERSATION IS ACTUALLY IN THAT WINDOW, asked FIRST, because every gate below it
         // is about whether now is a good moment to type into this conversation and none of them
         // notices that it is the wrong one. A window that cannot say is waited for; one that says
         // something else ends the offer, since the work it points at is not in there to resume.
-        guard let conversation else { return .hold(.unlocated) }
+        // A wall's offer past its life with nobody located is kept for this child, not waited on forever;
+        // once another child stands in the window it is over, located or not.
+        let wall = offer.capWall ? readiness : nil
+        guard let conversation else {
+            if let wall {
+                switch wallOffer(offer, wall, now: now) {
+                case .pend: return .pend(.unlocated)
+                case .otherChild: return .drop(.otherChild)
+                case .live, .answered: break
+                }
+            }
+            return .hold(.unlocated)
+        }
         guard conversation == offer.conversation else { return .drop(.otherConversation) }
         // A prompt of their own in the relaunched child, measured against the WALL rather than
         // against the relaunch; the two readings agree, since the watcher belongs to the new child
@@ -354,18 +358,31 @@ struct CapResumeState: Equatable {
         // AND THE CLOCK BEFORE THE WAITS, which is what makes the draft row below reachable in both
         // directions without a second clock: an offer nobody could type at ends here whatever is
         // holding it, and it ends saying `expired` rather than naming the hold that outlasted it.
-        if now.timeIntervalSince(offer.at) > capResumeLife { return .drop(.expired) }
-        // THE EVIDENCE BEFORE THE MOMENT: the rows below read a session the watcher has not
-        // finished reading either, so this names the cause rather than a symptom the table catches.
-        if !caughtUp { return .hold(.catchingUp) }
-        if let hold = automaticSessionInputHold(state: state, quiet: quiet, turnEnded: turnEnded,
-                                                keyboardIdle: keyboardIdle,
-                                                relaunchPlanned: relaunchPlanned,
-                                                dialogPossible: dialogPossible) {
-            // The dialog row keeps this station's own word for it; every other row is the table's.
-            return .hold(hold == .dialog ? .blocked : .input(hold))
+        // A wall's offer under the new rules (CapResumeReady.swift) is never dropped for age.
+        func gate() -> CapResumeHold? {
+            // THE EVIDENCE BEFORE THE MOMENT: the rows below read a session the watcher has not
+            // finished reading either, so this names the cause rather than a symptom the table catches.
+            if !caughtUp { return .catchingUp }
+            if let hold = automaticSessionInputHold(state: wallState(state, wall), quiet: quiet,
+                                                    turnEnded: turnEnded, keyboardIdle: keyboardIdle,
+                                                    relaunchPlanned: relaunchPlanned,
+                                                    dialogPossible: dialogPossible()) {
+                // The dialog row keeps this station's own word for it; every other row is the table's.
+                return hold == .dialog ? .blocked : .input(hold)
+            }
+            return draftSuspected || wall?.draftOnScreen == true ? .drafting : nil
         }
-        if draftSuspected { return .hold(.drafting) }
+        if let wall {
+            switch wallOffer(offer, wall, now: now) {
+            case .otherChild: return .drop(.otherChild)
+            case .answered: return .drop(.answered)
+            case .pend: return .pend(gate())
+            case .live: break
+            }
+        } else if now.timeIntervalSince(max(offer.at, dialogAt ?? offer.at)) > capResumeLife {
+            return .drop(.expired)
+        }
+        if let hold = gate() { return .hold(hold) }
         return .type(offer.line)
     }
 
@@ -399,6 +416,19 @@ struct CapResumeState: Equatable {
     /// This wall gets no line. `lastCapAt` stands, so nothing re-arms for it.
     mutating func drop() { offer = nil }
 
+    /// The offer outlived its life and is kept for the child it is bound to (CapResumeReady.swift).
+    mutating func markPending(at moment: Date, child: Int32?) { offer?.pendingAt = moment; pendingChild = child }
+
+    /// No byte was written (`.held`): the offer goes back, as if `spend` had not been called.
+    mutating func unspend(_ held: Offer?) { offer = held; spending = nil }
+
+    /// A Copy to another account moved the conversation; offer and budget follow (B-5936).
+    mutating func rebind(to id: String) {
+        if nudgedConversation == offer?.conversation { nudgedConversation = id }
+        offer = offer.map { Offer(at: $0.at, conversation: id, line: $0.line, capWall: $0.capWall,
+                                  pendingAt: $0.pendingAt) }
+    }
+
     /// A person who typed after the newest line resets the budget IN THE STATE, not just for this
     /// wall: the next wall is read by a newer child's watcher, which never saw that turn (B-1360
     /// line-close review: 12:50 typed, 13:00 resumed, 13:20 refused). Carried by encode/decode.
@@ -409,85 +439,4 @@ struct CapResumeState: Equatable {
     }
 }
 
-// MARK: - The tick's station
-
-/// One poll tick's automatic resume: nil on almost every tick, and otherwise the line that was
-/// typed.
-///
-/// `typedAlready` is whether this tick has already written into this composer, and it leads for the
-/// reason the knock's own copy of it leads: two lines typed into one composer in one tick is one
-/// prompt with two instructions in it. This station is asked BEFORE the advisory knock and after
-/// the request station, which is the priority those three have - a line somebody asked for, then
-/// work this session lost, then news about an account.
-///
-/// `turnEnded` is a closure because it reads a file and a transcript tail, and it is asked only
-/// while an arm stands.
-///
-/// `log` and `inject` are injectable for the reason every writer on this track keeps them so: a
-/// suite that reaches this decision must not type into the terminal it is running in, nor append
-/// invented records to the user's own input log.
-///
-/// `stamped` is the clock read AFTER the write, and it is separate from `now` because they are
-/// genuinely different instants: `now` is when this tick decided, and an injection spends seconds on
-/// the terminal between the two (`automaticTurnLag` states what depends on the difference).
-@discardableResult
-func applyCapResume(_ state: inout CapResumeState, pid: String, typedAlready: Bool,
-                    session: SupervisedState, quiet: SessionQuiet, turnEnded: () -> Bool,
-                    keyboardIdle: Bool, relaunchPlanned: Bool, draftSuspected: Bool,
-                    waitingOnPerson: Bool, seen: SessionInputSeen? = nil, caughtUp: Bool,
-                    userTurnAt: Date?, conversation: String?, now: Date = Date(),
-                    outcomes: CapResumeOutcomes = .cap, log: URL = sessionInputLog,
-                    stamped: () -> Date = { Date() },
-                    held: (CapResumeHold) -> Void = { _ in },
-                    inject: (String, SessionInputDraftGuard) -> SessionInputInjection = {
-                        injectSessionInput($0, draft: $1)
-                    }) -> String? {
-    guard !typedAlready, state.isArmed else { return nil }
-    let decision = state.decide(state: session, quiet: quiet, turnEnded: turnEnded(),
-                                keyboardIdle: keyboardIdle, relaunchPlanned: relaunchPlanned,
-                                dialogPossible: waitingOnPerson,
-                                draftSuspected: draftSuspected, caughtUp: caughtUp,
-                                userTurnAt: userTurnAt, conversation: conversation, now: now)
-    switch decision {
-    case .idle:
-        return nil
-    case .hold(let why):
-        held(why)
-        return nil
-    case .drop(let why):
-        // SAID OUT LOUD, because the whole of what happens here is that nothing happens: a resume
-        // that was abandoned leaves no keystroke and no transcript event, so this line is the only
-        // way the record can tell somebody taking over from this feature failing.
-        state.drop()
-        appendSessionInputLine(capResumeDropLine(pid: pid, why: why, outcome: outcomes.dropped,
-                                                 now: now), to: log)
-        return nil
-    case .type(let line):
-        state.spend()
-        // The same protection the requested line gets. `suspected` is false by construction on this
-        // branch (a suspected draft is a hold, one gate up), and the stash still runs: it is what
-        // covers the draft this supervisor CANNOT see, since a paste is a single stamp and reads as
-        // terminal chatter (SessionInputDraft.swift names it as the blind spot).
-        let draft = sessionInputDraftGuard(dialog: waitingOnPerson, suspected: draftSuspected)
-        let written = inject(line, draft)
-        // The moment the bytes stopped arriving, which is what the anti-recursion gate has to
-        // discount. Stamped whether or not the write succeeded: a refusal part-way through still
-        // leaves keystrokes on that terminal, and suppressing a re-arm is the safe direction.
-        state.noteTyped(at: stamped())
-        switch written {
-        case .held, .uncertain:
-            appendUnsentSessionInputLine(written, pid: pid, text: line, now: now, to: log, seen: seen)
-        case .done:
-            appendSessionInputLine(sessionInputLogLine(pid: pid, outcome: outcomes.typed,
-                                                       text: line, now: now, seen: seen), to: log)
-        case .failed(let code):
-            appendSessionInputLine(quotaKnockFailureLine(pid: pid, code: code,
-                                                         outcome: outcomes.failed,
-                                                         now: now), to: log)
-        }
-        // AFTER the line that says what was typed, the order both other writers use: what was
-        // typed, and then where what was already there has gone.
-        appendSessionInputDraftLines(pid: pid, draft: draft, now: now, to: log)
-        return written.sent ? line : nil
-    }
-}
+// The tick's station, `applyCapResume`, is in CapResumeReady.swift.

@@ -99,7 +99,7 @@ extension PopoverRootView {
     /// headings: click folds this provider's cards away (the pools stay - they ARE the summary),
     /// click again brings them back.
     func foldChevron(_ providerID: String, tint: Color? = nil) -> some View {
-        let collapsed = settings.collapsedProviders.contains(providerID)
+        let collapsed = effectiveCollapsedProviders.contains(providerID)
         return Image(systemName: collapsed ? "chevron.right" : "chevron.down")
             .font(.caption2.weight(.semibold))
             .foregroundStyle(tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(.tertiary))
@@ -208,16 +208,7 @@ extension PopoverRootView {
     /// question and must get the same answer: its "short at this pace" is exactly this
     /// line's amber "runs dry in about", never a second threshold.
     func poolDryDate(_ summary: FleetSummary, _ pool: FleetPool, now: Date) -> Date?? {
-        guard pool.kind != .session, !pool.weightUnknown else { return nil }
-        guard let rate = store.fleetRates[FleetForecast.rateKey(
-            provider: summary.providerID, window: pool.kind.rawValue, model: pool.modelName,
-            plan: summary.planTier?.key)] else { return nil }
-        return .some(FleetForecast.depletion(
-            remaining: pool.totalRemaining,
-            refills: pool.refills.map { ($0.at, $0.gain) },
-            perHour: rate.perHour,
-            steadyRefillPerHour: pool.steadyRefillPerHour(windowHours: 168),
-            now: now))
+        FleetForecast.poolDryDate(summary, pool, rates: store.fleetRates, now: now)
     }
 
     /// The pace verdict as words plus its tint, so the line and its tooltip cannot drift: the row

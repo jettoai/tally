@@ -1,5 +1,6 @@
 [package]
 name = "tally"
+default-run = "tally"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -11,5 +12,13 @@ path = "src/main.rs"
 # instead of any test. tally_sys holds the logic, and tests/run-entry-tests.sh tests the binary.
 test = false
 
+[[bin]]
+name = "ty"
+path = "src/ty.rs"
+
 [dependencies]
+libc = "0.2"
+tally_terminal_host = { path = "../terminal-host" }
+serde_json = "1"
 tally_sys = { path = "../sys" }
+tally_session_send = { path = "../session-send" }

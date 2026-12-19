@@ -306,8 +306,10 @@ func runDeliveryContractChecks() {
     try? FileManager.default.removeItem(at: r12Dir)
 
     // R13: neither supervisor sends anything itself; both only spawn the detached deliverer.
-    for path in ["TallyCLI/Supervisor.swift", "TallyCLI/CodexSupervisor.swift"] {
-        let source = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+    let claudeFiles = supervisorSourceNames.map { "TallyCLI/\($0).swift" }
+    for paths in [claudeFiles, ["TallyCLI/CodexSupervisor.swift"]] {
+        let path = paths.count > 1 ? "TallyCLI/Supervisor*.swift" : paths[0]
+        let source = paths.map { (try? String(contentsOfFile: $0, encoding: .utf8)) ?? "" }.joined(separator: "\n")
         expect(source.contains("maybeSpawnEventDeliverer(") && !source.contains("deliverPendingEvents(")
                && !source.contains("defaultEventSender"),
                "R13: \(path) spawns the deliverer and never calls deliverPendingEvents or defaultEventSender")

@@ -369,6 +369,7 @@ let usageSource = readSource("Tally/Stores/UsageStore.swift")
 let unpolledSource = readSource("Tally/Stores/UsageStore+UnpolledRows.swift")
 let routerSource = readSource("Tally/App/NotificationRouter.swift")
 let renewSource = readSource("Tally/Stores/RenewLoginStore.swift")
+    + readSource("Tally/Stores/RenewLoginStore+Handoff.swift")
 let memorySource = readSource("Tally/Stores/KnownAccountsStore.swift")
 let watcherSource = readSource("Tally/Core/AccountDirWatcher.swift")
 expect(!cardSource.isEmpty && !rowSource.isEmpty && !factsSource.isEmpty && !storeSource.isEmpty
@@ -386,13 +387,14 @@ expect(!sessionMark.isEmpty && sessionMark.contains("health.openSession(session.
         && !sessionMark.contains("RenewLoginStore") && !sessionMark.contains("canRenew"),
        "the session mark opens that session, and neither renews the account nor waits on canRenew")
 expect(healthViewSource.contains("sessionMark(session)")
-        && functionBody(healthViewSource, from: "private func renewalMark(")?.contains("RenewLoginStore.shared.renew(accountID: accountID)") == true,
-       "the mark is drawn through it, while the expiry marks still renew")
+        && !healthViewSource.contains("renewalMark") && !healthViewSource.contains("showsExpiry")
+        && !healthViewSource.contains("RenewLoginStore") && !healthViewSource.contains(".deadline("),
+       "the mark is drawn through it, and the view has no login-expiry date entry left")
 expect(sessionMark.contains("session.failedAt") && sessionMark.contains("lastPathComponent")
         && sessionMark.contains("/login"),
        "its tooltip names the project and the time, and says to send a message or run /login")
-expect(renewSource.contains("!cooldown.isCoolingDown(accountID, now: Date())")
-        && renewSource.contains("cooldown.succeeded(accountID, at: Date())"),
+expect(renewSource.contains("guard availability(accountID: accountID, providerID: providerID, home: home).available")
+        && renewSource.contains("noteRenewal(.succeeded(attempt: attempt, nowMs: clock()), for: accountID)"),
        "a success is recorded and a repeat inside the window is refused inside renew itself")
 if let retire = renewSource.range(of: "LoginHealthStore.shared.retireSessions(accountID, at: Date())"),
    let post = renewSource.range(of: "SystemAlert.post(title: \"\\(named) · \" + L(\"Login renewed\")") {
@@ -406,6 +408,9 @@ let healthStoreSource = readSource("Tally/Stores/LoginHealthStore.swift")
 expect(healthStoreSource.contains(".filter { !alerts.isRetired($0) }")
         && healthStoreSource.contains("sessions.removeAll { alerts.isRetired($0) }"),
        "the store drops retired sessions when it reads the roster and the moment it retires them")
+
+expect(healthStoreSource.contains("writeAccountLoginRenewed(accountID: accountID, at: at)"),
+       "retiring an account's sessions also leaves the supervisors the account-level renewal stamp")
 
 expect(factsSource.contains("LoginStatusStore.shared.isExpired(usage.id)"),
        "the surfaces read the verdict for ITS account, not a global flag")
@@ -485,7 +490,7 @@ expect(factsSource.contains("var markOwner: String { identityEmail.isEmpty ? lab
 // has a 9pt triangle that happens to be a button, so the callout is the only place the click can
 // be offered at all (owner's report, 2026-08-24). Both sentences it can carry end in that offer,
 // which the accountrow suite asserts on the rule itself; here it is the wiring.
-expect(rowLoginMarks.contains("detail: L(AccountSignIn.detailKey("),
+expect(rowLoginMarks.contains("detail: facts.renewDetail") && factsSource.contains("L(AccountSignIn.detailKey(isDormant: isDormant))"),
        "and the row's expiry mark offers the sign-in the click actually starts")
 // The identity chain (live probe answer first, this round's poll next, the remembered address
 // last) lives in the STORE, because two surfaces render it now - the card's tooltip and the
@@ -517,8 +522,8 @@ expect(settingsRootSource.contains(".tallyTooltipLayer()"),
 // own. The panel's mark needs it as much as the Settings chip does: it lights on the probe's
 // verdict, and the probe asks every account that has a config home, dormant ones included (codex
 // review, 2026-08-24).
-expect(rowStatusSource.contains("detail: L(AccountSignIn.detailKey(isDormant: item.isDormant))")
-        && rowLoginMarks.contains("detail: L(AccountSignIn.detailKey(isDormant: facts.isDormant))"),
+expect(rowStatusSource.contains("?? L(AccountSignIn.detailKey(isDormant: item.isDormant))")
+        && rowLoginMarks.contains("detail: facts.renewDetail") && factsSource.contains("renewUnavailableReason ?? L(AccountSignIn.detailKey(isDormant: isDormant))"),
        "and both the Settings chip and the panel's expiry mark ask that one rule for the wording")
 expect(!rowStatusSource.contains("L(\"Login expired. Click to sign in again.\")")
         && !rowSource.contains("L(\"Login expired. Click to sign in again.\")"),
@@ -554,7 +559,8 @@ expect(usageStoreSource.contains("rememberIdentities(merged, round: shared)")
 let redeemSource = readSource("Tally/Views/RedeemAction.swift")
 let policySource = readSource("Tally/Stores/LaunchPolicyStore.swift")
 let pickSource = readSource("TallyCLI/AccountPick.swift")
-let mainSource = readSource("TallyCLI/main.swift")
+// runStatus moved to StatusCommand.swift, so the status surface is read with main.swift.
+let mainSource = readSource("TallyCLI/main.swift") + "\n" + readSource("TallyCLI/StatusCommand.swift")
 expect(!redeemSource.isEmpty && !policySource.isEmpty && !pickSource.isEmpty && !mainSource.isEmpty,
        "the launch-steering surfaces are readable from this suite")
 expect(factsSource.contains("policy.pin(usage.providerID, accountID: usage.id, home: discovered?.launchableHome)")
@@ -607,7 +613,8 @@ expect(cardSource.contains(".disabled(redeemBusy || facts.isDormant)")
        "a signed-out account's banked resets are visible but not spendable - the redeem has no session")
 expect(factsSource.contains("$0.launchableHome != nil ? $0.id : nil"),
        "the smart-pick badge counts only accounts a launch could actually land on")
-expect(usageSource.contains("if let home = account.launchableHome { launchHomes"),
+expect(usageSource.contains("launchFacts += await Task.detached(priority: .utility) { Self.captureLaunchFacts(found) }.value")
+        && readSource("Tally/Stores/UsageStore+LaunchHomes.swift").contains("let home = account.launchableHome"),
        "the snapshot the tally CLI launches from carries launchable homes only")
 expect(redeemSource.contains("?.launchableHome"),
        "and a redeem is asked of an account that still has a session to spend it on")
@@ -623,12 +630,12 @@ expect(usageSource.contains("SettingsStore.shared.isAccountEnabled($0.id)")
 // The signed-out account has to survive discovery to reach any of this, and there are three places
 // it has to survive to: the list a renewal resolves a config home from, the probe list, and a card
 // for the chip to sit on.
-expect(usageSource.contains("let (known, dormant) = KnownAccountsStore.shared.reconcile(discovered: allDiscovered)"),
+expect(usageSource.contains("let (known, roundDormant) = KnownAccountsStore.shared.reconcile(discovered: allDiscovered)"),
        "the refresh remembers what it discovered, so a logout leaves a dormant account behind")
 expect(usageSource.contains("adoptDiscovered(known)")
         && usageSource.contains("discoveredAccounts = accounts"),
        "…which stays in the list `RenewLoginStore.renew(accountID:)` resolves a home from")
-expect(memorySource.contains("return (discovered + revived, revived)"),
+expect(memorySource.contains("return (discovered.filter { !dropped.contains($0.id) } + revived, revived)"),
        "…because `all` really is discovery WITH the dormant accounts merged back into it, which "
            + "is the only reason the probe (and every list built from it) can see one")
 // The row builder lives beside the refresh (UsageStore+UnpolledRows.swift, split for length), so
@@ -746,9 +753,9 @@ expect(renewSource.contains("LoginStatusStore.shared.loginHandedOff(accountID)")
 // a round, and the one thing that would otherwise notice the credential landing - the config-dir
 // watcher - is fail-open by contract. Without a ladder of its own the chip sat there until the poll
 // timer came round, which is up to fifteen minutes at the interval the user can set.
-expect(renewSource.contains("private func handOff(_ accountID: String, providerID: String, home: String, named: String,")
+expect(renewSource.contains("func handOff(_ accountID: String, providerID: String, home: String, named: String,")
         && renewSource.contains("LoginStatusStore.shared.loginHandedOff(accountID)")
-        && renewSource.contains("await UsageStore.shared.refresh()"),
+        && renewSource.contains("await UsageStore.shared.readRenewedAccount(accountID)\n                if tick == .askThenStop { return }"),
        "a handed-off login asks for rounds of its own rather than only being allowed to have them")
 expect(renewSource.contains("LoginProbeGate.handoffTick(")
         && renewSource.contains(".landed(after: before)")
@@ -859,7 +866,7 @@ expect(renewSource.contains("FileManager.default.fileExists(atPath: file.path)")
 // the chip is read off has to go when it happens.
 expect(watcherSource.contains("$0.isDormant ? \" (dormant)\" : \"\""),
        "signing back in changes the discovered set, or the watcher would call the login a non-event")
-expect(usageSource.contains("private func adoptDiscovered(_ accounts: [ProviderAccount]) {")
+expect(usageSource.contains("func adoptDiscovered(_ accounts: [ProviderAccount]) {")
         && usageSource.contains("        adoptDiscovered(all)\n        onChange?()")
         && usageSource.contains("adoptDiscovered(known)"),
        "both passes that discover accounts (the watcher's and the refresh's) adopt them the same "
@@ -957,6 +964,36 @@ expect(routerSource.contains("action == LoginStatusStore.renewActionID"),
 expect(renewSource.contains("func renew(accountID: String) {")
         && renewSource.contains("UsageStore.shared.discoveredAccounts.first(where: { $0.id == accountID })"),
        "an id alone is enough to renew, which is all a notification ever carries")
+
+// A home the user removed in Tally is no account, whatever the disk and the Keychain say: it is not
+// listed when its folder is recreated, and not remembered back as a signed-out account either.
+// The ledger is a scratch file; the roster rules themselves are Rust's (accounts/roster.rs).
+let ledgerFile = stubs.appendingPathComponent("removed-homes.json").path
+let removedAgain = KnownAccount(id: "claude:.claude2", providerID: "claude", label: "Claude 2",
+                                home: liveHome.path)
+let otherAccount = KnownAccount(id: "claude:.claude5", providerID: "claude", label: "Claude 5",
+                                home: stubs.appendingPathComponent("home-still-here-too").path)
+try? FileManager.default.createDirectory(atPath: otherAccount.home, withIntermediateDirectories: true)
+let beforeRemoval = KnownAccountLogic.advance(remembered: [removedAgain, otherAccount],
+                                              discovered: [removedAgain], homeExists: onDisk, ledger: ledgerFile)
+expect(beforeRemoval.remembered == [removedAgain, otherAccount] && beforeRemoval.dormant == [otherAccount],
+       "no ledger entry: live listed, the other remembered account is dormant")
+expect(removedHomesRecord(file: ledgerFile, providerId: "claude", home: liveHome.path, nowMs: 1) == .new,
+       "the removal is written to the ledger")
+// The folder left (the Trash keeps the original), then something recreated it: a new object.
+try? FileManager.default.moveItem(at: liveHome, to: stubs.appendingPathComponent("home-still-here-in-trash")); try? FileManager.default.createDirectory(at: liveHome, withIntermediateDirectories: true)
+let afterRemoval2 = KnownAccountLogic.advance(remembered: [removedAgain, otherAccount],
+                                              discovered: [removedAgain], homeExists: onDisk, ledger: ledgerFile)
+expect(afterRemoval2.remembered == [otherAccount] && afterRemoval2.dormant == [otherAccount],
+       "the removed home recreated with its login still there is neither live nor remembered; the other account is untouched")
+let afterRestart = KnownAccountLogic.advance(remembered: [removedAgain], discovered: [],
+                                             homeExists: onDisk, ledger: ledgerFile)
+expect(afterRestart.remembered.isEmpty && afterRestart.dormant.isEmpty,
+       "and it is not brought back as a signed-out account either")
+try? "{ not json".write(toFile: ledgerFile, atomically: true, encoding: .utf8)
+let withBadLedger = KnownAccountLogic.advance(remembered: [removedAgain], discovered: [],
+                                              homeExists: onDisk, ledger: ledgerFile)
+expect(withBadLedger.dormant == [removedAgain], "a corrupt ledger removes nobody")
 
 try? FileManager.default.removeItem(at: stubs)
 print(failures == 0 ? "ALL PASS" : "\(failures) FAILURES")

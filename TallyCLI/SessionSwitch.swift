@@ -158,7 +158,9 @@ func applyManualMoves(plan: inout RelaunchPlan?, state: inout ManualMoveState,
                       loaded: () -> (Snapshot?, String?) = { loadSnapshot() },
                       now: Date = Date(),
                       quarantineIn: URL = quarantineDir,
-                      heldElsewhere: (String) -> ConversationHolder? = { _ in nil }) {
+                      heldElsewhere: (String) -> ConversationHolder? = { _ in nil },
+                      reserves: AccountReserves = .none, steering: Bool = true,
+                      fuseAllows: Bool = true) {
     let fleet = policy
     // Before anything else this tick, and on every tick rather than only the ones with a request:
     // the cancellation notice is the one badge here that nothing re-derives, so the tick that takes
@@ -170,7 +172,12 @@ func applyManualMoves(plan: inout RelaunchPlan?, state: inout ManualMoveState,
                        providerID: providerID, watcher: &watcher,
                        childAge: childAge, keyboardIdle: keyboardIdle, dir: dir,
                        request: request(state.sessionKey), accounts: accounts,
-                       homeOnDisk: homeOnDisk, now: now, heldElsewhere: heldElsewhere)
+                       homeOnDisk: homeOnDisk, now: now, heldElsewhere: heldElsewhere,
+                       handoff: HandoffInputs(primaryModel: primaryModel, quarantine: quarantine,
+                                              reserves: reserves, steering: steering,
+                                              fleetMode: fleet.mode, fuseAllows: fuseAllows,
+                                              quarantineIn: quarantineIn),
+                       loaded: loaded)
     policy = sessionPolicy(fleet, sessionPin: state.sessionPin)
     guard plan == nil else { return }
     // The FLEET's policy, deliberately: this half is about the pin moved in the panel, and the
@@ -193,7 +200,8 @@ private func applySwitchRequest(plan: inout RelaunchPlan?, state: inout ManualMo
                                 dir: URL, request: SwitchRequest?,
                                 accounts: () -> [Snapshot.Account]?,
                                 homeOnDisk: (String, String) -> Bool, now: Date,
-                                heldElsewhere: (String) -> ConversationHolder?) {
+                                heldElsewhere: (String) -> ConversationHolder?,
+                                handoff: HandoffInputs, loaded: () -> (Snapshot?, String?)) {
     // No request, or one this supervisor has already served. The staleness rule is answered here as
     // well as inside the decision below, because everything between costs a snapshot read and a
     // transcript tail: `isQuiet` locates and tails the file, which is not free per tick.
@@ -214,12 +222,20 @@ private func applySwitchRequest(plan: inout RelaunchPlan?, state: inout ManualMo
     // never come (RequestTranscript.swift). The request names the file Claude Code says the prompt
     // came from; adopting it puts the watcher back on the live conversation, and the gate below then
     // asks its ordinary question about the right file.
-    adoptRequestedTranscript(request.transcriptID, watcher: &watcher, sessionKey: state.sessionKey)
+    adoptRequestedTranscript(request.transcriptID, watcher: &watcher, sessionKey: state.sessionKey,
+                             requestedAt: Date(timeIntervalSince1970: Double(request.epoch) / 1000))
     /// Consume the request, leaving the session pin wherever `pin` puts it. The default is "leave
     /// it alone", which is what the branches that changed nothing about where this session runs
     /// want; the two that decided something about the pin say so.
-    func consume(pin: String?) {
-        PendingSwitchConsumption(epoch: request.epoch, sessionPin: pin, dir: dir).commit(&state)
+    /// `keepPin` is for the two branches that decide the pin (already there, released): their pin is
+    /// kept on disk, or removed, in the same step.
+    func consume(pin: String?, keepPin: Bool = false) {
+        PendingSwitchConsumption(epoch: request.epoch, sessionPin: pin, dir: dir,
+                                 keeping: keepPin ? pinKeeping() : nil).commit(&state)
+    }
+    func pinKeeping(home: String? = nil) -> PinKeeping {
+        PinKeeping(provider: providerID, conversation: watcher.pinConversation(requested: request.transcriptID),
+                   accountHome: home, sessionKey: state.sessionKey, epoch: request.epoch, requests: dir)
     }
     // A request this supervisor has not served yet supersedes whatever was said about the last one:
     // the cancellation badge describes a request that no longer exists, and this is the moment it
@@ -227,6 +243,14 @@ private func applySwitchRequest(plan: inout RelaunchPlan?, state: inout ManualMo
     // against a turn that has not happened yet.
     state.cancelled = nil
     state.cancelledAt = nil
+    // `tally account --handoff` names no account: the supervisor picks one (AccountHandoff.swift).
+    if request.isHandoff {
+        applyHandoffRequest(plan: &plan, state: &state, record: &record, account: account,
+                            providerID: providerID, watcher: &watcher, childAge: childAge,
+                            keyboardIdle: keyboardIdle, dir: dir, request: request, inputs: handoff,
+                            loaded: loaded, now: now, heldElsewhere: heldElsewhere)
+        return
+    }
     let target = switchTargetState(request.accountID, provider: providerID, accounts: accounts(),
                                    homeOnDisk: homeOnDisk)
     let named = target.account
@@ -241,7 +265,7 @@ private func applySwitchRequest(plan: inout RelaunchPlan?, state: inout ManualMo
     // (`openTurnHoldsMovingSession` carries the whole argument, the account-move double head it was
     // written for included).
     let transcriptQuiet = watcher.isQuiet(manualMoveIdleSeconds, moving: true)
-    let hasTranscript = watcher.file != nil
+    let hasTranscript = watcher.hasOwnTranscript
     let keyboardQuiet = keyboardIdle(manualMoveIdleSeconds)
     let quiet = reloadQuiet(transcriptQuiet: transcriptQuiet, hasTranscript: hasTranscript,
                             childAge: childAge, bar: manualMoveIdleSeconds,
@@ -311,7 +335,8 @@ private func applySwitchRequest(plan: inout RelaunchPlan?, state: inout ManualMo
         // the instruction was "run this session there", and the pin is the half of it that has not
         // happened yet - without this, `tally switch <the account I am on>` would be the one way to
         // ask for a pin and not get one.
-        consume(pin: named?.id ?? state.sessionPin)
+        PendingSwitchConsumption(epoch: request.epoch, sessionPin: named?.id ?? state.sessionPin, dir: dir,
+                                 keeping: pinKeeping(home: named?.launchHome)).commit(&state)
     case .unpin:
         // `tally switch --auto`: automatic selection is in charge again from this tick on. Nothing
         // is relaunched and nothing is said - the session stays exactly where it is, which is what
@@ -323,7 +348,7 @@ private func applySwitchRequest(plan: inout RelaunchPlan?, state: inout ManualMo
         // selection again" and then went on ignoring the one instruction that selection has.
         state.waiting = nil
         state.overriddenPin = nil
-        consume(pin: nil)
+        consume(pin: nil, keepPin: true)
     case .relaunch:
         guard let named else { return }
         // HELD, NOT PLANNED, while another head holds this conversation: moving now would resume
@@ -340,7 +365,8 @@ private func applySwitchRequest(plan: inout RelaunchPlan?, state: inout ManualMo
         warn("switching to \(named.label) as asked, and staying there until you say otherwise")
         plan = RelaunchPlan(target: named, reason: "switch", countsFuse: false)
         record = PendingSwitchConsumption(epoch: request.epoch, sessionPin: named.id, dir: dir,
-                                          origin: request.origin)
+                                          origin: request.origin,
+                                          keeping: pinKeeping(home: named.launchHome))
     }
 }
 

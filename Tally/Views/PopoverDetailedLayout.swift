@@ -23,34 +23,42 @@ extension PopoverRootView {
     @ViewBuilder
     var detailedAccountLayout: some View {
         let groups = accountGroups
-        // One meter cell for the whole panel, sized by the widest card's block, so the weekly column
-        // (always the last) stands at one x on every card whatever else a card reports.
+        // One meter region for the whole panel, sized by the widest card's block, so the meters start
+        // and end at one x on every card; a card with fewer windows spreads them across it
+        // (`cardCellWidth`).
         let shownCards = settings.groupByProvider ? groups.filter { !$0.isFolded }.map(\.items) : [visibleAccounts]
         let widest = shownCards.map { displayColumns($0.map { AccountFacts(usage: $0, settings: settings) }).count }.max() ?? 0
         let cell = PanelStyle.meterCellWidth(columns: widest, rowWidth: detailedCardWidth - 2 * PanelStyle.cardPadH)
+        let block = PanelStyle.meterBlockWidth(columns: widest, cell: cell)
         VStack(alignment: .leading, spacing: PanelStyle.cardGap) {
             if settings.groupByProvider {
                 ForEach(groups) { group in
-                    providerCard(group.providerID, accounts: group.items, folded: group.isFolded, cell: cell)
+                    providerCard(group.providerID, accounts: group.items, showsRows: !group.isFolded, block: block)
+                        .id("detail-provider-\(group.providerID)")
                 }
             } else {
-                ForEach(groups.filter(\.isFolded)) { group in
-                    providerCard(group.providerID, accounts: [], folded: true, cell: cell)
+                // Flat: a head-only card for each provider that has pools, advice or a launch chip to
+                // carry (the Cards layout's flat rule), then one card of every visible account.
+                ForEach(groups.filter { $0.isFolded || showsSectionHeading($0.providerID, headed: false) }) { group in
+                    providerCard(group.providerID, accounts: group.items, showsRows: false, block: block)
+                        .id("detail-provider-\(group.providerID)")
                 }
-                if !visibleAccounts.isEmpty { providerCard(nil, accounts: visibleAccounts, folded: false, cell: cell) }
+                if !visibleAccounts.isEmpty { providerCard(nil, accounts: visibleAccounts, showsRows: true, block: block) }
             }
             let advice = advisorCardLines()
             if !advice.isEmpty { AdvisorCard(lines: advice).frame(width: detailedCardWidth, alignment: .leading) }
         }
     }
 
-    private func providerCard(_ providerID: String?, accounts: [AccountUsage], folded: Bool, cell: CGFloat) -> some View {
+    /// `accounts` is always the provider's full list (it is what the head counts); `showsRows` says
+    /// whether the rows are drawn under it.
+    private func providerCard(_ providerID: String?, accounts: [AccountUsage], showsRows: Bool, block: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let providerID { providerCardHeader(providerID, count: accounts.count) }
-            if !folded, !accounts.isEmpty { accountRows(accounts, cell: cell) }
+            if showsRows, !accounts.isEmpty { accountRows(accounts, block: block) }
         }
         .frame(width: detailedCardWidth, alignment: .leading)
-        .panelCard()
+        .usageSection()
     }
 
     /// One set of meter columns per card, so every row's figures line up with the titles above them;
@@ -59,19 +67,22 @@ extension PopoverRootView {
         MeterColumns.displayBlock(rowFacts.filter { !$0.isHardError }.map(\.meterKeys))
     }
 
-    private func accountRows(_ accounts: [AccountUsage], cell: CGFloat) -> some View {
+    func accountRows(_ accounts: [AccountUsage], block: CGFloat, draggable: Bool = true) -> some View {
         let rowFacts = accounts.map { AccountFacts(usage: $0, settings: settings) }
         let meterColumns = displayColumns(rowFacts)
+        let cardCell = PanelStyle.cardCellWidth(columns: meterColumns.count, block: block)
         let titles = columnTitles(rowFacts)
         // Once per provider rather than once per row: each pick walks every account (TALLY-7Z).
         let autoPicks = Set(Set(accounts.map(\.providerID)).compactMap { AccountFacts.autoPickID(providerID: $0) })
         let soonest = soonestResets(rowFacts)
         let flat = !settings.groupByProvider
         return VStack(spacing: 0) {
-            columnHead(meterColumns, titles: titles, cell: cell)
+            columnHead(meterColumns, titles: titles, cell: cardCell)
             ForEach(accounts) { usage in
-                listRow(usage, meterColumns: meterColumns, cell: cell, isAutoPick: autoPicks.contains(usage.id),
-                        soonestResets: soonest[usage.id] ?? [], showsProviderIcon: flat)
+                listRow(usage, meterColumns: meterColumns, cell: cardCell, isAutoPick: autoPicks.contains(usage.id),
+                        soonestResets: soonest[usage.id] ?? [], showsProviderIcon: flat, draggable: draggable)
+                    .overlay { detailHighlight(usage.id) }
+                    .id("detail-account-\(usage.id)")
             }
         }
         .padding(.horizontal, PanelStyle.cardPadH)
@@ -91,7 +102,6 @@ extension PopoverRootView {
 
     private func columnHead(_ keys: [MeterColumnKey], titles: [MeterColumnKey: String], cell: CGFloat) -> some View {
         VStack(spacing: 0) {
-            PanelHairline()
             HStack(spacing: PanelStyle.meterGap) {
                 Text(L("Account")).frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: PanelStyle.meterGap) {
@@ -100,13 +110,12 @@ extension PopoverRootView {
                     }
                 }
             }
-            .font(PanelStyle.font(9, 650))
-            .tracking(0.7)
-            .textCase(.uppercase)
-            .foregroundStyle(PanelStyle.text2)
+            .font(PanelStyle.font(10.5, 500))
+            .minimumScaleFactor(0.85)
+            .foregroundStyle(PanelStyle.colHead)
             .lineLimit(1)
             .padding(.horizontal, PanelStyle.rowInsetH)
-            .padding(.top, 4)
+            .padding(.top, 2)
             .frame(height: PanelStyle.colHeadHeight - PanelStyle.hairline, alignment: .center)
         }
     }
@@ -131,8 +140,8 @@ extension PopoverRootView {
     }
 
     private func listRow(_ usage: AccountUsage, meterColumns: [MeterColumnKey], cell: CGFloat, isAutoPick: Bool,
-                         soonestResets: Set<MeterColumnKey>, showsProviderIcon: Bool) -> some View {
-        AccountListRowView(usage: usage, settings: settings, showsDragHandle: true,
+                         soonestResets: Set<MeterColumnKey>, showsProviderIcon: Bool, draggable: Bool) -> some View {
+        AccountListRowView(usage: usage, settings: settings, showsDragHandle: draggable,
                            meterColumns: meterColumns, meterCellWidth: cell, isAutoPick: isAutoPick,
                            soonestResets: soonestResets, showsProviderIcon: showsProviderIcon)
             .opacity(cardLift?.id == usage.id ? 0 : 1)

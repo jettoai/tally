@@ -119,7 +119,7 @@ enum ProbeCadence {
                     if running.count > 1 {
                         log.notice("probe second lane account=\(account.id, privacy: .public)")
                     }
-                    group.addTask { .done(index, await timedFetch(provider, account, userInitiated: userInitiated)) }
+                    group.addTask { .done(index, await timedFetch(provider, account, userInitiated: userInitiated, gated: true)) }
                     group.addTask {
                         try? await Task.sleep(nanoseconds: UInt64(slowAfter * 1_000_000_000))
                         return .slow(index)
@@ -173,13 +173,19 @@ enum ProbeCadence {
     }
 
     /// One probe, timed and logged.
+    /// `gated` takes a place under the Claude probe cap first: the serial lanes pass it, and so does
+    /// a single-row Retry on a Claude account, so the two share one limit (ClaudeProbeGate).
     static func timedFetch(_ provider: any UsageProvider, _ account: ProviderAccount,
-                           userInitiated: Bool) async -> AccountUsage {
+                           userInitiated: Bool, gated: Bool = false) async -> AccountUsage {
+        if gated { await ClaudeProbeGate.shared.acquire() }
         let start = Date()
         let usage = await provider.fetchUsage(for: account, userInitiated: userInitiated)
+        if gated { await ClaudeProbeGate.shared.release() }
         let ms = Int(Date().timeIntervalSince(start) * 1000)
-        let outcome = usage.error == nil ? "ok" : "error"
-        log.notice("probe provider=\(provider.id, privacy: .public) account=\(account.id, privacy: .public) ms=\(ms, privacy: .public) outcome=\(outcome, privacy: .public)")
+        let outcome = usage.noSubscription ? "no_subscription" : usage.error == nil ? "ok" : "error"
+        // An operation-bound read names no account: its own `account_operation` lines carry the id.
+        let who = AccountOperationTrace.current == nil ? " account=\(account.id)" : ""
+        log.notice("probe provider=\(provider.id, privacy: .public)\(who, privacy: .public) ms=\(ms, privacy: .public) outcome=\(outcome, privacy: .public)")
         return usage
     }
 

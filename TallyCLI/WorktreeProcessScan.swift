@@ -3,7 +3,7 @@ import Foundation
 
 // Walking the process table for the worktree commands: which live processes exist, where each one
 // is working, and what terminal it is attached to. Split out of WorktreeTeardown.swift for file
-// size; the decisions taken over this list (`shouldKill`, `worktreeProcessesToKill`) stay there
+// size; the decisions taken over this list (`worktreeProcessesToKill`, over Rust's selection) stay there
 // with the teardown they serve, and `ProcInfo` is declared there too since it is what those pure
 // decisions are written against.
 //

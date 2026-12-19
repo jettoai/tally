@@ -93,7 +93,7 @@ let elements: [Element] = [
     Element(name: "Violet pill", ink: { $0.skin.violetPill.ink }, backgrounds: [pillOnPanel { $0.violetPill }], minimum: words),
     Element(name: "Tab, selected", ink: { $0.skin.segOnText }, backgrounds: [thumb], minimum: words),
     Element(name: "Tab, not selected", ink: { $0.skin.segText }, backgrounds: [laid(onPanel) { $0.seg }], minimum: words),
-    Element(name: "Refresh countdown 56s", ink: { $0.text2 }, backgrounds: [onPanel], minimum: words),
+    Element(name: "Refresh countdown 56s", ink: { $0.glassText2 }, backgrounds: [onPanel], minimum: words),
     Element(name: "Ring number", ink: { $0.text }, backgrounds: [onCard], minimum: words),
     Element(name: "Ring label LEFT", ink: { $0.text2 }, backgrounds: [onCard], minimum: words),
     Element(name: "Provider name", ink: { $0.text }, backgrounds: [onCard], minimum: words),
@@ -103,7 +103,7 @@ let elements: [Element] = [
     Element(name: "Runs out warning", ink: { $0.skin.paceWarn }, backgrounds: [onCard], minimum: words),
     Element(name: "Runs out warning (red)", ink: { $0.skin.lowInk }, backgrounds: [onCard], minimum: words),
     Element(name: "Runs out warning (green)", ink: { $0.skin.greenPill.ink }, backgrounds: [onCard], minimum: words),
-    Element(name: "Column header", ink: { $0.text2 }, backgrounds: [onCard], minimum: words),
+    Element(name: "Column header", ink: { $0.colHead }, backgrounds: [onCard], minimum: words),
     Element(name: "Account and machine name", ink: { $0.text }, backgrounds: [onCard, hotCard], minimum: words),
     Element(name: "Plan badge MAX 20X", ink: { $0.skin.planClaude.ink }, backgrounds: [pillOnCard { $0.planClaude }], minimum: words),
     Element(name: "Plan badge Codex", ink: { $0.skin.planCodex.ink }, backgrounds: [pillOnCard { $0.planCodex }], minimum: words),
@@ -136,6 +136,8 @@ let elements: [Element] = [
     Element(name: "Bar fill (non-text)", ink: { meter($0).critical }, backgrounds: [onCard, underBar], minimum: marks),
     Element(name: "Bar fill (non-text)", ink: { meter($0).exhausted }, backgrounds: [onCard, underBar], minimum: marks),
     Element(name: "Usage number, red", ink: { meter($0).alarmInk }, backgrounds: [onCard, hotCard], minimum: words),
+    // A spent window's figure, caption and countdown read the quiet secondary text, not the alarm red.
+    Element(name: "Spent figure and caption (text2)", ink: { $0.text2 }, backgrounds: [onCard, hotCard], minimum: words),
 ]
 
 /// Every desktop x gradient stop x {no halo, each halo at its peak}.
@@ -263,6 +265,31 @@ thinLight.skin.alpha = 0.36
 check(skinReport([("dark", thinDark), ("light", thinLight)], draft: false) > 0,
       "the draft's colours at glass 0.40 / 0.36 fail at least one group")
 
+// THE SOLID CARD (Reduce Transparency): the card is one opaque colour whatever the desktop is, so the
+// words that sit on it are measured on that colour alone. Column titles and the plan badges were
+// 4.34 / 3.90 / 4.39 here before the correction.
+print("the solid card keeps words at 4.5:1")
+func solidCard(_ mode: PanelPalette.Appearance) -> PanelPalette.RGB { PanelPalette.rgb(mode.skin.cardSolid) }
+for (name, mode) in appearances {
+    let card = solidCard(mode)
+    let readings: [(String, PanelPalette.RGB)] = [
+        ("column header", PanelPalette.rgb(mode.colHead)),
+        ("secondary text", PanelPalette.rgb(mode.text2)),
+        ("main text", PanelPalette.rgb(mode.text)),
+        ("Claude plan badge", PanelPalette.rgb(mode.skin.planClaude.ink)),
+        ("Codex plan badge", PanelPalette.rgb(mode.skin.planCodex.ink)),
+    ]
+    for (label, ink) in readings {
+        // A plan badge's fill is laid over the solid card, so measure it on the filled card.
+        let background = label.hasSuffix("plan badge")
+            ? PanelPalette.over(label.hasPrefix("Claude") ? mode.skin.planClaude.fill : mode.skin.planCodex.fill, card)
+            : card
+        let c = PanelPalette.contrast(ink, background)
+        check(c >= words, "\(name) solid card: \(label) \(String(format: "%.2f", c)) >= 4.5")
+    }
+}
+runSpentGrooveChecks()
+
 // Words somebody has to read never sit on the tertiary token: the reset countdown, the account count,
 // the column titles, the ring's caption. Only decoration (the grip, the credit, the version) may.
 print("must-read words do not use the tertiary level")
@@ -282,7 +309,7 @@ let afterChevron = cardHead.range(of: "foldChevron(").map { String(cardHead[$0.u
 check(afterChevron.contains(".windowDragOrTap(toggle)") && afterChevron.contains(".onTapGesture(perform: toggle)"),
       "ProviderCardHeader wires the fold arrow to the same toggle as the name and the ring")
 let header = read("Tally/Views/PopoverHeaderView.swift")
-check(!header.isEmpty && header.contains(".foregroundStyle(PanelStyle.text2)") && !header.contains("foregroundStyle(.tertiary).monospacedDigit"),
+check(!header.isEmpty && header.contains(".foregroundStyle(PanelStyle.glassText2)") && !header.contains("foregroundStyle(.tertiary).monospacedDigit"),
       "the refresh countdown is secondary")
 
 // THE NUMBERS THE DELIVERY TEXT QUOTES, one per line as "name=value", every one read from the constant or
@@ -297,9 +324,9 @@ check(!header.isEmpty && header.contains(".foregroundStyle(PanelStyle.text2)") &
 // case, so this stays a test of the choice and not of a number.
 print("the identity column holds a name, the pill and the launch slot")
 let skinSource = read("Tally/Views/PanelSkin.swift")
-check(skinSource.contains("case .badge: return (8.5, 700, 0.06 * 8.5, 5, 1.5)"), "the pill's type and padding are the ones measured here")
+check(skinSource.contains("case .badge: return (8.5, 650, 0.06 * 8.5, 5, 1.5)"), "the pill's type and padding are the ones measured here")
 func pillWidth(_ text: String) -> CGFloat {
-    let font = NSFont.systemFont(ofSize: 8.5, weight: NSFont.Weight(rawValue: 0.47))
+    let font = NSFont.systemFont(ofSize: 8.5, weight: NSFont.Weight(rawValue: 0.35))
     let measured = (text as NSString).size(withAttributes: [.font: font, .kern: 0.06 * 8.5]).width
     return ceil(measured) + 2 * 5
 }
@@ -321,7 +348,7 @@ func symbolWidth(_ name: String, size: CGFloat) -> CGFloat {
     ceil(NSImage(systemSymbolName: name, accessibilityDescription: nil)?
         .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: size, weight: .regular))?.size.width ?? 0)
 }
-let nameFont = (size: CGFloat(12.5), weight: NSFont.Weight.semibold)
+let nameFont = (size: CGFloat(12.5), weight: NSFont.Weight.medium)
 let claudeMarks: CGFloat = 4 + symbolWidth("exclamationmark.triangle.fill", size: 9)
 let claudeRow = textWidth("Claude 5", size: nameFont.size, weight: nameFont.weight) + 5 + widestPill + claudeMarks + 4 + PanelMetrics.launchSlotWidth
 let codexMarks: CGFloat = 4 + symbolWidth("arrow.counterclockwise", size: 8) + 2 + textWidth("3", size: 10, weight: .regular)
@@ -329,7 +356,7 @@ let codexRow = textWidth("Codex 2", size: nameFont.size, weight: nameFont.weight
 let neededWithName = max(claudeRow, codexRow)
 print("  names whole: claude row=\(claudeRow) codex row=\(codexRow) needed=\(neededWithName) constant=\(PanelMetrics.identityWithName)")
 check(neededWithName <= PanelMetrics.identityWithName, "identityWithName covers the widest common name beside its pill, marks and launch slot")
-check(skinSource.contains("case .badge: return (8.5, 700, 0.06 * 8.5, 5, 1.5)") && read("Tally/Views/AccountListRowView.swift").contains("PanelStyle.font(12.5, 600)"),
+check(skinSource.contains("case .badge: return (8.5, 650, 0.06 * 8.5, 5, 1.5)") && read("Tally/Views/AccountListRowView.swift").contains("PanelStyle.font(12.5, 500)"),
       "the name type measured here is the one the row draws")
 print("name column by panel width (two windows)")
 for panel: CGFloat in [452, 463, 478, 555] {
@@ -373,60 +400,28 @@ let measures: [(String, String)] = [
 for (name, value) in measures { print("  \(name)=\(value)") }
 check(PanelMetrics.identityColumnWidth(columns: columns) > 0, "the name column is not empty at \(columns) windows")
 
-// ONE METER PALETTE (B-4059, design B): the numbers Albert picked, each clearing its own background,
-// and every surface that draws a bar or a ring reading them rather than a colour of its own.
-print("one meter palette")
-check(MeterPalette.dark.normal == 0x3DCF6A && MeterPalette.dark.warning == 0xFFB224
-          && MeterPalette.dark.critical == 0xFF6259 && MeterPalette.dark.exhausted == 0xFF6259
-          && MeterPalette.dark.alarmInk == 0xFF8A80 && MeterPalette.dark.grooveHex == 0xFFFFFF
-          && MeterPalette.dark.grooveAlpha == 0.12 && MeterPalette.dark.exhaustedGrooveAlpha == 0.30,
-      "dark set is design B")
-check(MeterPalette.light.normal == 0x168A42 && MeterPalette.light.warning == 0xB86E00
-          && MeterPalette.light.critical == 0xD92D20 && MeterPalette.light.exhausted == 0xD92D20
-          && MeterPalette.light.alarmInk == 0xB3261E && MeterPalette.light.grooveHex == 0x000000
-          && MeterPalette.light.grooveAlpha == 0.08 && MeterPalette.light.exhaustedGrooveAlpha == 0.18,
-      "light set is design B")
-check(MeterPalette.smallRingTrackAlpha == 0.28 && MeterPalette.smallRingExhaustedTrackAlpha == 0.45,
-      "the 22pt rings' track opacities")
-for (name, set, base) in [("dark", MeterPalette.dark, UInt32(0x000000)), ("light", MeterPalette.light, UInt32(0xFFFFFF))] {
-    for (state, hex) in [("plenty", set.normal), ("low", set.warning), ("near empty", set.critical), ("used up", set.exhausted)] {
-        let c = PanelPalette.contrast(PanelPalette.rgb(hex), PanelPalette.rgb(base))
-        check(c >= 3, "\(name) \(state) fill \(String(format: "%.2f", c)) >= 3 on its own background")
-    }
-    let ink = PanelPalette.contrast(PanelPalette.rgb(set.alarmInk), PanelPalette.rgb(base))
-    check(ink >= 4.5, "\(name) alarm figure \(String(format: "%.2f", ink)) >= 4.5")
-}
-check(PanelPalette.dark.skin.track.hex == MeterPalette.dark.grooveHex
-          && PanelPalette.dark.skin.track.alpha == MeterPalette.dark.grooveAlpha
-          && PanelPalette.light.skin.track.hex == MeterPalette.light.grooveHex
-          && PanelPalette.light.skin.track.alpha == MeterPalette.light.grooveAlpha,
-      "the skin's groove is the meter palette's")
-// Every surface that draws a meter reads the one palette, and none keeps a colour of its own.
-let meterSites: [(String, [String])] = [
-    ("Tally/Views/AccountListRowView+Meters.swift", ["metric.severity.color", "metric.severity.groove", "figureInk"]),
-    ("Tally/Views/PoolRingView.swift", ["severity.color", "severity.groove", "figureInk"]),
-    ("Tally/Views/ProviderCardHeader.swift", ["PoolRingView(fraction: shown / 100, severity: severity,"]),
-    ("Tally/MenuBar/MenuBarStrip.swift", ["severity.color(in: scheme)", "smallRingTrackOpacity"]),
-    ("Tally/Views/PinnedCompactView.swift", ["severity.color", "smallRingTrackOpacity"]),
-    ("Tally/Views/FleetStripView.swift", ["severity.color", "severity.groove"]),
-]
-let ownColours = ["brandGradient", "LinearGradient(", "PanelStyle.track", "PanelStyle.red", "PanelStyle.amber",
-                  "TallyColor.normal", "TallyColor.warning", "TallyColor.critical", ".opacity(0.28)"]
-for (file, needs) in meterSites {
-    let source = read(file)
-    check(!source.isEmpty && needs.allSatisfy { source.contains($0) }, "\(file) reads the meter palette")
-    check(ownColours.allSatisfy { !source.contains($0) }, "\(file) keeps no meter colour of its own")
-}
-let rowSource = read("Tally/Views/AccountListRowView.swift")
-check(rowSource.contains(".fill(MetricSeverity.exhausted.color)") && !rowSource.contains("PanelStyle.red"),
-      "the spent row's wall is the meter palette's spent red")
+runMeterPaletteChecks()
 let styleSource = read("Tally/Views/TallyVisualStyle.swift")
-check(["static let normal = Color(nsColor: MeterColor.dynamic { $0.normal })",
-       "static let warning = Color(nsColor: MeterColor.dynamic { $0.warning })",
-       "static let critical = Color(nsColor: MeterColor.dynamic { $0.critical })",
-       "static let exhausted = Color(nsColor: MeterColor.dynamic { $0.exhausted })"].allSatisfy { styleSource.contains($0) },
-      "the shared state colours are the meter palette's")
-check(!read("Tally/Views/PanelStyle.swift").contains("brandGradient"), "the panel has no brand gradient left")
+
+// The header's update chip (B-5397): white text on TallyColor.update, and the chip against the panel.
+// The two hexes are read out of the source so the literals cannot drift from what is asserted.
+print("the update chip's blue")
+let updateBlock = styleSource.components(separatedBy: "static let update").dropFirst().first?
+    .components(separatedBy: "static let critical").first ?? ""
+let updateHexes = updateBlock.components(separatedBy: "MeterColor.rgb(0x").dropFirst()
+    .compactMap { UInt32($0.prefix(6), radix: 16) }
+check(updateHexes.count == 2, "TallyColor.update has a dark and a light literal")
+if updateHexes.count == 2 {
+    // The panel surfaces the design draft measured against: #0B0B0D (dark) and white (light).
+    for (name, base, hex, textMin, panelMin) in [("dark", UInt32(0x0B0B0D), updateHexes[0], 4.5, 4.19),
+                                                 ("light", UInt32(0xFFFFFF), updateHexes[1], 4.5, 5.5)] {
+        let chip = PanelPalette.rgb(hex)
+        let text = PanelPalette.contrast(PanelPalette.rgb(0xFFFFFF), chip)
+        let panel = PanelPalette.contrast(chip, PanelPalette.rgb(base))
+        check(text >= textMin, "\(name) update chip: white text \(String(format: "%.2f", text)) >= \(textMin)")
+        check(panel >= panelMin, "\(name) update chip against the panel \(String(format: "%.2f", panel)) >= \(panelMin)")
+    }
+}
 
 if failures > 0 { print("\(failures) assertion(s) failed"); exit(1) }
 print("ALL PASS")

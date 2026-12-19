@@ -14,34 +14,23 @@ enum SharedLogin {
         var rememberedEmail: String?
         /// Who this round read it as.
         var currentEmail: String?
-
-        /// The home still names the person it was remembered as: of two homes on one login, this
-        /// is the one that was not re-signed into somebody else's account.
-        var identityUnchanged: Bool {
-            guard let rememberedEmail, !rememberedEmail.isEmpty else { return false }
-            return rememberedEmail == currentEmail
-        }
+        /// The directory this home launches from; the id stands in for it when nothing says.
+        var path: String?
+        /// Who this home was meant for while a sign-in for it is open (LoginClaim).
+        var claim: LoginClaim?
     }
 
-    /// duplicate account id → the id of the account kept for that identity. The kept one is the
-    /// only home of the group whose identity did not change; when that is not exactly one home
-    /// (nothing remembered yet, or every home always held this login) it is the first by account
-    /// id, so the answer is stable whatever order discovery or polling ran in. A missing or empty
-    /// identity matches nothing: a home whose file predates the field behaves exactly as before.
+    /// duplicate account id → the id of the account kept for that identity. The rule (which home
+    /// keeps the account: the one whose identity did not change, else the first by id) is Rust's,
+    /// shared with the launch-home publisher (LaunchHomes). A missing or empty identity matches
+    /// nothing: a home whose file predates the field behaves exactly as before.
     static func duplicates(_ homes: [Home]) -> [String: String] {
-        var groups: [String: [Home]] = [:]
-        for home in homes {
-            guard let identity = home.identity, !identity.isEmpty else { continue }
-            groups[identity, default: []].append(home)
-        }
-        var duplicates: [String: String] = [:]
-        for group in groups.values where group.count > 1 {
-            let sorted = group.sorted { $0.id < $1.id }
-            let unchanged = sorted.filter(\.identityUnchanged)
-            let kept = unchanged.count == 1 ? unchanged[0].id : sorted[0].id
-            for home in sorted where home.id != kept { duplicates[home.id] = kept }
-        }
-        return duplicates
+        let byID = Dictionary(homes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return LaunchHomes.resolve(
+            homes.map { LaunchHomes.Captured(id: $0.id, providerID: "claude", claude: true, home: $0.path ?? $0.id,
+                                             uuid: $0.identity, email: $0.currentEmail) },
+            enabled: { _ in true }, claim: { byID[$0]?.claim },
+            remembered: { byID[$0]?.rememberedEmail }).duplicates
     }
 
     /// The ids among `homes` already signed into `identity`, in id order: what the add-account flow

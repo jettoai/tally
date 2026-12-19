@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-account-status-right",
+  "items": [
+    { "id": "rn-account-status-right", "decision": "列出", "impact": "帳號或權限異常", "kind": "修正",
+      "basis": "A Claude account whose plan had ended retried forever, and an account you had just signed in to again could go back to \"Login expired\".",
+      "title": "A Claude account with no plan now says \"No subscription\" and is left out when Tally picks an account. An account you just signed in to again keeps its new numbers, and a signed-out one says so right away.",
+      "rejudge": [{ "term": "Claude", "conclusion": "Kept: the change applies to this provider's windows or accounts only, so the reader needs the name to know which ones." }] }
+  ]
+}

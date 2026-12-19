@@ -1,0 +1,21 @@
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_01SwyBN8KqviQ43q1p96iJ4L","name":"ToolSearch"}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_01SwyBN8KqviQ43q1p96iJ4L","content":"[redacted]"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_017iBG2PoVtwTswWq1Vyp2XS","name":"mcp__claude-in-chrome__list_connected_browsers"}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_017iBG2PoVtwTswWq1Vyp2XS","content":[{"type":"text","text":"[{\"deviceId\":\"00000000-0000-0000-0000-000000000000\",\"name\":\"Browser 1\",\"osPlatform\":\"macOS\",\"connectedAt\":1790000000000,\"isLocal\":true,\"inUse\":true}]"}]}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_01LxyUb33iBi7sNJLtiwtanh","name":"mcp__claude-in-chrome__select_browser"}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_01LxyUb33iBi7sNJLtiwtanh","content":"[redacted]"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_01WnL6NxP6zVqzjhcYFjwLhf","name":"mcp__claude-in-chrome__tabs_context_mcp"}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_01WnL6NxP6zVqzjhcYFjwLhf","content":"[redacted]"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_01AC3g3yYr88HpEt5FkB5BKY","name":"mcp__claude-in-chrome__tabs_create_mcp"}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_01AC3g3yYr88HpEt5FkB5BKY","content":"[redacted]"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_01AZrpy253Cdghwcx4uqcH2o","name":"mcp__claude-in-chrome__navigate"}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_01AZrpy253Cdghwcx4uqcH2o","content":"[redacted]"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_011tJ8f496SQFXpbgqZr1L4L","name":"mcp__claude-in-chrome__get_page_text"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_01QeB1DXiS9t6KEJTPXh1CdK","name":"mcp__claude-in-chrome__computer"}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_011tJ8f496SQFXpbgqZr1L4L","content":"[redacted]"}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_01QeB1DXiS9t6KEJTPXh1CdK","content":"[redacted]"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_01R4Armwn2dHV95uLif4KDMQ","name":"mcp__claude-in-chrome__tabs_close_mcp"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_01UbhRxtZQj9r3Tzugt6mzdN","name":"mcp__claude-in-chrome__tabs_close_mcp"}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_01R4Armwn2dHV95uLif4KDMQ","content":"[redacted]"}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_01UbhRxtZQj9r3Tzugt6mzdN","content":"[redacted]"}]}}
+{"type":"result","subtype":"success","is_error":false,"num_turns":11,"duration_ms":35063,"permission_denials":[],"result":"(redacted answer)"}

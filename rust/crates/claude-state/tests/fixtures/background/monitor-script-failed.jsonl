@@ -1,0 +1,2 @@
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-11-30T06:37:07.800Z","content":"<task-notification>\n<task-id>b3ta1d2zs</task-id>\n<status>failed</status>\n<summary>Monitor \"x\" script failed (exit 1)</summary>\n</task-notification>"}
+{"type":"user","timestamp":"2026-11-30T06:37:07.791Z","toolUseResult":{"taskId":"b3ta1d2zs","persistent":false,"timeoutMs":1800000}}

@@ -6,7 +6,9 @@ import Foundation
 // real hook recorder. It is deliberately a native-contract fixture. The separate live smoke runs
 // the real Codex client against its local fixture transport; neither check validates a paid service.
 
-private let codexResumeInitializationPrompt = "Tally session initialization. Do not execute tools or continue earlier work. Reply only TALLY_SESSION_READY."
+private let codexResumeInitializationPrompt = "Tally session initialization for this message only. Reply TALLY_SESSION_READY to this message "
+    + "without using tools. This instruction ends with your reply; handle every later message normally, "
+    + "including Tally inbox reminders."
 
 private func codexResumeFixtureStamp(_ date: Date) -> String {
     let formatter = ISO8601DateFormatter()

@@ -219,7 +219,7 @@ func runPickSurfaceChecks() {
     check("demo mode draws no version in the popover header",
           popover.contains("if let version = BuildVariant.version, !DemoUsage.isActive, UsageLayout.active == nil {"))
     check("…but a Debug build keeps its DEV tag in demo mode too",
-          popover.contains("if BuildVariant.isDev {\n                    TallyDevTagView()")
+          popover.contains("if BuildVariant.isDev, !UserDefaults.standard.bool(forKey: \"TallyHideDevTag\") {\n                    TallyDevTagView()")
               && !popover.contains("if BuildVariant.isDev, !DemoUsage.isActive {"))
     let settingsWindow = (try? String(contentsOfFile: "Tally/MenuBar/SettingsWindowController.swift",
                                       encoding: .utf8)) ?? ""

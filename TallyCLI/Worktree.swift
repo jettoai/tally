@@ -1,5 +1,8 @@
 import Darwin
 import Foundation
+#if canImport(TallyRustCore)
+import TallyRustCore
+#endif
 
 // `tally claude -w [name]` support: resolve or create a git worktree, share the project's
 // Claude memory into it, run the repo's per-worktree setup hook, and chdir so the supervisor
@@ -21,7 +24,7 @@ struct WorktreeLaunch {
     let created: Bool         // whether this invocation created it
 }
 
-/// One line of `git worktree list --porcelain`, reduced to what the menu and reuse check need.
+/// One entry of the worktree registry (`worktree_actions::list` in Rust), reduced to what the menu and reuse check need.
 struct WorktreeEntry {
     let path: String
     let branch: String?       // short name (refs/heads/ stripped); nil when detached or bare
@@ -49,97 +52,30 @@ func extractWorktreeFlag(_ args: inout [String]) -> (found: Bool, name: String?)
     return (true, nil)
 }
 
-// MARK: - Porcelain parsing and path derivation
-
-/// Parse `git worktree list --porcelain` into entries. Blocks are separated by blank lines; each
-/// starts with a `worktree <path>` line and may carry a `branch refs/heads/<name>` line (absent
-/// when detached or bare).
-func parseWorktreePorcelain(_ text: String) -> [WorktreeEntry] {
-    var entries: [WorktreeEntry] = []
-    var path: String?
-    var branch: String?
-    func flush() {
-        if let path { entries.append(WorktreeEntry(path: path, branch: branch)) }
-        path = nil
-        branch = nil
-    }
-    for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
-        if line.hasPrefix("worktree ") {
-            flush()
-            path = String(line.dropFirst("worktree ".count))
-        } else if line.hasPrefix("branch ") {
-            let ref = String(line.dropFirst("branch ".count))
-            branch = ref.hasPrefix("refs/heads/") ? String(ref.dropFirst("refs/heads/".count)) : ref
-        }
-    }
-    flush()
-    return entries
-}
-
-/// A branch name sanitized for a directory suffix: only "/" is replaced (the branch itself keeps
-/// its verbatim name, e.g. `feat/x` lives on branch `feat/x` in `<repo>-feat-x`).
-func sanitizeWorktreeName(_ name: String) -> String {
-    name.replacingOccurrences(of: "/", with: "-")
-}
-
-/// Landing directory for a new worktree: a sibling of the main repo named `<repo>-<sanitized>`.
-func worktreePath(mainRepo: String, name: String) -> String {
-    let parent = (mainRepo as NSString).deletingLastPathComponent
-    let repoName = (mainRepo as NSString).lastPathComponent
-    return "\(parent)/\(repoName)-\(sanitizeWorktreeName(name))"
-}
 
 // MARK: - Resolve / create
 
 /// Resolve an existing worktree by branch, or create one, for `name`. When `name` is nil the
 /// bare-`-w` menu prompts for a choice (existing worktrees or a new branch). Every failure path
 /// warns and exits non-zero: `-w` was an explicit request, so silently falling back to a plain
-/// launch would land the user in the wrong tree.
-func resolveWorktree(name providedName: String?) -> WorktreeLaunch {
-    // Resolution is shared with the read-only commands (WorktreeTree.swift): running `-w` from
-    // inside a worktree resolves back to the same main repo, and a repo whose git dir is not
-    // colocated with its checkout (submodule, --separate-git-dir) is asked rather than computed.
-    // Only the failure path differs: `-w` was an explicit request, so this one exits.
-    guard let (mainRepo, entries) = resolveWorktreeListing() else {
+/// launch would land the user in the wrong tree. `openOnly` (`tally worktree open`) never creates.
+func resolveWorktree(name providedName: String?, openOnly: Bool = false) -> WorktreeLaunch {
+    // The repo identity is shared with the read-only commands (GitRepoRoot.swift): running `-w` from
+    // inside a worktree resolves back to the same main repo. Only the failure path differs: `-w` was
+    // an explicit request, so this one exits.
+    guard let mainRepo = resolveMainRepo() else {
         warn("not inside a git repository")
         exit(1)
     }
+    let name = providedName ?? promptWorktreeName(mainRepo: mainRepo)
 
-    let name = providedName ?? promptWorktreeName(mainRepo: mainRepo, entries: entries)
-
-    // A branch already checked out in a worktree is reused at ITS recorded path (respecting an
-    // existing checkout even if it doesn't follow our `<repo>-<name>` naming). Matching the main
-    // checkout is refused rather than silently resolving `-w <trunk-branch>` to "no worktree";
-    // that check is by POSITION (the first porcelain block is the main worktree) because a path
-    // comparison never matches it when git reports that block as the git dir.
-    if let existing = entries.first(where: { $0.branch == name }) {
-        if entries.first?.path == existing.path {
-            warn("branch \(name) is the main checkout, not a worktree")
-            exit(1)
-        }
-        return WorktreeLaunch(mainRepo: mainRepo, path: realpathString(existing.path),
-                              name: name, created: false)
-    }
-
-    let path = worktreePath(mainRepo: mainRepo, name: name)
-    // Never clobber: a directory that exists but isn't a registered worktree for this branch is
-    // left untouched (the user removes it or picks another name).
-    if pathExists(path) {
-        warn("\(path) already exists but is not a registered worktree - remove it or pick another name")
+    // Reuse, create, or refuse: all of it is the Rust core's call (worktree_actions::open_or_create).
+    let opened = gitWorktreeOpenOrCreate(mainRepo: mainRepo, branch: name, openOnly: openOnly)
+    guard opened.kind.isEmpty else {
+        warn(worktreeRefusalText(opened, branch: name))
         exit(1)
     }
-
-    // Reuse an existing branch, otherwise create it with the worktree.
-    let branchExists = runGit(["show-ref", "--verify", "--quiet", "refs/heads/\(name)"], cwd: mainRepo).code == 0
-    let addArgs = branchExists
-        ? ["worktree", "add", path, name]
-        : ["worktree", "add", path, "-b", name]
-    let add = runGit(addArgs, cwd: mainRepo)
-    guard add.code == 0 else {
-        warn(add.err.isEmpty ? "git worktree add failed" : add.err)
-        exit(1)
-    }
-    return WorktreeLaunch(mainRepo: mainRepo, path: realpathString(path), name: name, created: true)
+    return WorktreeLaunch(mainRepo: mainRepo, path: opened.path, name: name, created: opened.created)
 }
 
 /// Bare `-w`: choose a worktree. With no existing worktrees, skip straight to naming a new one.
@@ -147,8 +83,12 @@ func resolveWorktree(name providedName: String?) -> WorktreeLaunch {
 /// terminal, or raw mode unavailable) falls back to the numbered stderr prompt. Either way stdout
 /// stays a clean pipe for the exec that follows and stdin belongs to the CLI. `n` prompts for a new
 /// branch name; a cancel, empty input, or EOF exits non-zero rather than guessing.
-private func promptWorktreeName(mainRepo: String, entries: [WorktreeEntry]) -> String {
-    let others = linkedWorktrees(entries).filter { $0.branch != nil }
+private func promptWorktreeName(mainRepo: String) -> String {
+    guard let entries = worktreeEntries(mainRepo: mainRepo) else {
+        warn("git worktree list failed")
+        exit(1)
+    }
+    let others = removableWorktrees(entries)
     if others.isEmpty {
         return promptNewBranchViaTTY()
     }
@@ -336,14 +276,23 @@ func runSetupHook(_ wt: WorktreeLaunch) {
 /// to continue (freshly created, OR an existing worktree - e.g. one made by hand - whose project
 /// slug has no transcript in any home): the caller then suppresses a "continue by default" and
 /// strips a hand-typed --continue/--resume so claude doesn't error out continuing nothing.
-func enterWorktree(name: String?) -> Bool {
-    let wt = resolveWorktree(name: name)
+func enterWorktree(name: String?, openOnly: Bool = false) -> Bool {
+    let wt = resolveWorktree(name: name, openOnly: openOnly)
     recordWorktreeOrigin(wt)
     runSetupHook(wt)
     let (snapshot, _) = loadSnapshot()
     let homes = sharedMemoryHomes(snapshot)
     ensureSharedMemory(wt, homes: homes)
     let hasConversation = worktreeHasTranscript(slug: projectSlug(forCwd: wt.path), homes: homes)
+    // The setup hook ran user code since the lookup: `open` enters only what is still registered
+    // at the same path with its directory in place, and creates nothing in its place.
+    if openOnly {
+        let again = gitWorktreeRevalidateOpen(mainRepo: wt.mainRepo, branch: wt.name, expected: wt.path)
+        guard again.kind.isEmpty else {
+            warn(worktreeRefusalText(again, branch: wt.name))
+            exit(1)
+        }
+    }
     if chdir(wt.path) != 0 {
         warn("cannot enter worktree \(wt.path): \(String(cString: strerror(errno)))")
         exit(1)

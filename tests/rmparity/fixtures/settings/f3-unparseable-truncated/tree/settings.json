@@ -1,0 +1,1 @@
+{"hooks": {"Notification": [{"hooks": [{"command": "/usr/local/bin/tally hook-notify claude"}

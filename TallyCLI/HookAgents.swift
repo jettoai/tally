@@ -45,6 +45,11 @@ func runHookAgents(args: [String]) -> Int32 {
         appendHandoffLine(dropped, to: handoffLog)
         return 0
     }
+    // The window's state judge reads its background roster off this log (HookEventLog.swift).
+    if let line = hookEventLogLine(payload, registered: args.first, at: now,
+                                   child: supervisedChildStamp(supervisor: pid)) {
+        appendHookEventLog(line, pid: supervisor)
+    }
     let claudeCode = ProcessInfo.processInfo.environment[claudeCodeExecPathVariable]
     // THE ROSTER LANDS FIRST, AND THE BOUNDARY IS WHAT PUBLISHES THE PAIR. This ordering is a fix
     // (codex review of d21f2e0, P1): the boundary used to be written first, on the reasoning that

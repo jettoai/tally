@@ -16,7 +16,8 @@ import Foundation
 /// "You've hit your session limit · resets …" (the 5-hour window), "You've hit your weekly limit ·
 /// resets …", and "You've reached your Fable 5 limit. Run /usage-credits …" (a model tier). The
 /// first two name their window; the third names a model instead, which is why `model` is the
-/// fallback rather than a phrase of its own.
+/// fallback rather than a phrase of its own. 2.1.332 renamed the first to "You've hit your 5-hour
+/// limit · resets …" (read off its binary; no live sample yet), so both spellings name `session`.
 enum CapScope: String, Equatable {
     case session
     case weekly
@@ -32,7 +33,7 @@ enum CapScope: String, Equatable {
 /// no credit spent on it.
 func capScope(ofBody body: String) -> CapScope {
     let text = body.lowercased()
-    if text.contains("session limit") { return .session }
+    if text.contains("session limit") || text.contains("5-hour limit") { return .session }
     if text.contains("weekly limit") { return .weekly }
     return .model
 }
@@ -97,4 +98,10 @@ func limitResetSignal(inLine line: Substring) -> LimitResetOutcome? {
 /// Every phrase in `LimitResetPhrase` is covered by at least one entry here, and the suite asserts
 /// that pairing rather than trusting this comment (tests/limitreset).
 let limitResetPrefilter = ["session limit", "Session limit", "session-limit", "limit-reset",
-                           "Weekly reset", "Unknown command"]
+                           "Weekly reset", "Unknown command",
+                           // 2.1.332: the 5-hour wording and the granted-resets family.
+                           "5-hour limit", "Reset used", "reset day stays",
+                           "Couldn't reset your limits", "confirm the reset", "confirm your reset",
+                           "No reset to use", "you're still at your", "reset was already used",
+                           "already being reset", "left · use by", "None of your resets",
+                           "reset can't be used", "doesn't refill your", "reset went through"]

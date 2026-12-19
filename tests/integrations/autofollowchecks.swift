@@ -147,6 +147,83 @@ func runAutoFollowChecks(tmp: URL) throws {
             "deliverable: { quotaKnockCLIDeliverable() && cliToolIsAppManaged() }").count - 1
               == IntegrationsStore.autoFollowComponents.count)
 
+    // MARK: a settings.json nobody could read is not an answer (4th report on the receipt family)
+
+    // The same status the pane shows, as the launch pass reads it, over a REAL file. A disk-backed
+    // detector feeds the real planner, and the handled list is folded exactly as the launch folds it.
+    func launch(_ file: URL, handled: [String]) -> (plan: Plan, handled: [String]) {
+        let shown = IntegrationsStore.detectKnockHooks(discovered: [file], remembered: [])
+        let status = IntegrationsStore.knockHookAutoFollowStatus(shown, discovered: [file], remembered: [])
+        let plan = IntegrationsStore.autoFollowPlan(
+            [Candidate(component: knock, status: status, deliverable: true)],
+            manifest: authorized, handled: handled, isUnshipped: false, isDemo: false)
+        return (plan, plan.settle.reduce(handled) { IntegrationsStore.autoFollowRecorded($1, in: $0) })
+    }
+    func canOpen(_ file: URL) -> Int32 {
+        let fd = open(file.path, O_RDONLY)
+        if fd >= 0 { close(fd); return 0 }
+        return errno
+    }
+    let lockedHome = tmp.appendingPathComponent("autofollow-locked")
+    try FileManager.default.createDirectory(at: lockedHome, withIntermediateDirectories: true)
+    let locked = lockedHome.appendingPathComponent("settings.json")
+    try Data("{}".utf8).write(to: locked)
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: locked.path) }
+    check("S-U0: the fixture really is unreadable (open says EACCES)", canOpen(locked) == EACCES)
+    let first = launch(locked, handled: [])
+    check("S-U1: the pane still says broken for an unreadable file",
+          IntegrationsStore.detectKnockHooks(discovered: [locked], remembered: [])
+              == .broken(L("Not installed for every account")))
+    check("S-U1: …but the launch pass defers: no install, no settle, nothing recorded",
+          first.plan == Plan() && first.handled.isEmpty)
+    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: locked.path)
+    let second = launch(locked, handled: first.handled)
+    check("S-U2: once readable it is known not installed, and the next launch installs",
+          IntegrationsStore.detectKnockHooks(discovered: [locked], remembered: []) == .notInstalled
+              && second.plan == Plan(install: [knock], settle: []))
+    for (label, body) in [("bad JSON", "{ nope"), ("a non-object", "[1]")] {
+        let file = tmp.appendingPathComponent("autofollow-\(label.replacingOccurrences(of: " ", with: "-")).json")
+        try Data(body.utf8).write(to: file)
+        check("S-U3: \(label) is deferred", launch(file, handled: []).plan == Plan())
+        try Data("{}".utf8).write(to: file)
+        check("S-U3: …and installs once it is repaired", launch(file, handled: []).plan.install == [knock])
+    }
+    let absent = tmp.appendingPathComponent("autofollow-absent.json")
+    let empty = tmp.appendingPathComponent("autofollow-empty.json")
+    try Data().write(to: empty)
+    let plain = tmp.appendingPathComponent("autofollow-plain.json")
+    try Data(#"{"theme":"dark"}"#.utf8).write(to: plain)
+    check("S-U4: a missing, empty, or readable file without ours installs",
+          [absent, empty, plain].allSatisfy { launch($0, handled: []).plan.install == [knock] })
+    // A readable file is still judged on its word, and only settled: a single quota event (half), an
+    // older install, and the current one are all "already there", so a user's Remove stays respected.
+    let half = tmp.appendingPathComponent("autofollow-half.json")
+    try IntegrationsStore.upsertKnockHooks(in: half)
+    let current = tmp.appendingPathComponent("autofollow-current.json")
+    try IntegrationsStore.upsertKnockHooks(in: current)
+    _ = try IntegrationsStore.editSettings(half) {
+        IntegrationsStore.settingsWithoutKnockHook($0, event: "PostToolUse")
+    }
+    check("S-U6: a readable half registration and a current install are only settled",
+          launch(half, handled: []).plan == Plan(install: [], settle: [knock])
+              && launch(current, handled: []).plan == Plan(install: [], settle: [knock]))
+    // The remembered-only path that cannot be read, and a current account beside an unreadable one.
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
+    check("S-U5: a remembered-only unreadable path defers",
+          IntegrationsStore.knockHookSettingsUnreadable(discovered: [], remembered: [locked.path]))
+    check("S-U5: …and so does an unreadable account beside a current one",
+          IntegrationsStore.knockHookSettingsUnreadable(discovered: [current, locked], remembered: [])
+              && IntegrationsStore.knockHookAutoFollowStatus(
+                    IntegrationsStore.detectKnockHooks(discovered: [current, locked], remembered: []),
+                    discovered: [current, locked], remembered: []) == nil)
+    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: locked.path)
+    check("S-U5: …and that account, once readable and known missing, is settled as broken",
+          IntegrationsStore.knockHookAutoFollowStatus(
+              IntegrationsStore.detectKnockHooks(discovered: [current, locked], remembered: []),
+              discovered: [current, locked], remembered: [])
+              == .broken(L("Not installed for every account")))
+
     // MARK: reading the manifest as a whole
 
     let manifestFile = tmp.appendingPathComponent("autofollow-manifest.json")

@@ -199,12 +199,14 @@ check("the figure agrees with the bar it sits beside",
 // invariant, the same technique the supervisor suite uses for its call-site rules. Run from the repo
 // root (run-statusline-tests.sh cds there), and a missing file FAILS rather than quietly passing.
 let statusSource = (try? String(contentsOfFile: "TallyCLI/main.swift", encoding: .utf8)) ?? ""
-check("the status source is readable from the status line checks", !statusSource.isEmpty)
+// runStatus moved out of main.swift to StatusCommand.swift at the 500-line cap, so the figures it prints are read there.
+let statusRunSource = (try? String(contentsOfFile: "TallyCLI/StatusCommand.swift", encoding: .utf8)) ?? ""
+check("the status source is readable from the status line checks", !statusSource.isEmpty && !statusRunSource.isEmpty)
 check("`tally status` prints the same pool figure",
-      statusSource.contains("poolRemainingFigure(remaining: pool.remaining, capacity: pool.capacity)"))
-check("and the same pool label", statusSource.contains("poolLabel(pool.poolName)"))
+      statusRunSource.contains("poolRemainingFigure(remaining: pool.remaining, capacity: pool.capacity)"))
+check("and the same pool label", statusRunSource.contains("poolLabel(pool.poolName)"))
 check("with no accounts'-worth formatting left in either CLI source",
-      !statusSource.contains("%.1f/%d") && !lineSource.contains("%.1f/%d"))
+      !statusSource.contains("%.1f/%d") && !statusRunSource.contains("%.1f/%d") && !lineSource.contains("%.1f/%d"))
 // The machine-readable side is deliberately untouched: `status --json` carries the pool's raw
 // `remaining` and `capacity` in account-week units, which is a versioned additive contract scripts
 // read (pinned in tests/statusjson). A display change must never reach through to it.
@@ -220,16 +222,14 @@ check("the JSON report formats no percentages of its own",
 // to be all they got: nothing on screen said the binary had any other command, and the list existed
 // only behind a word you had to already know (Albert, 2026-08-10). Asserted through the source for
 // the reason the section above gives: the human surface prints and returns nothing.
-// Ends at the dispatch rather than at `func runResume(`, which is where it used to end: resume
-// moved to ResumeCommand.swift when main.swift reached the 500-line cap (2026-08-13), and an anchor
-// that is no longer in this file makes the slice empty, which passes nothing and fails everything.
-let statusBody = statusSource.range(of: "func runStatus(").flatMap { start in
-    statusSource.range(of: "// MARK: - Entry").map { end in
-        String(statusSource[start.lowerBound ..< end.lowerBound])
-    }
+// Runs from the function to the end of StatusCommand.swift, which holds nothing else: the dispatch
+// that calls it stays in main.swift and is checked against statusSource. An anchor that is no longer
+// in the file makes the slice empty, which passes nothing and fails everything, so it is asserted present.
+let statusBody = statusRunSource.range(of: "func runStatus(").map { start in
+    String(statusRunSource[start.lowerBound...])
 } ?? ""
 check("the status command is readable on its own", statusBody.contains("func runStatus("))
-check("…and the slice stopped at the next thing rather than swallowing the file",
+check("…and the slice holds the function alone, not the dispatch that calls it",
       !statusBody.contains("case \"status\", nil:"))
 // A LINE THAT IS THE STATEMENT, not a line that mentions it: the first version of this check asked
 // whether the text appeared anywhere in the function, and a mutation that commented the print out
@@ -290,9 +290,9 @@ for command in Set(documented).sorted() {
 // subcommand exists (the self-update's `__resupervise` probe among them) needs the second.
 check("help is a command of its own, answering on stdout with a zero exit",
       statusSource.contains("case \"help\", \"--help\", \"-h\":")
-          && statusSource.contains("    print(tallyUsage)\n    exit(0)"))
+          && statusSource.contains("    print(tallyCompactUsage)\n    exit(0)"))
 check("…while a word this binary does not know is still an error on stderr",
-      statusSource.contains("default:\n    warn(tallyUsage)\n    exit(2)"))
+      statusSource.contains("default:\n    warn(\"tally: unknown command. See 'tally help'.\")\n    exit(2)"))
 
 // MARK: - Zero accounts: the app is up but has published no snapshot (B-3749#P5)
 

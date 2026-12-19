@@ -62,6 +62,16 @@ struct AccountActionsMenu: View {
     /// provider's main home); this view only draws it.
     var stopSharing: (() -> Void)?
 
+    private static func reasonText(_ reason: FfiReadUnavailable) -> String {
+        switch reason {
+        case .demo: L("Not available with demo data")
+        case .ambiguousTarget: L("More than one account matches this row")
+        case .disabled: L("Disabled")
+        case .signedOut: L("Signed out")
+        case .sharedLoginDuplicate: L("Shares another home's login, counted once")
+        }
+    }
+
     @ViewBuilder
     var body: some View {
         if let rename {
@@ -82,11 +92,19 @@ struct AccountActionsMenu: View {
             Button(L("Move down")) { moveDown?() }.disabled(moveDown == nil)
             Divider()
         }
+        // Reads this one account (the row's Retry path): other rows and the header's full refresh
+        // are untouched, a press while its read is out folds into it, and the row says Reading…
+        // or Waiting for a Claude read slot while it runs. Greyed with the reason when it cannot.
+        let readability = UsageStore.shared.readAvailability(accountID)
+        Button(L("Update this account")) { UsageStore.shared.retryAccount(accountID, operation: .update) }
+            .disabled(!readability.available)
+            .help(readability.reason.map(Self.reasonText) ?? "")
         Button(L("Renew login…")) {
             guard let home else { return }
             RenewLoginStore.shared.renew(accountID: accountID, providerID: providerID,
                                          label: label, home: home)
         }
+        .help(RenewLoginStore.shared.unavailableReason(accountID: accountID, providerID: providerID, home: home) ?? "")
         .disabled(!RenewLoginStore.shared.canRenew(accountID: accountID, providerID: providerID,
                                                    home: home))
         Button(L("Open config folder")) {

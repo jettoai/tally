@@ -89,7 +89,8 @@ func updateCodex(_ codex: String, to latest: String, home: String,
     guard let status = run.status else { return fail("codex update could not start") }
     guard status == 0 else { return fail("codex update exited with status \(status)") }
     // rc 0 alone is not proof: a package manager that finds nothing to do also exits 0.
-    guard let after = codexInstalledVersion(codex) else { return fail("could not read the installed codex version") }
+    // The remembered form, so the record `tally interrupt` checks follows the file the update just replaced.
+    guard let after = codexInstalledVersionRemembered(codex) else { return fail("could not read the installed codex version") }
     guard !codexIsNewer(latest, than: after) else {
         // Stamped from before the update ran, so the next hourly check finds the hour already over.
         save(CodexUpdateAttempt(version: latest, failedAt: begun, reached: after))
@@ -139,6 +140,8 @@ private func codexInstalledVersion(_ codex: String) -> String? {
     process.standardInput = FileHandle.nullDevice
     process.standardError = FileHandle.nullDevice
     let pipe = Pipe()
+    let reader = pipe.fileHandleForReading
+    defer { try? reader.close() }
     process.standardOutput = pipe
     guard (try? process.run()) != nil else { return nil }
     let deadline = Date().addingTimeInterval(10)

@@ -36,19 +36,23 @@ extension PopoverRootView {
 
     func providerCardHeader(_ providerID: String, count: Int) -> some View {
         let foldable = pooledProviderIDs.contains(providerID)
-        let toggle = { if foldable { settings.toggleCollapsed(providerID) } }
+        let toggle = { if foldable { toggleGroup(providerID) } }
         let summary = ringSummary(providerID)
         let pool = summary.flatMap(ringPool)
-        let chip = summary.flatMap { s in pool.flatMap { paceChip(s, $0) } }
+        let ring = pool.map { poolRing(providerID, $0) }
+        let pace = summary.flatMap { s in pool.flatMap { paceChip(s, $0) } }
         let forced = TallyTooltip.previewForced(.fleet)
             && providerID == fleetSummaries.first(where: { !displayedPools($0).isEmpty })?.providerID
         // The chip slot goes to the advisor's tag when it has something to say, else to the pace
         // verdict; when the tag has it, the pace verdict drops to the second line in its own colour.
         let advisor = hasAdvisorTag(providerID)
+        // A plan can run dry while the weighted total still covers demand. Keep the
+        // plan warning visible without a conflicting all-clear for the whole provider.
+        let chip = advisor && pace?.state == .green ? nil : pace
         let hasExtras = (advisor && chip != nil) || hasLaunchChip(providerID)
         return HStack(alignment: .center, spacing: 12) {
-            if let summary, let pool {
-                poolRing(providerID, pool)
+            if let summary, let ring {
+                ring
                     .contentShape(Rectangle())
                     .windowDragOrTap(toggle)
                     .onTapGesture(perform: toggle)
@@ -57,10 +61,12 @@ extension PopoverRootView {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 7) {
                     HStack(spacing: 7) {
-                        ProviderIconView(providerID: providerID, size: 14,
-                                         tintOverride: PanelStyle.brand(providerID))
+                        if ring == nil {
+                            ProviderIconView(providerID: providerID, size: 16, tintOverride: EdgePalette.identity(providerID))
+                        }
                         Text(ProviderCatalog.displayName(for: providerID))
-                            .font(PanelStyle.font(14.5, 650))
+                            .font(.system(size: 16, weight: .semibold))
+                            .tracking(-0.35)
                             .foregroundStyle(PanelStyle.text)
                             .lineLimit(1)
                             // A long pill beside it takes the room from the count, never from the name.
@@ -82,7 +88,9 @@ extension PopoverRootView {
                         .onTapGesture(perform: toggle)
                         // The spacer yields last: the pill takes the room it needs before the gap does.
                         .layoutPriority(-1)
-                    if advisor { advisorTag(providerID, large: true) } else if let chip { StatusChip(text: chip.text, state: chip.state) }
+                    if advisor { advisorTag(providerID, large: true) } else if let chip {
+                        Text(chip.text).font(PanelStyle.font(11.5, 500)).foregroundStyle(paceInk(chip.state)).lineLimit(1)
+                    }
                     if foldable {
                         // foldChevron is a bare image: each caller wraps it in its own hit area.
                         foldChevron(providerID, tint: PanelStyle.text2)
@@ -106,8 +114,9 @@ extension PopoverRootView {
                     }
                 }
             }
+            if let ring { ring.total }
         }
-        .padding(EdgeInsets(top: 10, leading: PanelStyle.cardPadH, bottom: 8, trailing: PanelStyle.cardPadH))
+        .padding(EdgeInsets(top: 12, leading: PanelStyle.cardPadH, bottom: 8, trailing: PanelStyle.cardPadH))
     }
 
     /// The pace verdict's word when it drops to the second line: the skin's own warning, low and
@@ -122,19 +131,19 @@ extension PopoverRootView {
 
     /// The ring: the weekly pool's share, in the Used/Left mode the rest of the panel is in, wearing
     /// its state's colour from the one meter palette.
-    private func poolRing(_ providerID: String, _ pool: FleetPool) -> some View {
+    private func poolRing(_ providerID: String, _ pool: FleetPool) -> PoolRingView {
         let used = settings.displayMode == .used
         // A pool of plans with an unpublished multiple has no figure: an empty dashed ring, never
         // the unweighted placeholder average.
         guard let shown = PoolWeighting.ringShare(pool, used: used), let average = pool.combinedAverage else {
             return PoolRingView(fraction: 0, severity: .unknown, figure: PoolWeighting.noFigure,
-                                caption: L("No total").uppercased(), dashed: true)
+                                providerID: providerID, caption: L("No total"), dashed: true)
         }
         let severity = MetricSeverity.fromUsedPercent(100 - average)
         let caption = severity == .exhausted ? L("Used up") : (used ? L("Used") : L("Left"))
         return PoolRingView(fraction: shown / 100, severity: severity,
                             figure: "\(Int(shown.rounded()))%",
-                            caption: caption.uppercased())
+                            providerID: providerID, caption: caption)
     }
 
     /// Which pool the ring shows and its next refill, ticking a minute at a time like every other
@@ -151,7 +160,8 @@ extension PopoverRootView {
                 .font(PanelStyle.font(11.5, 400))
                 .foregroundStyle(PanelStyle.text2)
                 // The reason a pool cannot be combined is a sentence, which an English card would clip.
-                .lineLimit(pool.weightUnknown ? 2 : 1)
+                .lineLimit(pool.weightUnknown ? nil : 2)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

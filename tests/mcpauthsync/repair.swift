@@ -84,7 +84,7 @@ private func damageRepairItem(_ value: Data) -> OSStatus {
 func checkTheKeychainRepair() {
     let repair = source("TallyCLI/KeychainPartitionRepair.swift")
     let sync = source("TallyCLI/MCPAuthSync.swift")
-    let supervisor = source("TallyCLI/Supervisor.swift")
+    let supervisor = source("TallyCLI/SupervisorChild.swift")
 
     do {
         // THE SWEEP'S MOTHER SET, asserted off the source because calling it would rewrite the real

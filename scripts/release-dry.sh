@@ -1,7 +1,7 @@
 #!/bin/bash
 # A dry run of the release assembly: Release builds of the app and the CLI, the CLI copied into the
-# bundle, and the overlay bundle check. No Developer ID signing, notarization, Sentry upload,
-# 1Password access or push.
+# bundle, the overlay bundle check, and an advisory release notes preview. No Developer ID signing,
+# notarization, Sentry upload, 1Password access or push.
 # Usage: scripts/release-dry.sh [--with-overlay]
 #   default: built from a copy of the git-tracked files (scripts/stage-public-tree.sh) and checked
 #            for the overlay's absence, as a public release is.
@@ -24,6 +24,23 @@ else
   if [ -s overlay/bundle-markers ]; then cp overlay/bundle-markers build/overlay-markers; fi
   SRC=$(scripts/stage-public-tree.sh)
   echo "    building from $SRC"
+fi
+
+# Release notes preview: what the real release would run (assemble, verify, coverage, render) for the
+# next patch version, against the last published tag. Advisory: a dry run never fails on it, but the
+# rc is printed because a real release stops on anything but 0 (1 = content or coverage, 2 = prerequisite).
+echo "==> release notes preview (advisory)"
+NEXT=$(sed -n 's/.*MARKETING_VERSION: "\([0-9]*\.[0-9]*\)\.\([0-9]*\)".*/\1 \2/p' project.yml | awk '{print $1 "." $2 + 1}')
+[ -n "$NEXT" ] || { echo "no MARKETING_VERSION in project.yml" >&2; exit 1; }
+notes_rc=0
+OUT=$(RN_PREVIEW_HTML=build/dry-notes.html scripts/release-notes-check.sh --preview "$NEXT" 2>&1) || notes_rc=$?
+printf '%s\n' "$OUT" | tail -3
+echo "    public release notes preview for $NEXT: rc=$notes_rc"
+if [ "$MODE" = overlay ] && [ -f overlay/scripts/release-notes-check.sh ]; then
+  notes_rc=0
+  OUT=$(TALLY_TREE="$PWD" bash overlay/scripts/release-notes-check.sh --preview "$NEXT" 2>&1) || notes_rc=$?
+  printf '%s\n' "$OUT" | tail -3
+  echo "    overlay release notes preview for $NEXT: rc=$notes_rc"
 fi
 
 export PATH="$HOME/.cargo/bin:$PATH"

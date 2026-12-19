@@ -7,7 +7,11 @@ func runCodexStartChecks() {
     check("an exact resume argument vector gains one initialization prompt",
           initialized.count == resumed.count + 2 && initialized.prefix(resumed.count) == resumed[...]
           && initialized[resumed.count] == "--" && initialized.last?.contains("TALLY_SESSION_READY") == true)
-    for args in [["resume", resumedID, "my prompt"], ["resume", resumedID, "--", "my prompt"],
+    check("the initialization prompt scopes itself to its own message",
+          initialized.last.map { $0.contains("for this message only") && $0.contains("ends with your reply") } == true)
+    for args in [["resume", resumedID, "-i", "fixture.png"], ["resume", resumedID, "-ifixture.png"],
+                 ["resume", resumedID, "--remote=ws://localhost:9999"],
+                 ["resume", resumedID, "my prompt"], ["resume", resumedID, "--", "my prompt"],
                  ["resume", resumedID, "--", "--"], ["resume", resumedID, "--", ""],
                  ["resume", "--last"], ["resume"], ["resume", "named-thread"],
                  ["resume", resumedID, "--remote", "ws://localhost:9999"],

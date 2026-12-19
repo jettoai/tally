@@ -104,7 +104,7 @@ func runSessionSendChecks() {
     // namespace text is built from each verb's own first line rather than typed a third time: a
     // verb added without a line here would be a command nothing tells anybody about.
     let sendSynopsis = "tally session send [<text>] "
-        + "[--session <pid> | --project <dir-or-name> [--provider claude|codex]]"
+        + "[--session <pid> | --project <dir-or-name> [--provider claude|codex] | --target <address-or-name>]"
     check("the usage text documents the verbs that exist",
           sessionSendUsage.contains(sendSynopsis)
               && !sessionSendUsage.contains("--submit")
@@ -127,90 +127,74 @@ func runSessionSendChecks() {
 
     // MARK: - One send at a time at one address
 
-    // One address holds one send, so a second one written while the first is still in flight lands
-    // ON it: the first caller then waits for something that exists nowhere, is told nobody answered,
-    // and nothing on either end records that an instruction was dropped (codex review of 18b3174).
-    // So the second caller is refused instead.
+    // One address holds one send, so a second one written while the first is still in flight lands ON it:
+    // the first caller then waits for something that exists nowhere and nothing records that an
+    // instruction was dropped (codex review of 18b3174). So the second caller is refused instead. The
+    // question is asked by publishing (`enqueue_vacant`, one step under the directory lock), so each
+    // check below sends a probe line `seconds` after t0: nil when it was published (and is taken back),
+    // else the sentence the second caller is told.
     let busyKey = "9301"
+    func probe(_ seconds: TimeInterval) -> String? {
+        let at = t0.addingTimeInterval(seconds)
+        let line = SessionInputRequest(epoch: Int(at.timeIntervalSince1970 * 1000), text: "probe")
+        guard let queued = try? writeSessionInputExact(line, sessionKey: busyKey, dir: dir, now: at) else { return "failed" }
+        if queued.result == .written {
+            clearSessionInputRequest(sessionKey: busyKey, dir: dir)
+            return nil
+        }
+        return queued.busyMessage ?? "busy"
+    }
+    func holdsRequest(_ said: String?) -> Bool { said?.contains("already has a line waiting") == true }
+    func holdsAnswer(_ said: String?) -> Bool { said?.contains("has not been collected yet") == true }
     let occupant = request("first")
-    check("an address with nothing at it is free",
-          sessionInputOccupant(sessionKey: busyKey, dir: dir, now: t0.addingTimeInterval(1)) == nil)
+    check("an address with nothing at it is free", probe(1) == nil)
     try? writeSessionInputRequest(occupant, sessionKey: busyKey, dir: dir)
-    check("…a request still inside its life occupies it",
-          sessionInputOccupant(sessionKey: busyKey, dir: dir, now: t0.addingTimeInterval(1))
-              == .request(occupant))
-    // A husk does NOT occupy it: the supervisor refuses it the next time it looks, and treating it
-    // as an occupant would take the address away over a caller killed mid-wait.
-    check("…and one past its life does not",
-          sessionInputOccupant(sessionKey: busyKey, dir: dir,
-                               now: t0.addingTimeInterval(sessionInputQueuedLife + 1)) == nil)
-    // THE TWO CLOCKS ARE ONE NUMBER, which is what the 2026-08-18 rework had to keep true on both
-    // sides: the supervisor holds a queued request for `sessionInputQueuedLife`, so an address
-    // freed any sooner than that would let a second caller write over a line that is pending and
-    // healthy - the overwrite this whole type exists to refuse.
+    check("…a request still inside its life occupies it", holdsRequest(probe(1)))
+    // A husk does NOT occupy it: the supervisor refuses it the next time it looks, and treating it as an
+    // occupant would take the address away over a caller killed mid-wait.
+    check("…and one past its life does not", probe(sessionInputQueuedLife + 1) == nil)
+    // THE TWO CLOCKS ARE ONE NUMBER: the supervisor holds a queued request for `sessionInputQueuedLife`, so
+    // an address freed any sooner would let a second caller write over a line that is pending and healthy.
+    try? writeSessionInputRequest(occupant, sessionKey: busyKey, dir: dir)
     check("…and it is occupied for exactly as long as the supervisor will still act on it",
-          sessionInputOccupant(sessionKey: busyKey, dir: dir,
-                               now: t0.addingTimeInterval(sessionInputQueuedLife - 1))
-              == .request(occupant)
-              && !sessionInputExpired(epoch: occupant.epoch,
-                                      now: t0.addingTimeInterval(sessionInputQueuedLife - 1))
-              && sessionInputExpired(epoch: occupant.epoch,
-                                     now: t0.addingTimeInterval(sessionInputQueuedLife + 1)))
-    let busy = sessionInputBusyRefusal(.request(occupant), sessionKey: busyKey,
-                                       now: t0.addingTimeInterval(20))
+          holdsRequest(probe(sessionInputQueuedLife - 1))
+              && !sessionInputExpired(epoch: occupant.epoch, now: t0.addingTimeInterval(sessionInputQueuedLife - 1))
+              && sessionInputExpired(epoch: occupant.epoch, now: t0.addingTimeInterval(sessionInputQueuedLife + 1)))
+    let busy = probe(20) ?? ""
     check("the second caller is told nothing was queued, and how long the first one has left",
           busy.contains(busyKey) && busy.contains("nothing was queued")
               && busy.contains("\(Int(sessionInputQueuedLife) - 20)s"))
-    // AND IT DESCRIBES A QUEUE RATHER THAN A DEADLINE, since that is what the first line is in
-    // now: telling this caller to "wait for it to expire" would be telling it to wait out the one
-    // ending nobody wants.
     check("…and it says what will happen to that line rather than only when it dies",
           busy.contains("out of its own turn"))
-    // TELLABLE APART FROM A GATE REFUSAL, which is the point of wording it separately: those mean
-    // "the session was busy or silent, this may work later", and this one means "your text was
-    // never queued at all, because something else is already using this address".
     check("…and it does not read like one of the gate's refusals",
           !busy.contains("never reached a moment") && !busy.contains("never reported"))
+    check("…and the refused sender wrote nothing over the first line",
+          readSessionInputRequest(sessionKey: busyKey, dir: dir) == occupant)
     clearSessionInputRequest(sessionKey: busyKey, dir: dir)
 
-    // THE OTHER HALF OF A SEND'S LIFE, which is the state this check used to be blind to: the
-    // supervisor writes the answer and then unlinks the request, so between two of the first
-    // caller's 250ms polls the address holds an answer and NO request. Reading that as empty is
-    // what let the next caller delete a delivery report for text that was already typed, leaving
-    // the first caller to time out and reasonably send the same line again (codex review of
-    // 3c37831).
+    // THE OTHER HALF OF A SEND'S LIFE: the supervisor writes the answer and then unlinks the request, so
+    // between two of the first caller's polls the address holds an answer and NO request. Reading that as
+    // empty let the next caller delete a delivery report for text that was already typed (codex review of 3c37831).
     let servedAnswer = SessionInputResult(epoch: epoch(0), outcome: "submitted", detail: nil)
     writeSessionInputResult(servedAnswer, sessionKey: busyKey, dir: dir)
     check("an answer nobody has collected yet occupies the address, with no request in sight",
-          readSessionInputRequest(sessionKey: busyKey, dir: dir) == nil
-              && sessionInputOccupant(sessionKey: busyKey, dir: dir,
-                                      now: t0.addingTimeInterval(1)) == .answer(servedAnswer))
-    // AND IT IS LIVE FOR THE CALLER'S WAIT RATHER THAN THE REQUEST'S LIFE, which since 2026-08-18
-    // means an answer is normally the SHORTER of the two - the reverse of the arrangement this
-    // check was written under, and right for the same reason it was right then: what makes an
-    // answer collectable is somebody standing at the address, and every caller now leaves after six
-    // seconds. This one names no wait at all (a CLI that predates the field), so it is charged the
-    // longest wait anybody ever made.
+          readSessionInputRequest(sessionKey: busyKey, dir: dir) == nil && holdsAnswer(probe(1))
+              && readSessionInputResult(sessionKey: busyKey, dir: dir) == servedAnswer)
+    // It is live for the caller's wait rather than the request's life. This one names no wait at all (a CLI
+    // that predates the field), so it is charged the longest wait anybody ever made.
     check("…for as long as the caller that asked for it said it would wait",
-          sessionInputOccupant(sessionKey: busyKey, dir: dir,
-                               now: t0.addingTimeInterval(sessionInputWaitSeconds - 1))
-              == .answer(servedAnswer))
+          holdsAnswer(probe(sessionInputWaitSeconds - 1)))
     check("…and past that it is a husk like any other, whatever the request's own life is",
-          sessionInputOccupant(sessionKey: busyKey, dir: dir,
-                               now: t0.addingTimeInterval(sessionInputWaitSeconds + 1)) == nil
-              && sessionInputWaitSeconds < sessionInputQueuedLife)
-    // A REQUEST OUTRANKS AN ANSWER when both are there (a newer send served while an older answer
-    // sits uncollected): what the caller is told should name the thing that has not happened yet.
+          probe(sessionInputWaitSeconds + 1) == nil && sessionInputWaitSeconds < sessionInputQueuedLife
+              && readSessionInputResult(sessionKey: busyKey, dir: dir) == nil)
+    // A REQUEST OUTRANKS AN ANSWER when both are there: what the caller is told should name the thing
+    // that has not happened yet.
+    writeSessionInputResult(servedAnswer, sessionKey: busyKey, dir: dir)
     try? writeSessionInputRequest(request("second", at: 1), sessionKey: busyKey, dir: dir)
     check("…and a request present alongside an answer is what the address is said to hold",
-          sessionInputOccupant(sessionKey: busyKey, dir: dir, now: t0.addingTimeInterval(2))
-              == .request(request("second", at: 1)))
+          holdsRequest(probe(2)))
     clearSessionInputRequest(sessionKey: busyKey, dir: dir)
-    let uncollected = sessionInputBusyRefusal(.answer(servedAnswer), sessionKey: busyKey,
-                                              now: t0.addingTimeInterval(20))
-    // The two wordings differ because what the caller should do differs: one is "wait, it will be
-    // served or expire", the other is "somebody's delivery report is sitting here and the text is
-    // already in the session".
+    let uncollected = probe(20) ?? ""
     check("an uncollected answer is refused in its own words, naming the outcome and the wait left",
           uncollected.contains(busyKey) && uncollected.contains("nothing was queued")
               && uncollected.contains("submitted")
@@ -220,39 +204,36 @@ func runSessionSendChecks() {
           !uncollected.contains("never reached a moment") && !uncollected.contains("never reported"))
     clearSessionInputResult(sessionKey: busyKey, dir: dir)
 
-    // AN ANSWER NOBODY IS WAITING FOR IS NOT AN OCCUPANT, which is the other end of the same rule.
-    // Every caller now leaves after `sessionInputGraceSeconds` by design, so the receipt written
-    // when the line is finally typed lands at an address with nobody standing at it: charged the
-    // long wait, it shut that address for the rest of two and a half minutes and the next
-    // legitimate send was refused as a duplicate, measured at up to 144s (codex review of
-    // 0c9798b). The caller's own number travels on the request and back on the answer, so the
-    // occupant test can ask how long THAT caller was going to be there.
+    // AN ANSWER NOBODY IS WAITING FOR IS NOT AN OCCUPANT: every caller leaves after `sessionInputGraceSeconds`
+    // by design, so a receipt charged the long wait shut the address for up to 144s (codex review of 0c9798b).
     let selfWait = Int(sessionInputGraceSeconds)
-    let unwatched = SessionInputResult(epoch: epoch(0), outcome: "submitted", detail: nil,
-                                       waitSeconds: selfWait)
+    let unwatched = SessionInputResult(epoch: epoch(0), outcome: "submitted", detail: nil, waitSeconds: selfWait)
     writeSessionInputResult(unwatched, sessionKey: busyKey, dir: dir)
     check("a receipt for a caller that waits six seconds occupies the address for six seconds",
-          sessionInputOccupant(sessionKey: busyKey, dir: dir,
-                               now: t0.addingTimeInterval(TimeInterval(selfWait) - 1))
-              == .answer(unwatched))
-    check("…and is a husk immediately after that, rather than at 150s",
-          sessionInputOccupant(sessionKey: busyKey, dir: dir,
-                               now: t0.addingTimeInterval(TimeInterval(selfWait) + 1)) == nil
-              && sessionInputOccupant(sessionKey: busyKey, dir: dir,
-                                      now: t0.addingTimeInterval(30)) == nil)
-    // The sentence a second caller would see agrees with that clock rather than quoting the long
-    // one, or the refusal would tell them to wait out a wait nobody is making.
-    let shortLeft = sessionInputBusyRefusal(.answer(unwatched), sessionKey: busyKey,
-                                            now: t0.addingTimeInterval(2))
+          holdsAnswer(probe(TimeInterval(selfWait) - 1)))
+    check("…and is a husk immediately after that, rather than at 150s", probe(TimeInterval(selfWait) + 1) == nil)
+    writeSessionInputResult(unwatched, sessionKey: busyKey, dir: dir)
+    check("…also well before the long wait", probe(30) == nil)
+    writeSessionInputResult(unwatched, sessionKey: busyKey, dir: dir)
+    let shortLeft = probe(2) ?? ""
     check("…and the refusal names the time THAT answer has left, not the longest wait",
-          shortLeft.contains("\(selfWait - 2)s")
-              && !shortLeft.contains("\(Int(sessionInputWaitSeconds) - 2)s"))
-    // An answer from a build with no such field is charged the longest wait, which is the behaviour
-    // that stood before the field existed: the fallback is what keeps a mixed pair of builds safe.
+          shortLeft.contains("\(selfWait - 2)s") && !shortLeft.contains("\(Int(sessionInputWaitSeconds) - 2)s"))
+    // An answer from a build with no such field is charged the longest wait, which is the behaviour that
+    // stood before the field existed: the fallback is what keeps a mixed pair of builds safe.
     check("…while an answer that names no wait is judged as it always was",
           sessionInputAnswerLife(unwatched) == TimeInterval(selfWait)
               && sessionInputAnswerLife(servedAnswer) == sessionInputWaitSeconds)
     clearSessionInputResult(sessionKey: busyKey, dir: dir)
+
+    // THE ANSWER'S CALLER IS THE ONLY ONE WHO CLEARS IT: a late caller for an older request leaves a later
+    // line's answer alone (the epoch is checked under the directory lock).
+    let later = SessionInputResult(epoch: epoch(5), outcome: "submitted", detail: nil)
+    writeSessionInputResult(later, sessionKey: busyKey, dir: dir)
+    clearSessionInputAnswer(sessionKey: busyKey, request: request("older"), dir: dir)
+    check("a late caller's clear does not remove the answer of a line published after its own",
+          readSessionInputResult(sessionKey: busyKey, dir: dir) == later)
+    clearSessionInputAnswer(sessionKey: busyKey, request: request("newer", at: 5), dir: dir)
+    check("…and the caller it belongs to does remove it", readSessionInputResult(sessionKey: busyKey, dir: dir) == nil)
 
     // MARK: - Which pid --session may name
 
@@ -337,29 +318,20 @@ func runSessionSendChecks() {
           sessionSupportedActions(pid: ownPid, dir: registry, codexClears: { true }) == ["send", "clear"]
               && sessionSupportedActions(pid: ownPid, dir: registry, codexClears: { false }) == ["send"])
 
-    // Missing terminal metadata is the expected shape of an already-running monitoring-only Codex
-    // session. It must fail closed before a request file exists, with an actionable restart path.
+    // No terminal metadata: an already-running monitoring-only Codex session fails closed. The sentences
+    // and the binding matrix are in rust/crates/session-send/tests/monitoring.rs; this is the real path.
     codex.inputTTY = nil
     try? codex.write(dir: registry)
-    let legacyRefusal = sessionSendRefusal(pid: ownPid, dir: registry)
-    check("a legacy Codex monitor is refused with a restart-required direct-input message",
+    let legacyRefusal = sessionSendRefusalDetail(pid: ownPid, dir: registry)
+    check("a legacy Codex monitor is refused through the Rust capability check, rc 3, no thread id asked for",
           namedSession(ownPid, dir: registry) == .monitoringOnly(ownPid)
-              && legacyRefusal?.contains("restart with the current `tally codex resume <thread-id>`") == true
-              && legacyRefusal?.contains("first turn") == false
+              && legacyRefusal?.exitCode == 3 && legacyRefusal?.kind == .targetUnavailable
+              && legacyRefusal?.message.contains("send its first prompt there") == true
+              && legacyRefusal?.message.contains("<thread-id>") == false
               && sessionSupportedActions(pid: ownPid, dir: registry).isEmpty
               && sessionSupportedActions(pid: ownPid, dir: registry, codexClears: { true }).isEmpty)
-    // B-1706: a bound session in its first native turn already trusts its hooks; restarting loops.
-    let bindingFile = registry.appendingPathComponent(ownPid + ".codex-binding")
-    let stateFile = registry.appendingPathComponent(ownPid + ".state")
-    try? "{}".write(to: bindingFile, atomically: true, encoding: .utf8)
-    try? #"{"state":"working","since":"2026-10-13T15:21:48Z"}"#.write(to: stateFile, atomically: true, encoding: .utf8)
-    let firstTurn = sessionSendRefusal(pid: ownPid, dir: registry)
-    check("a bound Codex session in its first turn is told to wait, not to trust hooks and restart",
-          firstTurn == "This Codex session's first turn is still running; direct input becomes available once it finishes. Nothing was queued.")
-    try? #"{"state":"idle","since":"2026-10-13T15:21:48Z"}"#.write(to: stateFile, atomically: true, encoding: .utf8)
-    check("…a bound session that is not working keeps the restart guidance",
-          sessionSendRefusal(pid: ownPid, dir: registry)?.contains("Trust the installed session hooks") == true)
-    [bindingFile, stateFile].forEach { try? FileManager.default.removeItem(at: $0) }
+    check("the line admission refuses an unbound legacy Codex window with the capability sentence",
+          sendLineAdmission(pid: ownPid, dir: registry.path, text: "hi", isClear: false)?.message.hasPrefix("This Codex window has no verified conversation yet") == true)
     // A malformed or stale registration stays in the same fail-closed family. It cannot be
     // relabelled as Claude merely because the presence marker still belongs to a live process.
     try? Data("broken".utf8).write(to: registry.appendingPathComponent(ownPid + SessionMonitoring.suffix))
@@ -384,23 +356,23 @@ func runSessionSendChecks() {
     // is the only information a CLI behind its supervisor has.
     check("an unfamiliar outcome exits as a refusal and is quoted back",
           sessionInputExitCode(future) == 3
-              && sessionInputMessage(future, sessionKey: "9").contains("\"refused-something-new\""))
+              && said(future, sessionKey: "9").contains("\"refused-something-new\""))
     for outcome in [SessionInputOutcome.submitted, .refusedTooLong, .refusedNotReporting,
                     .refusedExpired, .failedTTY] {
-        let message = sessionInputMessage(SessionInputResult(epoch: 1, outcome: outcome.rawValue,
+        let message = said(SessionInputResult(epoch: 1, outcome: outcome.rawValue,
                                                              detail: "why"),
                                           sessionKey: "9208")
         check("`\(outcome.rawValue)` is worded for the caller, and carries the detail",
               !message.isEmpty && message.contains("(why)"))
     }
     check("the delivered wording names the session that got the text, and says it was sent",
-          sessionInputMessage(SessionInputResult(epoch: 1, outcome: "submitted", detail: nil),
+          said(SessionInputResult(epoch: 1, outcome: "submitted", detail: nil),
                               sessionKey: "9208").contains("sent to session 9208"))
     // A word from a build that still had the composer-only outcome is reported verbatim rather than
     // read as a delivery: this build cannot produce it, and guessing what somebody else meant by it
     // is how a caller is told a line landed when it is sitting in a composer.
     check("…and a build's leftover `injected` is quoted back rather than believed",
-          sessionInputMessage(SessionInputResult(epoch: 1, outcome: "injected", detail: nil),
+          said(SessionInputResult(epoch: 1, outcome: "injected", detail: nil),
                               sessionKey: "9").contains("\"injected\"")
               && sessionInputExitCode(SessionInputResult(epoch: 1, outcome: "injected",
                                                          detail: nil)) == 3)
@@ -541,10 +513,10 @@ func runSessionSendChecks() {
     var writer = SessionStateWriter()
     let published = syncSessionState(&writer, pid: "9210",
                                      project: PickProject(name: "p", path: statedir.path),
-                                     accountID: "claude:.claude", childPid: nil, model: nil,
+                                     accountID: "claude:.claude", childPid: 70001, model: nil,
                                      supervisorVersion: nil,
                                      watcher: &watcher, keyboardBurstAt: nil, dir: statedir,
-                                     now: Date().addingTimeInterval(sessionStateQuietSeconds + 5))
+                                     now: Date().addingTimeInterval(sessionStateQuietSeconds + 5), configHome: testRegistryHome("busy"))
     check("the state a tick publishes is the state it hands the input gate",
           published.state == readSessionState(pid: "9210", dir: statedir)?.supervised)
     // The fixture's transcript was written a moment ago, so this tick is the ordinary mid-turn
@@ -565,10 +537,10 @@ func runSessionSendChecks() {
     var runningWriter = SessionStateWriter()
     let withAgents = syncSessionState(&runningWriter, pid: "9211",
                                       project: PickProject(name: "p", path: running.dir.path),
-                                      accountID: "claude:.claude", childPid: nil, model: nil,
+                                      accountID: "claude:.claude", childPid: 70001, model: nil,
                                       supervisorVersion: nil,
                                       watcher: &runningWatcher, keyboardBurstAt: nil,
-                                      dir: dispatchDir)
+                                      dir: dispatchDir, configHome: testRegistryHome("busy"))
     check("a head with an agent still writing publishes `working`, as the board should show it",
           withAgents.state == .working && withAgents.quiet == .subagentsWriting)
     var agentInput = SessionInputState(sessionKey: "9211", servedEpoch: 0)
@@ -598,10 +570,10 @@ func runSessionSendChecks() {
     var staleWriter = SessionStateWriter()
     let deepInShadow = syncSessionState(&staleWriter, pid: "9212",
                                         project: PickProject(name: "p", path: stale.dir.path),
-                                        accountID: "claude:.claude", childPid: nil, model: nil,
+                                        accountID: "claude:.claude", childPid: 70001, model: nil,
                                         supervisorVersion: nil,
                                         watcher: &staleWatcher, keyboardBurstAt: nil,
-                                        dir: dispatchDir)
+                                        dir: dispatchDir, configHome: testRegistryHome("busy"))
     check("a head at the far edge of the 600s relaunch shadow is still only its subagents writing",
           deepInShadow.state == .working && deepInShadow.quiet == .subagentsWriting)
     check("…so the gate types into it, and the count it would have been refused by is gone",
@@ -662,11 +634,11 @@ func runSessionSendChecks() {
     // this refuses leaves the destination existing and EMPTY between two calls) that no reader can
     // observe after the fact. `tests/statusline` reads main.swift the same way and for the same
     // reason: a surface no unit can reach is still a surface that can rot.
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     check("the poll loop was really read", loop.contains("applySessionInput("))
     if let planners = loop.range(of: "applySessionDirectives("),
        let input = loop.range(of: "applySessionInput("),
-       let execution = loop.range(of: "\n            if let plan {") {
+       let execution = loop.range(of: "\n        if let plan {") {
         // AFTER the planners, or `plan` is read before anything has decided it; BEFORE the
         // execution, because that block is what terminates the child, and typing into a child that
         // is already gone is the other half of the same defect.
@@ -715,7 +687,7 @@ func runSessionSendChecks() {
     // THE SKEW NOTE IS A NOTE, NOT A REFUSAL: said after the request is on disk, so the exit code
     // and the queued line are exactly what they would have been without it. Read off the source
     // because `runSessionSend` cannot be called here - it writes into a live conversation.
-    if let written = command.range(of: "try writeSessionInputRequest("),
+    if let written = command.range(of: "try queuePinnedRequest(request, sessionKey: sessionKey"),
        let note = command.range(of: "if let skew = sessionInputSkewNote(honourability)",
                                 range: written.upperBound ..< command.endIndex) {
         check("the skew note is said after something was queued, and changes no exit code",
@@ -729,24 +701,13 @@ func runSessionSendChecks() {
     check("…off the one honourability reading this command takes",
           command.contains("let honourability = liveRequestHonourability(")
               && command.components(separatedBy: "liveRequestHonourability(").count == 2)
-    if let start = command.range(of: "func runSessionSend("),
-       let occupied = command.range(of: "sessionInputOccupant(sessionKey: sessionKey)",
-                                    range: start.upperBound ..< command.endIndex),
-       let cleared = command.range(of: "clearSessionInputResult(sessionKey: sessionKey)",
-                                   range: start.upperBound ..< command.endIndex),
-       let written = command.range(of: "try writeSessionInputRequest(",
-                                   range: start.upperBound ..< command.endIndex) {
-        check("the command asks whether the address is occupied before it writes to it",
-              occupied.lowerBound < written.lowerBound)
-        // BEFORE THE CLEAR TOO, which is not an ordering detail: that answer file may be the one
-        // the other caller is polling for right now, so taking it away on the way to being refused
-        // would turn its delivery into a timeout.
-        check("…and before it takes away an answer that may be the other caller's",
-              occupied.lowerBound < cleared.lowerBound)
-    } else {
-        check("the command asks whether the address is occupied before it writes to it", false)
-        check("…and before it takes away an answer that may be the other caller's", false)
-    }
+    // ASKED AND PUBLISHED IN ONE STEP: the question, the removal of a husk answer and the write are one
+    // call under the directory lock (`enqueue_vacant`), so the command no longer asks first and writes later.
+    check("the command publishes through the one locked step and no longer asks about the address on its own",
+          command.contains("try queuePinnedRequest(request, sessionKey: sessionKey")
+              && !command.contains("sessionInputOccupant(")
+              && !command.contains("clearSessionInputResult(sessionKey: sessionKey)")
+              && !command.contains("try writeSessionInputRequest("))
     // THE WAIT, read off the source for the same reason: it is a matter of WHICH timeout and WHICH
     // exit the command reaches, and nothing can call `runSessionSend` here without writing into the
     // developer's own conversation. Since 2026-08-18 there is one wait for everybody, and the two
@@ -754,9 +715,12 @@ func runSessionSendChecks() {
     // and running the short one out has to END IN A QUEUED LINE AND EXIT 0 rather than in a
     // failure - a caller told "nobody answered" about a line that is pending and healthy is the
     // defect this whole rework removed from the supervisor's side.
-    check("every caller makes the same short wait, and nobody waits on the long number",
-          command.contains("let life = sessionInputGraceSeconds")
-              && command.contains("let wait = intent.noQueue ? life + sessionInputNoQueueGrace : life")
+    // `--wait` (model only, 1...60 by grammar, refused from the window itself) is the one override.
+    check("every caller makes the same short wait unless it asked for a longer one, and nobody waits on the long number",
+          command.contains("let life = waitFor ?? sessionInputGraceSeconds")
+              && command.contains("let wait = noQueue ? life + sessionInputNoQueueGrace : life")
+              && command.contains("sessionInputRequestSeconds(waitFor: waitFor, noQueue: intent.noQueue)")
+              && command.contains("let wait = seconds.wait")
               && command.contains("timeout: wait,")
               && !command.contains("timeout: sessionInputWaitSeconds"))
     // AND THE SAME NUMBER IS STAMPED ON THE REQUEST, which is what stops the receipt of a send
@@ -764,10 +728,10 @@ func runSessionSendChecks() {
     // since a caller that leaves after six seconds and a receipt judged by 150 is exactly the
     // mismatch that refused the next legitimate send (codex review of 0c9798b).
     check("…and the request carries the wait its caller actually makes",
-          command.contains("text: intent.text, waitSeconds: Int(wait)"))
+          command.contains("text: intent.text, waitSeconds: seconds.waitSeconds"))
     check("…and running out of it queues rather than fails, for both callers",
           command.contains("    case .timedOut:")
-              && command.contains("print(sessionInputQueuedMessage(sessionKey: sessionKey,")
+              && command.contains("let queued = sessionInputQueuedMessage(sessionKey: sessionKey,")
               && !command.contains("sessionInputTimeoutMessage("))
     // THE MARKER STILL DECIDES ONE THING, and only one: whether the supervisor being waited on is
     // this process's own ancestor, which is the one question a `--session <our own pid>` caller
@@ -777,17 +741,15 @@ func runSessionSendChecks() {
               && command.contains("abandon: { ownSession ? nil : sessionInputAbandonment("))
     // FAIL FAST, AND BEFORE ANYTHING IS WRITTEN: every way this can refuse - a usage error, an
     // over-long line, a pid that is not a session, a session that cannot be resolved, a supervisor
-    // too old to read the request, an address that is already occupied - returns from ABOVE the
+    // too old to read the request, an address that is already occupied is refused by the publish itself, and the rest return from ABOVE the
     // write. What that rules out is the shape Albert measured on 2026-08-17: a refusal that arrives
     // only when a clock runs out, with the sender reading the silence in between as success.
     if let start = command.range(of: "func runSessionSend("),
-       let written = command.range(of: "try writeSessionInputRequest(",
+       let written = command.range(of: "try queuePinnedRequest(request, sessionKey: sessionKey",
                                    range: start.upperBound ..< command.endIndex) {
         let before = String(command[start.upperBound ..< written.lowerBound])
         let after = String(command[written.upperBound ..< command.endIndex])
-        // Fourteen refusals, counted where they are now worded. Ten return 3 here - the
-        // explicitly named legacy Codex monitor, the directory that names no single session
-        // (`--project`, decided before anything else is asked), the session that turns out to be
+        // Thirteen refusals, counted where they are now worded. Nine return 3 here: the legacy Codex monitor, the session that turns out to be
         // the provider `tally type <claude|codex>` did NOT name, a supervisor too old to read
         // --composer-only, one too old to reopen a cleared window as the project's provider, and
         // the rest - and the four that
@@ -797,20 +759,29 @@ func runSessionSendChecks() {
         // on a smaller number. A refusal below the write can only be reached after a caller has
         // already been told its line was queued.
         check("every refusal is decided before the request is written, so none of them waits",
-              before.components(separatedBy: "return 3").count == 12
-                  && before.contains("return 2")
-                  // the one `return 3` below it is the --no-queue line that was taken but never
-                  // answered, and that caller was never told its line was queued
-                  && after.components(separatedBy: "return 3").count == 2
+              // A directory or address naming no single window is decided first and is no longer one
+              // of these: `reportSendRefusal` returns its code (sendaddresschecks.swift asserts it).
+              // Three of the former `return 3` now end on the exit code Rust's refusal carries (the monitoring-only
+              // pid, the capability check, the Codex prompt rules), so the literal count is 8 and `sendLineAdmission` is the other half.
+              // Package 2 moved the supervisor-too-old verdict to the crate as well (`sendHonourabilityRefusal`), so it is 7.
+              before.components(separatedBy: "return refuseLine(").count == 13
+                  && before.contains("sendLineAdmission(") && before.contains("return refuseLine(trace, refusal)")
+                  && before.contains("sendHonourabilityRefusal(") && before.contains("return refuseLine(trace, tooOld)")
+                  // the usage error (2) is now `reportSendUsage`, which also says why a --target value was refused
+                  && before.contains("reportSendUsage(")
+                  // none is left below it: the --no-queue line that was taken but never answered (3) and the
+                  // session that has exited (4) now end through `reportLineEnding`, whose codes the verdict
+                  // owns (linewritechecks.swift asserts both), and that caller was never told its line was queued
+                  && after.components(separatedBy: "return 3").count == 1
                   && after.range(of: "case .timedOut where intent.noQueue:").map { branch in
                       after[branch.upperBound...].range(of: "    case .timedOut:\n")
-                          .map { after[branch.upperBound ..< $0.lowerBound].contains("return 3") }
+                          .map { after[branch.upperBound ..< $0.lowerBound].contains(".takenWithoutAnswer(") }
                           ?? false
                   } ?? false
-                  // and the one non-zero ending left below it is the session that has exited
-                  && after.components(separatedBy: "return 4").count == 2)
+                  && after.components(separatedBy: "return 4").count == 1
+                  && after.contains(".supervisorExited("))
         check("…and the four the addressing owns are refusals rather than guesses",
-              addressing.components(separatedBy: "return .refused(").count == 5
+              addressing.components(separatedBy: "return .refused(").count == 5 && addressing.components(separatedBy: "return .asleep(").count == 2
                   && before.contains("switch addressedSessionKey(intent, marker: marker)"))
     } else {
         check("every refusal is decided before the request is written, so none of them waits",
@@ -827,7 +798,7 @@ func runSessionSendChecks() {
         // elsewhere in this command (the marker's own liveness), so a file-wide search would be
         // satisfied by somebody else's call and say nothing about this one.
         check("a pid named on the command line is judged by the registry, not by liveness alone",
-              branch.contains("namedSession(named)") && !branch.contains("supervisorAlive("))
+              branch.contains("namedSession(named, dir: stateDir)") && !branch.contains("supervisorAlive("))
         // Both refusals, so a live stranger is never folded back into "nothing is running there".
         check("…and missing, unrelated, and unsupported targets are answered apart",
               branch.contains("case .notRunning:") && branch.contains("case .notSupervised:")
@@ -957,8 +928,8 @@ func runSessionSendChecks() {
               && sessionInputExitCode(SessionInputResult(epoch: 1, outcome: "refused-expired")) == 3
               && !dialogRefusal.delivered)
     check("…and says nothing was typed, with the reason",
-          sessionInputMessage(dialogRefusal, sessionKey: "9").contains("nothing was typed")
-              && sessionInputMessage(dialogRefusal, sessionKey: "9").contains("a dialog is open"))
+          said(dialogRefusal, sessionKey: "9").contains("nothing was typed")
+              && said(dialogRefusal, sessionKey: "9").contains("a dialog is open"))
 
     // THE VERSION GATE: fail-closed on unknown, numeric rather than lexical, and the version alone
     // decides: no build is let through for matching the CLI that asks.
@@ -982,10 +953,10 @@ func runSessionSendChecks() {
           !gateBody.isEmpty && !gateBody.contains("==") && !gateBody.contains("BuildVersion"))
     // …AND IT REFUSES BEFORE THE WRITE, so an old supervisor never sees the line.
     if let gate = command.range(of: "sessionInputComposerOnlyUnsupported("),
-       let write = command.range(of: "try writeSessionInputRequest(") {
+       let write = command.range(of: "try queuePinnedRequest(request, sessionKey: sessionKey") {
         check("the version gate is asked before the request is written, and refuses with 3",
               gate.lowerBound < write.lowerBound
-                  && command[gate.upperBound ..< write.lowerBound].contains("return 3"))
+                  && command[gate.upperBound ..< write.lowerBound].contains("return refuseLine(trace, .unsupportedTransport, unsupported)"))
     } else {
         check("the version gate is asked before the request is written, and refuses with 3", false)
     }

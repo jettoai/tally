@@ -10,6 +10,7 @@ import SwiftUI
 enum ReloadAction {
     /// Ask first, then stamp the request. Confirmed on purpose: a button sits one stray click away
     /// from restarting every session on the machine, while typing `tally reload` IS the intent.
+    /// The question is a sheet on `window`, the one the button was pressed in.
     ///
     /// The state is read HERE, on the press, and the callers never disable themselves on it: nothing
     /// tells SwiftUI that ~/.tally/supervisor-state changed, so a rendered count goes stale the
@@ -18,32 +19,32 @@ enum ReloadAction {
     /// with what is true at the moment of the click: the confirmation when sessions will act on it,
     /// and the note below when they will not.
     @MainActor
-    static func presentConfirm() {
+    static func presentConfirm(on window: NSWindow?) {
         let readiness = currentReloadReadiness()
         guard case .ready(let live) = readiness else {
             // Nothing to confirm either way, but the two remaining states are not the same news:
             // one says the machine is idle, the other that sessions are running and need one
             // restart first.
-            presentNotice(L("Reload running sessions"), readinessNote(readiness),
-                          style: .informational)
+            CentredAlert.notice(title: L("Reload running sessions"), body: readinessNote(readiness),
+                                on: window)
             return
         }
-        let alert = NSAlert()
-        alert.messageText = L("Reload running sessions")
-        alert.informativeText = String(format: L(live == 1
-            ? "Reload %d running session? Each restarts when it goes idle; conversations continue."
-            : "Reload %d running sessions? Each restarts when it goes idle; conversations continue."),
-            live)
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: L("Reload"))
-        alert.addButton(withTitle: L("Cancel"))
-        guard runCentred(alert) == .alertFirstButtonReturn else { return }
-        do {
-            try writeReloadRequest()
-        } catch {
-            // A request that never landed must never pass for a quiet success.
-            presentNotice(L("Could not request a reload"), error.localizedDescription,
-                          style: .warning)
+        CentredAlert.confirm(
+            title: L("Reload running sessions"),
+            body: String(format: L(live == 1
+                ? "Reload %d running session? Each restarts when it goes idle; conversations continue."
+                : "Reload %d running sessions? Each restarts when it goes idle; conversations continue."),
+                live),
+            confirmTitle: L("Reload"), destructive: false, on: window) { [weak window] confirmed in
+            guard confirmed else { return }
+            do {
+                try writeReloadRequest()
+            } catch {
+                // A request that never landed must never pass for a quiet success. The question
+                // has come down by now, so the notice sits on the same window.
+                CentredAlert.notice(title: L("Could not request a reload"),
+                                    body: error.localizedDescription, on: window)
+            }
         }
     }
 
@@ -70,45 +71,16 @@ enum ReloadAction {
         guard note.isEmpty else { return note }
         return L("Reload running sessions") + " · " + L("Each restarts when it goes idle")
     }
+}
 
-    /// One button and a dismissal, in the same centred window the confirmation uses.
-    @MainActor
-    private static func presentNotice(_ title: String, _ body: String, style: NSAlert.Style) {
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = body
-        alert.alertStyle = style
-        alert.addButton(withTitle: L("OK"))
-        _ = runCentred(alert)
-    }
+/// A button that asks `ReloadAction`'s question on the window it is drawn in (the panel footer
+/// lives in a popover, the pinned panel or the dashboard; the Settings row in Settings).
+struct ReloadPressButton<Label: View>: View {
+    @State private var host = HostWindowBox()
+    @ViewBuilder let label: () -> Label
 
-    /// An AppKit alert in its OWN window, like the card's redeem confirmation: SwiftUI's `.alert`
-    /// inside the borderless pinned panel forces the host window opaque while it shows, squaring
-    /// its rounded corners. Centred on the window the user actually clicked in, falling back to the
-    /// screen under the pointer, never on some other monitor's main screen.
-    @MainActor
-    private static func runCentred(_ alert: NSAlert) -> NSApplication.ModalResponse {
-        NSApp.activate(ignoringOtherApps: true)
-        alert.layout()
-        let mouse = NSEvent.mouseLocation
-        let anchor = NSApp.windows.first { $0.isVisible && $0.frame.contains(mouse) }?.frame
-            ?? NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }?.visibleFrame
-        if let anchor {
-            let window = alert.window
-            let size = window.frame.size
-            let origin = NSPoint(x: anchor.midX - size.width / 2,
-                                 y: anchor.midY - size.height / 2)
-            window.setFrameOrigin(origin)
-            // runModal re-centres the alert window as it shows, clobbering the origin above.
-            // Re-assert it from inside the modal run loop, right after the show.
-            RunLoop.main.perform(inModes: [.modalPanel]) {
-                // A RunLoop.main callout always executes on the main thread; the closure just
-                // isn't annotated, so tell the compiler rather than hop actors.
-                MainActor.assumeIsolated {
-                    window.setFrameOrigin(origin)
-                }
-            }
-        }
-        return alert.runModal()
+    var body: some View {
+        Button { ReloadAction.presentConfirm(on: host.window) } label: { label() }
+            .background(HostWindowReader(box: host))
     }
 }

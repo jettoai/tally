@@ -1,37 +1,46 @@
 import Foundation
 
-/// Posts one notification when a session on the account set as Claude in Chrome's reports "not
-/// connected", asking the user to check the setting. Driven by the refresh loop; reads the signal
-/// the CLI hook writes (Tally/Core/ChromeSettingSignal.swift). Never changes the setting.
+/// Posts one notification per stretch in which the account set as Claude in Chrome's is not
+/// connected: again only after it recovered and dropped once more. Driven by the CLI's knock and by
+/// the refresh loop; reads the signal the CLI writes (Tally/Core/ChromeSettingSignal.swift). Never
+/// changes the setting.
 @MainActor
 final class ChromeSettingNotifier {
     static let shared = ChromeSettingNotifier()
-    private let seenKey = "ai.jetto.tally.chromeAccount.seen"
-    private let setAtKey = "ai.jetto.tally.chromeAccount.setAt"
-    private let notifiedKey = "ai.jetto.tally.chromeAccount.notified"
+    private let memory = ChromeSettingNotifyMemory(defaults: .standard)
     private init() {}
+
+    /// Registered once, for the life of the process.
+    func install() {
+        DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name(chromeSettingGapChangedNotification), object: nil, queue: .main
+        ) { _ in
+            Task { @MainActor in
+                let accounts = UsageStore.shared.lastPublishedAccounts
+                // A build nobody installed alerts nothing; before the first publish there are no
+                // account names yet, and that refresh pass reads the signal itself.
+                guard !BuildVariant.isUnshipped, !accounts.isEmpty else { return }
+                ChromeSettingNotifier.shared.evaluate(accounts: accounts)
+            }
+        }
+    }
 
     func evaluate(accounts: [AccountUsage]) {
         let setting = LaunchPolicyStore.shared.chromeAccount
-        let defaults = UserDefaults.standard
-        // A new choice, first seen on this pass, re-arms the notification and ignores any signal
-        // written before it. Kept here rather than in the store so the store stays free of the app.
-        if defaults.string(forKey: seenKey) != setting {
-            defaults.set(setting, forKey: seenKey)
-            defaults.set(Date(), forKey: setAtKey)
-            defaults.set(false, forKey: notifiedKey)
-        }
-        guard chromeSettingGapShouldNotify(
-            setting: setting, setAt: defaults.object(forKey: setAtKey) as? Date,
-            signal: readChromeSettingGapSignal(),
-            notified: defaults.bool(forKey: notifiedKey)),
-            let setting else { return }
-        defaults.set(true, forKey: notifiedKey)
+        // A new choice is noted here rather than in the store so the store stays free of the app.
+        memory.choose(setting, now: Date())
+        // Nothing to report without a setting: do not touch the file.
+        guard let setting, !setting.isEmpty else { return }
         let name = accounts.first { $0.id == setting }?.accountLabel ?? setting
         Task {
-            _ = await SystemAlert.post(
-                title: L("Claude in Chrome account may be wrong"),
-                body: String(format: L("A session on %@, the account set for Claude in Chrome, could not reach the extension. Check which account the extension is signed in to and update Settings."), name))
+            // Off the main thread: even this tiny file's open() has hung the app (TALLY-BJ).
+            let signal = await Task.detached(priority: .utility) { readChromeSettingGapSignal() }.value
+            // Claim only after the await, with no suspension inside, so two overlapping passes
+            // post once and a choice changed meanwhile is not reported.
+            guard LaunchPolicyStore.shared.chromeAccount == setting, let signal,
+                  memory.claim(setting: setting, signal: signal) else { return }
+            let alert = chromeSettingGapAlert(name: name, localize: L)
+            _ = await SystemAlert.post(title: alert.title, body: alert.body, at: signal.at)
         }
     }
 }

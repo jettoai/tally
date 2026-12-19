@@ -95,8 +95,13 @@ written before it existed simply have no `reason`.
 `confidence == "confirmed"` is reserved for signals this build can prove reached a real dialog:
 Claude's structured question tool call, and Claude's `permission_prompt` /
 `worker_permission_prompt` / `elicitation_dialog` / `elicitation_url_dialog` / `agent_needs_input`
-notifications. Every Codex signal, and Claude's plain `idle_prompt`, is `suspected` at best and is
-never promoted to `confirmed`.
+notifications, and a Codex approval dialog that Codex itself reports on its terminal (OSC 7501
+`blocked:kind=permission` on the root record, Codex 0.177.3). That request is `kind: "permission"`,
+`confidence: "confirmed"`, has no `tool`, and its id is derived from `osc/<launch nonce>/<ordinal>` and
+the instant the report was first heard, so two dialogs never share an id. When a hook guess for the same
+prompt was already standing, it resolves as `superseded` and the confirmed request opens; when Codex moves
+on (the next `working`, or a root `clear`) the request resolves as `unknown`. Every other Codex signal, and
+Claude's plain `idle_prompt`, is `suspected` at best and is never promoted to `confirmed`.
 
 ### How a structured question is recognised
 
@@ -276,7 +281,8 @@ every distinct wait. Use it to correlate the lifecycle of one wait across multip
 
 1. Codex cannot prove a permission dialog was actually shown to a person. The hook payload carries
    no such field, and Codex's own rollout transcript records no approval history to check against.
-   Every Codex permission wait is `confidence: "suspected"` and stays that way in this version.
+   A Codex permission wait from a hook is `confidence: "suspected"`; only the dialog Codex reports on
+   its own terminal output (see above) is `confirmed`, and only while that terminal is being relayed.
 2. A plain text question typed into Claude's response and a session nobody is talking to at all
    produce the identical signal (`idle_prompt`). Both are reported as `request.kind: "unknown"`,
    `confidence: "suspected"`. Telling them apart is left to whatever reads this stream.

@@ -5,13 +5,34 @@ and offline inbox. Your Claude instructions, scripts, skills, and review policy 
 the source data. No separate Python runtime or copy of the author's personal harness
 is needed to run these product features.
 
-In **Settings > Integrations > Harness**, click **Install** to add the
-`tally-harness` skill and inbox reminders to both providers. **Remove** removes that
-integration. Claude skills are installed in the detected account homes; Codex uses
-`~/.agents/skills`. Shared destinations are written once. Ask either assistant to
-adapt your Claude harness to Codex: it selects the relevant project or user scope from your current
-directory and request. The skill's installation folder does not select that scope.
-Installing the integration does not automatically adapt policy in your projects.
+In this unreleased version, **Set up AI assistant integration** is selected at first sign-in. Choose **Finish and Set Up**, or deselect it and use **Settings → Integrations** later. This installs the agent guide, inbox hooks and Codex north-star hook. Review Codex hooks in `/hooks` and start a new conversation.
+
+Use `ty install`, `ty doctor`, `ty repair` and `ty uninstall` for the same integration. Before the shortcut exists, run `/Applications/Tally.app/Contents/Helpers/ty install`. Add `--dry-run` to inspect without writing. Uninstall keeps separately adapted projects, account data and independent tools. To remove the app too, choose **Settings → About → Uninstall Tally**. Dragging the app to the Trash skips cleanup.
+
+The bundled commands create the available shortcuts under `~/.local/bin`.
+`ty doctor --json` reports the tools state, changed paths, shortcut and alias
+status, whether the directory is on PATH, and the number of separate adaptation
+receipts. A successful inspection can still report `incomplete`. Repair preserves
+modified guides and may require manual review. Use `ty uninstall --all --dry-run` to inspect the count of separately recorded
+adaptations. The preview does not perform a removal or certify that every path
+can be changed. `ty uninstall --all` also removes verified Tally additions to
+user and project scopes. The app uninstaller uses the same mode. A mismatched
+account, project outside the home directory, modified guide, or unreadable
+receipt can require manual review before the app can move to the Trash.
+Review a specific scope with `ty harness status`.
+
+The app does not change PATH or overwrite Astral's `ty`. If PATH selects another
+command or none, verify the shortcut points to the installed Tally app and use
+`~/.local/bin/ty`. Existing `tally` backend commands remain available. The optional
+source script `scripts/install-ty.sh` requires Cargo and an installed backend; it
+manages its own shortcut and `tally` compatibility alias. The app does not take over
+that legacy installation.
+
+Claude skills are installed in detected account homes; Codex uses `~/.agents/skills`.
+Shared destinations are written once. Ask either assistant to adapt your Claude
+harness to Codex; the current directory and request determine the relevant scope.
+The skill's installation folder does not select that scope. Installing the integration
+does not automatically adapt policy in your projects.
 
 For an explicit pair of homes, the CLI provides `tally harness tools install|remove|status`
 with `--source-home` and `--target-home`. `tools status` without home options inspects
@@ -23,7 +44,9 @@ a mismatch is rejected before any installation files are changed.
 Adaptations have their own preview and receipt. New installations add concise
 AGENTS.md guidance and the product workflow skill. They register no source hooks,
 create no source-skill links, and add no SessionStart adapter. Native Codex tools
-remain the default workflow; load relevant skills on demand.
+remain the default workflow; load relevant skills on demand. The separate tools
+integration adds one Codex SessionStart hook per Codex home that reads the project
+north star (see "Project north star in Codex").
 
 During explicit assistant setup, read the applicable source CLAUDE.md and existing
 target instructions once, then distill useful shared principles into concise target
@@ -112,7 +135,8 @@ use `tally harness remove` with their explicit locations.
 | Instructions | A concise AGENTS.md block describes native tools and on-demand setup | Whether the target model follows the intended policy |
 | Legacy lifecycle | Existing SessionStart registrations report drift without requiring full source instructions | Full task, review, commit, and authorized deployment behavior |
 | Offline inbox | The tools integration installs SessionStart and Stop reminders in both providers | Claim, read, and acknowledge in the actual recipient session |
-| Interactive source approval | An ask is unsupported and remains blocked, without a token workflow | Native Codex permissions and the user authorization boundary |
+| Project north star | The tools integration adds a Codex SessionStart hook that reads NORTH_STAR.md from the session's git checkout (including worktrees) on startup, resume, clear, compact, and fork | Native trust in /hooks for each Codex home; whether the model follows the milestone |
+| Interactive source approval | Claude handles its own prompts. An ask bridged to Codex stays blocked with a review explanation and, when available, a matching request reference | Native Codex permissions and the user authorization boundary |
 
 The settings inventory includes user `settings.json`, or project `settings.json` and
 `settings.local.json`. Plugin-provided and managed hooks are outside this inventory.
@@ -139,6 +163,32 @@ also depend on the checkout's native trust settings. Shared `hooks.json` links k
 their physical file and are written once for the same source and skill destination.
 Check trust separately in each account home that uses the shared file.
 
+## Project north star in Codex
+
+The tools integration registers `tally harness tools north-star-hook` as a Codex
+SessionStart hook with an empty matcher, so it runs for every session source. Claude
+Code is not registered because it reads its own north star hook.
+
+- The hook resolves the session `cwd` with `git rev-parse --show-toplevel`. A worktree
+  reads its own checkout, and a subdirectory reads its checkout root.
+- When `NORTH_STAR.md` exists there, its text becomes developer context, preceded by
+  its path and SHA-256. A symbolic link is followed. The file is read from the
+  checkout at every session start; it is never copied into AGENTS.md.
+- A directory outside git, a checkout without the file, or a missing `cwd` produces no
+  output and exit 0.
+- A file that exists but cannot be read (permissions, a directory, a broken link,
+  invalid UTF-8, or larger than 256 KiB) exits 1 with a message that starts with
+  `Tally north star:` and names the path. Codex shows the failure and the session
+  continues.
+
+Existing tools installations gain the hook by running `tally harness tools install`
+again. Without home options it uses the recorded homes. The upgrade adds the
+registration once per Codex hooks file, keeps every other hook, saves the previous
+receipt and hook files under `tools/upgrades/`, and writes nothing when the hook is
+already registered. `tools status` reports `northStarHook`. Trust the new definition
+in `/hooks` in each Codex home. To turn it off, disable that hook in `/hooks`, or set
+`hooks = false` under `[features]` to disable all hooks.
+
 ## Runtime boundaries
 
 Tally invokes a reviewed command definition with the current contents of its source
@@ -153,9 +203,15 @@ not a complete reconstruction of every file's post-edit content. A Codex transcr
 is exposed as `tally_codex_transcript_path`; it is not passed to a Claude transcript
 parser under `transcript_path`.
 
-PreToolUse deny remains deny. A source ask returns an unsupported-approval denial
-without forwarding its reason, context, or terminal approval instructions. It does
-not open a native approval prompt or consume historical grants. Explicit source allow alone abstains, preserving other
+PreToolUse deny remains deny. A source ask bridged to Codex returns a `[needs-approval]` denial.
+The adapter quotes a short diagnostic headline as untrusted data when it passes
+the display checks. Keep secrets out of hook output. For Bash, a matching command
+fingerprint and mint reference point the user to the pending record in the source
+approval log. Verify the command and working directory there. The reference grants
+no permission. Tally omits the remaining lines, terminal instructions and context.
+It never mints tokens, replays the operation or consumes historical grants.
+For a multi-file patch a later hard denial overrides an earlier ask.
+Explicit source allow alone abstains, preserving other
 gates. A supported updated input is retained for one unprojected command. Invalid
 output and source execution failures block PreToolUse and other blocking events.
 Execution has a deadline, a private process group, and bounded input/output.
@@ -181,6 +237,21 @@ entry abstains and reports the stale registration. Missing or invalid manifests 
 exit code 2 for blocking events and exit code 1 for other events, with a nonempty error.
 Legacy startup checks do not reapply configuration. New adapters do not install startup checks.
 
+Status reports three separate health checks under `health`:
+
+- `entry`: whether each registration's first word, the helper it starts, is an
+  existing regular file with an execute bit. `state` is `ok` or `broken`, with
+  `problem` set to `missing`, `not-regular-file`, `not-executable`, or `unparsed`
+  and a `brokenRegistrations` count. A broken entry changes `state` from
+  `installed` to `drift` and adds `entryAction`, because bash refuses such a
+  helper with exit code 126 and Codex treats that as a non-blocking hook error:
+  the hook protects nothing. Remove the adaptation and install it again with the
+  current command line tool. `tally harness tools status` reports the same
+  `health.entry` for the tools registrations.
+- `definition`: `current`, or `drifted` with the `driftedHookIDs`.
+- `nativeTrust`: `verify-in-codex-hooks` when registrations exist. The command line
+  tool does not read Codex trust; check `/hooks` in each Codex home.
+
 Remove uses receipts under the selected state root. If a file is unchanged since
 installation, its original bytes are restored. If unrelated changes exist, Tally
 removes its unchanged registrations or instruction block and preserves those changes.
@@ -196,7 +267,12 @@ state directory after removal.
 
 `tally harness migrate` uses the same explicit scope and location options as `status`.
 It lists recorded hook IDs, their source settings coordinates, current definition
-matches, and selected skill names. It does not execute source scripts or infer that
+matches, and selected skill names. Each hook row also carries `entry` (the health of
+the helper its command starts, as in status) and `definition` (`current`, `drifted`,
+`removed`, `unreadable`, or `not-applicable` for the lifecycle registration). Rows
+whose entry is not `ok` are not running today; retained entries among them need
+`remove` and `install` with the current command line tool, followed by native trust
+review. It does not execute source scripts or infer that
 a hook is compatible from its command syntax. Inspect the referenced source behavior:
 retain useful hard denials, adapt provider-specific behavior, and retire obsolete
 workflow entries only within the user's authorized migration scope.
@@ -226,6 +302,34 @@ This command does not install replacement controls or change Codex permissions.
 An interactive approval hook needs a verified replacement before retirement. If
 that replacement is unavailable, keep the hook active and report the migration as
 incomplete. Do not retire a blocking hook to retry an operation it already denied.
+
+### Approval routing
+
+Run `ty approval <provider> --json` to inspect support. A preview models one
+source decision. It reads no live session, accepts no command, opens no dialog
+and never grants permission. The exit status reports whether the query succeeded.
+
+```sh
+ty approval claude --check ask --interactive --json
+ty approval codex --check ask --interactive --json
+ty approval other-agent --check deny --json
+```
+
+| Host | Interactive source ask | Evidence for a native approval reminder |
+| --- | --- | --- |
+| Claude Code | Leave the original hook with the native host | Confirmed Claude notice or dialog |
+| Codex | Block and report the reason | Native OSC permission dialog, independent of the bridged hook |
+| Unregistered provider | Block and explain | No reminder adapter |
+
+The default preview assumes a noninteractive host. In that mode asks stay
+blocked. A hard denial always wins. A hook firing alone never counts as a
+standing dialog. Only a confirmed permission or question can start a reminder.
+The edge preview and macOS notification use separate settings and hold times.
+
+New adapters must declare their own confirmation signal in the Rust approval
+module, bind it to a live session, and test open, update and resolution. Keep
+the source decision separate from observed dialog state. The host owns the
+provider identity and interactivity. A hook cannot select them in its payload.
 
 ### Native approval limits
 
@@ -284,7 +388,10 @@ must not be taken. To recover an abandoned claim, first check the previous sessi
 then use `recover` with `--id`, `--owner`, `--previous-owner`, `--reason`, and
 `--confirm-abandoned`. Message contents remain external-unverified data. They do not
 authorize replies or task expansion. Stop reminders skip reentry and do not interrupt
-a claim held by a different active session.
+a claim held by a different active session. A window is reminded once per batch of
+messages (new messages remind again, and a new session start resets it), the
+initialization turn of a resumed Codex window is skipped without using the one reminder,
+and the hook never takes the mailbox lock: any failure passes the turn with a stderr line.
 
 ## Evaluate target-model workflows
 
@@ -349,5 +456,6 @@ Repeat preparation with `--scope project` to cover project configuration. Trust 
 listed fixture definitions through native `/hooks` in each home before exercise.
 The scripts retain public hook events, exact source events, and inbox receipts.
 Registration counts alone do not prove hook execution or receipt by a model.
-The Stop journey deliberately leaves one synthetic message pending across two turns;
+The Stop journey deliberately leaves one synthetic message pending across two turns
+(the first turn blocks once, the second is not reminded again);
 archive that fixture message before running another inbox journey at the same address.

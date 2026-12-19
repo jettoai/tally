@@ -11,11 +11,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)/run
-swiftc -o "$out" tests/accountrow/main.swift tests/accountrow/accountrowchecks.swift tests/accountrow/renewcooldownchecks.swift \
-  tests/accountrow/identityholdchecks.swift \
+export PATH="$HOME/.cargo/bin:$PATH"
+export MACOSX_DEPLOYMENT_TARGET=14.0
+cargo build --quiet --locked --manifest-path rust/Cargo.toml -p tally_ffi
+swiftc -import-objc-header rust/include/tally_uniffi.h -L rust/target/debug -ltally_ffi -o "$out" rust/generated/swift/tally_ffi.swift tests/accountrow/launchhomechecks.swift Tally/Core/LaunchHomes.swift Tally/Core/RenewalIdentity.swift tests/accountrow/main.swift tests/accountrow/accountrowchecks.swift tests/accountrow/renewcooldownchecks.swift \
+  tests/accountrow/identityholdchecks.swift tests/accountrow/rowflowchecks.swift tests/accountrow/pendingremovalchecks.swift tests/accountrow/adoptionchecks.swift tests/accountrow/operationtimingchecks.swift \
   Tally/Core/AccountSignIn.swift Tally/Core/AccountIdentity.swift \
   Tally/Core/AccountListState.swift Tally/Core/ReorderGeometry.swift \
   Tally/Core/AccountReserve.swift Tally/Core/ReserveStrip.swift \
   Tally/Core/HarnessSharing.swift Tally/Core/PathIdentity.swift \
-  Tally/Providers/ProviderModels.swift
+  Tally/Providers/ProviderModels.swift Tally/Core/AccountOperationTiming.swift Tally/Core/CLIRunner.swift Tally/Core/CLISearchPath.swift Tally/Core/ClaudeStableExecutable.swift
 "$out"

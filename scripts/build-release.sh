@@ -166,8 +166,25 @@ for arch in arm64 x86_64; do
     || { echo "Rust core missing from the $arch CLI slice" >&2; exit 1; }
 done
 
+step "stack gate: every resident loop in the arm64 CLI returns sp to where it started"
+# Whether the optimizer leaves a per-pass stack slot behind is decided per build, not per source line
+# (0.85.141, B-5936), so the shipped bytes are what gets checked. arm64 only: the x86_64 slice is not
+# analysed (a named blind spot of rust/crates/stackgate).
+cargo run --release --quiet --locked --manifest-path "$SRC/rust/Cargo.toml" -p tally_stackgate --bin tally-stackgate -- check "build/cli-arm64.thin" \
+  || { echo "stack gate RED: a supervisor loop would leak stack on every pass; not releasing" >&2; exit 1; }
+
 step "build the Rust tally entry (universal)"
 ENTRY_BIN="build/tally-entry"
+TY_BIN="build/ty"
+ty_slices=()
+for triple in aarch64-apple-darwin x86_64-apple-darwin; do
+  (cd "$SRC/rust" && MACOSX_DEPLOYMENT_TARGET=14.0 cargo build --release --locked -p tally --bin ty --target "$triple")
+  ty_slices+=("$SRC/rust/target/$triple/release/ty")
+done
+lipo -create "${ty_slices[@]}" -output "$TY_BIN"
+for arch in arm64 x86_64; do
+  lipo "$TY_BIN" -thin "$arch" -output "build/ty-$arch.thin"
+done
 if [ -x "$SRC/overlay/rust/build-entry.sh" ]; then
   # An overlay linked at ./overlay may build its own entry in place of this one (the same hand-over
   # as scripts/build-rust-core.sh); the public tree has none, so this never fires there.
@@ -205,10 +222,19 @@ lipo -archs "$APP/Contents/MacOS/Tally" | grep -q arm64 \
   && lipo -archs "$APP/Contents/MacOS/Tally" | grep -q x86_64 \
   || { echo "App binary is not universal" >&2; exit 1; }
 
+step "check the herdr license notices in Contents/Resources (Apache-2.0 asks them to travel with the manifests)"
+HERDR_SRC="$SRC/rust/crates/session-provider/manifests/herdr-v0.9.5"
+for pair in "THIRD_PARTY_NOTICES.md:$SRC/THIRD_PARTY_NOTICES.md" \
+            "LICENSE:$HERDR_SRC/LICENSE" "UPSTREAM.md:$HERDR_SRC/UPSTREAM.md"; do
+  cmp -s "$APP/Contents/Resources/${pair%%:*}" "${pair#*:}" \
+    || { echo "${pair%%:*} is missing from the app or differs from ${pair#*:}" >&2; exit 1; }
+done
+
 step "embed the tally entry and the Swift CLI it forwards to (Contents/Helpers)"
 mkdir -p "$APP/Contents/Helpers/swift"
 ditto "$CLI_BIN" "$APP/Contents/Helpers/swift/tally"
 ditto "$ENTRY_BIN" "$APP/Contents/Helpers/tally"
+ditto "$TY_BIN" "$APP/Contents/Helpers/ty"
 # The overlay's markers live in the Swift CLI; the public check also covers the Rust entry.
 if [ "$MODE" = overlay ]; then
   scripts/check-overlay-bundle.sh "$APP" "$APP/Contents/Helpers/swift/tally"
@@ -216,14 +242,19 @@ else
   scripts/check-overlay-bundle.sh --absent "$APP" "$APP/Contents/Helpers/swift/tally" "$APP/Contents/Helpers/tally"
 fi
 
+scripts/check-supervisor-floor.sh "$APP/Contents/Info.plist"
+
 if [ "$HANDOFF" = 1 ]; then
   step "handoff: ad-hoc seal, smoke, package"
   codesign --force --sign - "$APP/Contents/Helpers/swift/tally"
   codesign --force --sign - "$APP/Contents/Helpers/tally"
+  codesign --force --sign - "$APP/Contents/Helpers/ty"
   codesign --force --sign - "$APP"
   codesign --verify --strict --deep "$APP"
   "$APP/Contents/Helpers/tally" help > /dev/null \
     || { echo "embedded tally entry does not run" >&2; exit 1; }
+  "$APP/Contents/Helpers/ty" --help > /dev/null \
+    || { echo "embedded ty does not run" >&2; exit 1; }
   VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Contents/Info.plist")
   PKG=build/handoff-pkg
   rm -rf build/handoff "$PKG"
@@ -265,6 +296,7 @@ rm -rf "$SPARKLE_FW/Versions/B/XPCServices"
 codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" --deep "$SPARKLE_FW"
 codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP/Contents/Helpers/swift/tally"
 codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP/Contents/Helpers/tally"
+codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP/Contents/Helpers/ty"
 # Notarization wants every Mach-O in the bundle under the Developer ID, including any an overlay
 # put in Resources; other files there are data. The public bundle has none.
 resource_machos=$(find "$APP/Contents/Resources" -type f \
@@ -282,6 +314,8 @@ codesign --verify --strict --deep "$APP"
 step "smoke: the embedded entry forwards to the Swift CLI"
 "$APP/Contents/Helpers/tally" help > /dev/null \
   || { echo "embedded tally entry does not run" >&2; exit 1; }
+"$APP/Contents/Helpers/ty" --help > /dev/null \
+  || { echo "embedded ty does not run" >&2; exit 1; }
 
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Contents/Info.plist")
 DMG="$DIST/Tally-$VERSION.dmg"

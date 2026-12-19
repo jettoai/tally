@@ -10,9 +10,7 @@ extension SettingsView {
         SettingsPage(title: L("About"), subtitle: L("Version, updates and what Tally sends.")) {
             // A development build says so once, here, rather than in a hover on the DEV tag.
             SettingsDevBanner(message: L("Runs beside the installed app and never updates itself."))
-            SettingsIdentityCard(mark: overlayEditionMark,
-                                 backdrop: overlayIdentityBackdrop,
-                                 footer: editionFooter)
+            SettingsIdentityCard()
 
             // The Sparkle rows live in their own file (SettingsUpdateRows): the two switches carry a
             // hidden Sparkle-side dependency that needs truthful local state, not computed bindings.
@@ -27,20 +25,98 @@ extension SettingsView {
             }
 
             // The window's way out: the status item's secondary-click menu was the only Quit.
-            PageActionButton(title: L("Quit Tally")) { NSApp.terminate(nil) }
+            HStack(spacing: 12) {
+                PageActionButton(title: L("Quit Tally")) { NSApp.terminate(nil) }
+                Spacer()
+                UninstallTallyButton { try await removeOptionalIntegrations() }
+            }
+        }
+    }
+}
+
+extension SettingsView {
+    /// Refresh after Harness cleanup. Some of the optional rows share a settings file.
+    @MainActor
+    private func removeOptionalIntegrations() async throws {
+        let store = IntegrationsStore.shared
+        func removals() -> [() -> Void] {
+            store.refresh()
+            return managedRemovalActions(store)
+        }
+        // Keep /usr/local/bin/tally available until all its dependants are detached.
+        store.runKeepingErrors(Array(removals().reversed()))
+        if let task = store.cliElevationTask { await task.value }
+        if let problem = store.lastError { throw HarnessError(problem) }
+        guard removals().isEmpty else { throw HarnessError(L("Some integrations still need attention. Review Settings > Integrations.")) }
+    }
+}
+
+/// Only this explicit, confirmed action may move the running bundle. A quit,
+/// a Sparkle replacement or another copy moving in Finder never triggers it.
+private struct UninstallTallyButton: View {
+    let removeOptional: @MainActor () async throws -> Void
+    @State private var confirming = false
+    @State private var failure: String?
+    private var harness: CodexHarnessStore { .shared }
+
+    var body: some View {
+        if harness.removingApp { ProgressView().controlSize(.small) }
+        PageActionButton(title: L("Uninstall Tally"), symbol: "trash", destructive: true) {
+            confirming = true
+        }
+        .disabled(BuildVariant.isUnshipped || harness.busy || harness.removingApp)
+        .confirmationDialog(L("Uninstall Tally?"), isPresented: $confirming, titleVisibility: .visible) {
+            Button(L("Uninstall Tally"), role: .destructive) { Task { await uninstall() } }
+            Button(L("Cancel"), role: .cancel) {}
+        } message: {
+            Text(L("Remove Tally commands, guides, hooks, login item and Tally additions to user and project rules. Move this app to the Trash. Keep your accounts, conversations and your own rules."))
+        }
+        .alert(L("Tally was not moved to the Trash"), isPresented: Binding(
+            get: { failure != nil }, set: { if !$0 { failure = nil } }
+        )) {
+            Button(L("OK")) {}
+        } message: { Text(verbatim: failure ?? "") }
+    }
+
+    @MainActor
+    private func uninstall() async {
+        guard !BuildVariant.isUnshipped, !harness.busy, !harness.removingApp else { return }
+        harness.removingApp = true
+        defer { harness.removingApp = false }
+        do {
+            let app = Bundle.main.bundleURL
+            let manager = FileManager.default
+            let unavailable = HarnessError(L("Some integrations still need attention. Review Settings > Integrations."))
+            let identity = try app.resourceValues(forKeys: [.fileResourceIdentifierKey, .isSymbolicLinkKey])
+            guard app.pathExtension == "app", identity.isSymbolicLink == false,
+                  let original = identity.fileResourceIdentifier, IntegrationsStore.shared.cliElevationTask == nil else {
+                throw unavailable
+            }
+            let report = try await Task.detached {
+                try CodexHarnessStore.lifecycle("uninstall", includeAdaptations: true)
+            }.value
+            let result = try HarnessIO.object(report)
+            guard result["shortcut"] as? String != "managed", result["alias"] as? String != "managed",
+                  result["retainedAdaptations"] as? Int == 0 else { throw unavailable }
+            try await removeOptional()
+            if LaunchAtLoginService.current.isRegistered { try LaunchAtLoginService.setRegistered(false) }
+            var live = app
+            live.removeAllCachedResourceValues()
+            let current = try live.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier
+            guard let current, original.isEqual(current) else { throw unavailable }
+            try manager.trashItem(at: app, resultingItemURL: nil)
+            NSApp.terminate(nil)
+        } catch {
+            failure = error.localizedDescription
+            harness.removingApp = false
+            harness.inspect()
         }
     }
 }
 
 /// The About pane's top card: card B spanning all four columns (700 x 96), with the build's identity
-/// on the left and its version on the right. The three slots are the seams a private build fills
-/// (`overlayEditionMark`, `overlayIdentityBackdrop`, `editionFooter`); a non-empty footer makes the
-/// card taller than 96.
-struct SettingsIdentityCard<Mark: View, Backdrop: View, Footer: View>: View {
-    let mark: Mark
-    let backdrop: Backdrop
-    let footer: Footer
-
+/// on the left and its version on the right.
+struct SettingsIdentityCard: View {
     var body: some View {
         TileGrid {
             TileCard(span: 4) {
@@ -49,7 +125,6 @@ struct SettingsIdentityCard<Mark: View, Backdrop: View, Footer: View>: View {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(alignment: .center, spacing: 8) {
                                 TallyWordmarkView(glyphHeight: 20)
-                                mark
                                 buildTag
                             }
                             TallyBatonView(segments: 3, carrying: 1, width: 40, thickness: 4)
@@ -68,10 +143,8 @@ struct SettingsIdentityCard<Mark: View, Backdrop: View, Footer: View>: View {
                     }
                     .padding(.horizontal, PageSkeleton.rowInsetH)
                     .padding(.vertical, 16)
-                    footer
                 }
                 .frame(maxWidth: .infinity, minHeight: PageSkeleton.tileHeight)
-                .background { backdrop.clipShape(RoundedRectangle(cornerRadius: PageSkeleton.cornerRadius, style: .continuous)) }
             }
         }
     }
@@ -82,7 +155,7 @@ struct SettingsIdentityCard<Mark: View, Backdrop: View, Footer: View>: View {
     @ViewBuilder
     private var buildTag: some View {
         if BuildVariant.isDev {
-            capsuleTag(Text(verbatim: "DEV"))
+            capsuleTag(Text(verbatim: TallyDevTagView.label))
         } else if !UpdateAvailability.shared.updaterActive {
             capsuleTag(Text(L("Local build")))
                 .tallyTooltip(L("Built from source without an update feed - it cannot update itself"))

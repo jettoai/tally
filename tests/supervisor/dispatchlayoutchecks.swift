@@ -223,4 +223,47 @@ func runDispatchLayoutChecks() {
     check("the bit every relaunch gate reads is this reading flattened",
           !liveWatcher.isQuiet(bar) && !bothWatcher.isQuiet(bar) && finishedWatcher.isQuiet(bar)
               && !midTurnWatcher.isQuiet(bar))
+
+    // 9. jettoai/tally#28: Claude Code logs every model call to `subagents/model-calls/`
+    //    (`calls.jsonl.record`) while the conversation itself sits idle. That is not dispatched
+    //    work, so a fresh record beside an idle transcript must not hold the session. The rule is a
+    //    blacklist: only `model-calls/` is ignored, and anything else fresh in the tree still counts.
+    let logged = DispatchLayoutFixture("model-calls-record")
+    logged.put("subagents/model-calls/calls.jsonl.record", age: 1)
+    var loggedWatcher = logged.watcher()
+    check("a fresh model-call record alone leaves the session quiet",
+          loggedWatcher.quietness(bar) == .quiet)
+
+    let loggedNested = DispatchLayoutFixture("model-calls-nested")
+    loggedNested.put("subagents/model-calls/2026/12/agent-a1.jsonl", age: 1)
+    var loggedNestedWatcher = loggedNested.watcher()
+    check("…however deep and however it is named, everything under model-calls/ is skipped",
+          loggedNestedWatcher.quietness(bar) == .quiet)
+
+    // A fresh EMPTY directory: built by hand, since `watcher()` ages every directory.
+    let emptied = DispatchLayoutFixture("model-calls-empty-dir")
+    try! FileManager.default.createDirectory(
+        at: emptied.dir.appendingPathComponent("session/subagents/model-calls"),
+        withIntermediateDirectories: true)
+    var emptiedWatcher = TranscriptWatcher(projectDir: emptied.dir, file: emptied.file,
+                                           since: .distantPast)
+    check("a freshly created empty model-calls directory leaves the session quiet",
+          emptiedWatcher.quietness(bar) == .quiet)
+
+    let strayJsonl = DispatchLayoutFixture("unrelated-jsonl")
+    strayJsonl.put("subagents/unrelated.jsonl", age: working)
+    var strayWatcher = strayJsonl.watcher()
+    check("an unrelated fresh .jsonl in the tree still counts as dispatched work",
+          strayWatcher.quietness(bar) == .subagentsWriting)
+
+    let beside = DispatchLayoutFixture("record-beside-finished-agent")
+    beside.put("subagents/agent-a500d9cae3c919612.jsonl", age: finished)
+    beside.put("subagents/model-calls/calls.jsonl.record", age: 1)
+    var besideWatcher = beside.watcher()
+    check("a finished agent with a fresh record beside it is quiet",
+          besideWatcher.quietness(bar) == .quiet)
+    // The same watcher asked again once the real agent writes: nothing is cached across polls.
+    beside.put("subagents/agent-a500d9cae3c919612.jsonl", age: 1)
+    check("…and the same watcher reads busy again the moment the agent writes",
+          besideWatcher.quietness(bar) == .subagentsWriting)
 }

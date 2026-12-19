@@ -230,6 +230,11 @@ func runSessionBoardOrderChecks() {
                                         listedKeys: [atlas, beacon, dune],
                                         boardKeys: [atlas, beacon, dune],
                                         manualKeys: [atlas, beacon]) == [beacon, atlas, dune])
+    // A project that joined after the page opened sits last on screen, and the saved order puts it first:
+    // dragging it to the front gives the saved order back, which is still a move the rows must make.
+    check("a project that joined late dragged back to its saved seat still moves",
+          SessionBoardOrder.manualOrder(moving: cinder, onto: atlas, listedKeys: three, boardKeys: three,
+                                        manualKeys: [cinder, atlas, beacon]) == [cinder, atlas, beacon])
     check("one seat per project, first mention winning",
           SessionBoardOrder.ranking([atlas, beacon, atlas]) == [atlas: 0, beacon: 1])
 
@@ -304,7 +309,9 @@ func runSessionBoardOrderChecks() {
 
     let boardSource = (try? String(contentsOfFile: "Tally/Views/SessionBoardView.swift",
                                    encoding: .utf8)) ?? ""
-    let reorderSource = (try? String(contentsOfFile: "Tally/Views/SessionBoardReorder.swift",
+    let tableSource = (try? String(contentsOfFile: "Tally/Views/SessionTableView.swift",
+                                   encoding: .utf8)) ?? ""
+    let reorderSource = (try? String(contentsOfFile: "Tally/Views/SessionTableReorder.swift",
                                      encoding: .utf8)) ?? ""
     let settingsSource = (try? String(contentsOfFile: "Tally/Stores/SettingsStore.swift",
                                       encoding: .utf8)) ?? ""
@@ -317,31 +324,27 @@ func runSessionBoardOrderChecks() {
     // The surface every host draws, which is where the OTHER count is taken (the scanning one).
     let rootSource = (try? String(contentsOfFile: "Tally/Views/PopoverRootView.swift",
                                   encoding: .utf8)) ?? ""
-    check("the six sources this suite reads are readable",
-          !boardSource.isEmpty && !reorderSource.isEmpty && !settingsSource.isEmpty
+    check("the seven sources this suite reads are readable",
+          !boardSource.isEmpty && !tableSource.isEmpty && !reorderSource.isEmpty && !settingsSource.isEmpty
               && !rosterSource.isEmpty && !statusSource.isEmpty && !rootSource.isEmpty)
-    // THE SCAN MUST NOT MOVE THE CARD UNDER THE POINTER. The roster rescans twice a second - and
-    // with the switch on it re-seats on every one of those scans - while the board draws the
-    // membership the drag started on until the hand lets go. That freeze is what defers the live
-    // sort to the drop: the grid may not move under a hand that is holding one of its cards.
-    check("the board freezes while a card is in flight",
-          boardSource.contains("let board = sessionLift?.frozen ?? roster.rows"))
-    // A session ending moves no pointer and fires no gesture callback, so the scan is the only
-    // thing that can end a drag over a card that no longer exists.
-    check("…and a scan that loses the carried session puts it down",
-          boardSource.contains("!rows.contains(where: { $0.id == lift.id })")
-              && boardSource.contains("sessionLift = nil"))
+    // THE SCAN CANNOT MOVE THE ROW UNDER THE POINTER. The table is drawn from the seats Rust keeps
+    // (`session_panel_build`: a window that ended stays in its seat, marked gone; a new project goes to
+    // the end), so the card board's frozen membership and its "scan that loses the carried session"
+    // rule retired with it. What is pinned instead is that the order comes from one place per switch
+    // state: Rust, told the switch.
+    check("the table's order is Rust's, told the switch, and the rows cannot be dragged while it is on",
+          tableSource.contains("model.table(quotas: sessionQuotas, sortByState: sorted)")
+              && tableSource.contains("let sorted = settings.sessionBoardSortsByState")
+              && tableSource.contains("draggable: !sorted")
+              && reorderSource.contains("guard enabled else { return }"))
     // SORTING BY STATUS IS A MODE, AND A MODE HAS TO BE READABLE IN BOTH OF ITS STATES: the control
-    // is drawn whatever order the board is in, because "is this board still following the states?"
-    // is a question asked exactly when it is.
-    check("the control is a switch, drawn whatever order the board is in",
-          boardSource.contains("            sessionsSortByStateToggle\n")
-              && reorderSource.contains(".toggleStyle(.switch)"))
-    // Turning it on answers at the flick rather than at the next tick; turning it off does nothing,
-    // because the seats the live sort last left are where the board already is.
+    // is drawn whatever order the table is in.
+    check("the control is a switch, drawn whatever order the table is in",
+          tableSource.contains("            sessionsSortByStateToggle\n")
+              && tableSource.contains(".toggleStyle(.switch)"))
     check("…and turning it on takes the seats again from the states now",
-          reorderSource.contains("settings.sessionBoardSortsByState = on")
-              && reorderSource.contains("if on { SessionRosterStore.shared.resortByState() }")
+          tableSource.contains("settings.sessionBoardSortsByState = on")
+              && tableSource.contains("if on { SessionRosterStore.shared.resortByState() }")
               && rosterSource.contains("seating = nil"))
     // A READING RATHER THAN A COPY. Two answers to "which order is this board in" is two places for
     // it to be wrong, and the store is compiled into this harness with no settings around it.
@@ -350,34 +353,19 @@ func runSessionBoardOrderChecks() {
               && rosterSource.contains("sortsByState: sortsByState())")
               && statusSource.contains(
                   "sortsByState = { SettingsStore.shared.sessionBoardSortsByState }"))
-    // ONE ORDER GOVERNS AT A TIME. While the switch is on the arrangement is held, not layered over
-    // the state sort, which would be an order nobody chose.
-    check("the page holds the arrangement back while the switch is on",
-          boardSource.contains(
-              "manualKeys: settings.sessionBoardSortsByState ? [] : settings.sessionBoardOrder"))
-    // THE HAND TAKES THE BOARD BACK ON THE FIRST CARD IT MOVES, and the switch is written beside the
-    // arrangement rather than at the drop: a cancelled drag has still displaced what it displaced,
-    // and an arrangement under a switch that says "sorted by status" is the board with two owners.
-    check("moving a card turns the switch off exactly where the arrangement is written",
-          reorderSource.contains(
-              "settings.sessionBoardSortsByState = false\n"
-                  + "                withAnimation(CardMotion.spring) "
-                  + "{ settings.sessionBoardOrder = next }"))
-    // And the gesture asks for that baseline rather than reaching for the arrangement itself, which
-    // is the whole of the fix: the board first, the remembered keys behind it, and only while the
-    // switch is on.
-    check("the drag is written from the board on screen while the switch is on",
-          reorderSource.contains("manualKeys: sessionsDragBaseline(boardKeys)")
-              && reorderSource.contains(
-                  "settings.sessionBoardSortsByState ? boardKeys + settings.sessionBoardOrder")
-              && reorderSource.contains("            : settings.sessionBoardOrder"))
+    // Retired with the card board: the page holding the arrangement back (Rust sorts a copy and the
+    // saved order is untouched), the drag turning the switch off (a drag cannot start while it is on)
+    // and the drag's baseline from the board on screen (same reason).
+    check("the drag never writes the arrangement while the switch is on, and the sort never erases it",
+          reorderSource.contains("guard enabled else { return }")
+              && !reorderSource.contains("sessionBoardSortsByState"))
     // NOTHING IS ERASED IN EITHER DIRECTION: the arrangement is what turning the switch off comes
     // back to, so an app that forgot it would owe the user a hand-built order they never asked to
     // rebuild. The old control's erase is gone, at the store and at the call site both.
     check("nothing about the switch forgets what the hand arranged",
           !settingsSource.contains("func sortSessionBoardByState")
               && !settingsSource.contains("sessionBoardOrder = []")
-              && !reorderSource.contains("sortSessionBoardByState"))
+              && !tableSource.contains("sortSessionBoardByState"))
     // NEVER CHOSEN IS READ OFF THE BOARD ITSELF: a machine carrying an arrangement was dragged by
     // hand while this was a button, and the first launch after the update must not sort over it.
     check("a board that was never switched starts on unless it has an arrangement to honour",
@@ -453,93 +441,47 @@ func runSessionBoardOrderChecks() {
           settingsSource.contains("SessionBoardOrder.save(sessionBoardOrder, to: .standard)")
               && settingsSource.contains("let arrangement = SessionBoardOrder.load(from: defaults)")
               && settingsSource.contains("sessionBoardOrder = arrangement"))
-    // On the grid, never on a card: a live reorder tears the moved card down, and SwiftUI CANCELS
-    // a gesture whose view went away, which leaks the floating preview forever.
-    check("the drag lives on the grid and lets go on the drop",
-          reorderSource.contains(".highPriorityGesture(sessionsReorderGesture(")
-              && reorderSource.contains(".onEnded { _ in sessionLift = nil }"))
-
-    // MARK: the grip that says a card can be dragged at all
-
-    // THE CARD IS TWO FILES, and this suite reads it as one thing because that is what it is: the
-    // grip lives with the first line it sits on (`SessionCardState.swift`) and the flag it reads
-    // lives on the view itself, and an assertion pointed at only one of them would go green on a
-    // grip that had quietly lost half of itself.
-    let cardSource = ["Tally/Views/SessionCardView.swift", "Tally/Views/SessionCardState.swift"]
+    // THE DRAG LIVES ON THE TABLE'S ROWS (SessionTableReorder.swift): the cards' grid and its frozen
+    // membership are gone. The rows are the seats Rust keeps, so a scan cannot re-seat the row under the
+    // hand, and nothing has to be frozen; the lift is put down when the drag ends or is cancelled.
+    check("the drag lives on the rows and lets go on the drop",
+          tableSource.contains(".highPriorityGesture(sessionsReorderGesture(table, enabled: draggable))")
+              && reorderSource.contains(".onEnded { _ in sessionLift = nil }")
+              && tableSource.contains(".onChange(of: isSessionDragActive) { _, active in if !active { sessionLift = nil } }"))
+    check("…and a row moves by the directory it is arranged by, through the one function that orders projects",
+          reorderSource.contains("SessionBoardOrder.manualOrder(")
+              && reorderSource.contains("SessionRosterStore.shared.panelModel.reorder(next)"))
+    // The key is the directory as Rust holds it: the saved order is matched against that very string.
+    check("a directory is the row's key as it is written, and only a blank one has none",
+          reorderSource.contains("directory.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : directory")
+              && !reorderSource.contains("return trimmed.isEmpty ? nil : trimmed"))
+    let cardSource = ["Tally/Views/SessionTableCell.swift", "Tally/Views/SessionTableView.swift"]
         .map { (try? String(contentsOfFile: $0, encoding: .utf8)) ?? "" }
         .joined(separator: "\n")
-    // The account grip is one shared view now (`ReorderHandle`, B-1388), drawn by the account card,
-    // the panel row and the Settings row alike, so its spelling is read where it lives.
     let accountCardSource = ["Tally/Views/AccountCardView.swift", "Tally/Views/CardReorder.swift"]
         .map { (try? String(contentsOfFile: $0, encoding: .utf8)) ?? "" }
         .joined(separator: "\n")
-    check("the two card sources this suite compares are readable",
+    check("the two sources this suite compares are readable",
           !cardSource.isEmpty && !accountCardSource.isEmpty)
-    check("…both halves of the session card among them",
-          cardSource.contains("struct SessionCardView: View")
-              && cardSource.contains("var sessionCardHeadline: some View"))
-    // ONE AFFORDANCE ACROSS BOTH BOARDS. The account cards' grip is the pattern; a session card
-    // spelling its own glyph, brightness or words would teach two gestures for one gesture.
     for shared in ["Image(systemName: \"line.3.horizontal\")", "L(\"Drag to reorder\")"] {
-        check("the session card's grip states `\(shared)` exactly as the account card does",
+        check("the table row's grip states `\(shared)` exactly as the account card does",
               cardSource.contains(shared) && accountCardSource.contains(shared))
     }
-    check("…and brightens on the same terms: dim at rest, full on hover or in hand",
-          cardSource.contains(".opacity(isHovering || handleProminent ? 1 : 0.35)")
-              && accountCardSource.contains("ReorderHandle(bright: isHovering || handleProminent)")
-              && accountCardSource.contains(".opacity(bright ? 1 : 0.35)"))
-    // Resident but dim rather than hover-only, and hover is asked only where a grip is drawn: the
-    // account card's own comment says why (an affordance nobody finds, and an empty slot beside it).
-    check("hover is tracked on the card, and only where the grip is",
-          cardSource.contains("@State var isHovering = false")
-              && cardSource.contains(".onHover { if showsDragHandle { isHovering = $0 } }"))
-    // The card the hand is holding is drawn by the floating copy, and a grip that faded out the
-    // moment the pointer left the old seat would blink out mid-drag.
-    // The card BUILDER moved next to its two call sites when the card file reached the repo's line
-    // cap (`sessionCard`, in the reorder file), so both halves of this are read from there: what the
-    // preview asks for, and what the builder does with it.
-    check("the floating copy holds the grip at full brightness",
-          reorderSource.contains("sessionCard(lift.row, handleProminent: true,")
-              && reorderSource.contains("handleProminent: handleProminent, marked: marked,"))
-    // WHAT A CLICK DOES IS STILL SPOKEN. The callout used to hand that sentence to an accessibility
-    // hint on its way past (`TallyTooltip`), so taking the callout off the card took the sentence
-    // with it and left a control whose only affordance a screen reader could not see. A hint rather
-    // than `.help()`, which is an NSToolTip: Tally's own callout is what this surface speaks in.
-    // Asked of the CODE, comments stripped first: these files say the words `.help()` and "tooltip"
-    // while explaining what they do and do not have, and an assertion that cannot tell prose from a
-    // modifier would be red for the very sentence that documents it.
+    // Retired with the card: the grip's brightening on hover and in the lifted copy (a row has one
+    // resting brightness), and the per-card hover state that fed it.
     let cardCode = cardSource.split(separator: "\n", omittingEmptySubsequences: false)
         .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
         .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("///") }
         .joined(separator: "\n")
-    // EXACTLY TWO HOVERS, WHICH IS THE RULE THAT REPLACED "ONE" (Albert, 2026-08-24) and "NONE"
-    // before it (2026-08-17). The board was given no callouts at all because the pointer waits here
-    // between jumps, and a layer opening under a resting hand covers the cards beside it. Each
-    // exception is a sentence too long to stand on a card: the hook's own words for what a blocked
-    // session is waiting for, and what the supervisor badge would have to say to explain itself
-    // (`SessionCardView.supervisorBadge`, a chip of a glyph and a build). A ban is not what is being
-    // asserted, a BUDGET is - the count and BOTH names, so a third callout arriving anywhere on the
-    // card turns this red, and so does either of these two quietly becoming something else.
-    check("the card tells VoiceOver what a click does without an NSToolTip to say it",
+    check("a cell tells VoiceOver what a click does without an NSToolTip to say it",
           cardCode.contains(
               ".accessibilityHint(Text(L(\"Click to bring its terminal to the front\")))")
               && !cardCode.contains(".help("))
-    check("…and answers exactly three hovers, the waiting card's state word",
-          cardCode.components(separatedBy: "tallyTooltip").count - 1 == 3
-              && cardCode.contains("if let reason = sessionReason { word.tallyTooltip(reason) }"))
-    check("…and the badge that has to name a version the chip only numbers",
-          cardCode.contains(".tallyTooltip(owner, detail: update,"))
-    // THE THIRD, AND WHY THE BUDGET MOVED (owner report, 2026-09-01). A pin was invisible on every
-    // surface, so a session sitting on an unexpected account - or refusing to be rebalanced off a
-    // dying one - read as Tally misbehaving. The mark itself is two glyphs and a word, which is all
-    // a card has room for; what a reader needs next is WHICH scope pinned it and where that is
-    // undone, and those are three different places (`SessionPinScope`). That is the exception this
-    // budget was always written for: a sentence too long to stand on a card.
-    check("…and the pin mark, which says which scope holds this session and how to release it",
-          cardCode.contains(".tallyTooltip(owner, detail: release,"))
-    // A session that published no directory cannot be lifted at all (`orderKey`), so offering it a
-    // grip would promise a gesture that does nothing. One answer, asked at the grab and at the draw.
-    check("only a card there is something to arrange by carries a grip",
-          reorderSource.contains("showsDragHandle: SessionRosterStore.orderKey(row) != nil")
-              && reorderSource.contains("let key = SessionRosterStore.orderKey(row)"))
+    check("…and answers one hover, which says what the card's three hovers (the wait, the update, the pin) said",
+          cardCode.components(separatedBy: ".tallyTooltip(").count - 1 == 2
+              && cardCode.contains(".tallyTooltip(hover)")
+              && cardCode.contains("row.pinScope.map { \"\\(sessionPinMark)\\(L(sessionPinScopeWord($0)))\" }"))
+    check("only a row there is something to arrange by carries a grip and a gesture",
+          cardSource.contains("if key != nil {")
+              && cardSource.contains("let key = draggable ? row.directory.flatMap(SessionTableReorder.key) : nil"))
 }

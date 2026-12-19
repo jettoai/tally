@@ -122,3 +122,19 @@ enum RemoveAccountProbe {
         try FileManager.default.trashItem(at: url, resultingItemURL: nil)
     }
 }
+
+/// What became of the isolated read home Tally kept for a removed account
+/// (`~/.tally/probe-home/<name>`). Tally's own data, so it goes to the Trash with the account; a
+/// failure here is reported on its own and never undoes the removal (the folder already left).
+enum ProbeHomeCleanup: Equatable {
+    case none      // the account never had one
+    case trashed
+    case failed
+}
+
+func trashProbeHome(at path: String,
+                    exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
+                    trash: (URL) throws -> Void = RemoveAccountProbe.trash) -> ProbeHomeCleanup {
+    guard exists(path) else { return .none }
+    return trashAccountHome(at: path, trash: trash) ? .trashed : .failed
+}

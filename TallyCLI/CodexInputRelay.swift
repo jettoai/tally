@@ -26,6 +26,18 @@ final class CodexInputRelay {
     /// What Codex drew before its composer, for the startup-screen wait (CodexStartupScreen.swift),
     /// sized to the PTY.
     private(set) var startupScreen: CodexStartupScreen
+    /// The file `program` named when the child was spawned, stat'ed BEFORE the spawn and so before the
+    /// child's exec: the image the Esc version proof is about (CodexImageVersion.swift). Right after the
+    /// spawn the child is still the tally trampoline, so it cannot be read from the process. nil when it
+    /// could not be stat'ed (a bare name nothing on PATH matched), which refuses the proof.
+    private(set) var spawnedImage: CodexImageIdentity?
+    /// The same executable as a watch on the entry it was launched through, taken at the same moment:
+    /// the supervisor hands it to the self-update gate to learn the file was replaced (#34).
+    private(set) var imageWatch: CodexImageWatch?
+    /// Every chunk of Codex output, in order, before it is copied to the real terminal. Passive: the
+    /// receiver reads Codex's own lifecycle reports (CodexWindowState.swift) and the relay never
+    /// writes anything because of them.
+    var onOutput: (([UInt8]) -> Void)?
 
     /// A real keyboard edit observed while relaying. Terminal replies, focus changes and mouse
     /// reports deliberately do not become a draft stamp.
@@ -135,11 +147,15 @@ final class CodexInputRelay {
         cEnvironment.append(nil)
         defer { for pointer in cArgs + cEnvironment { free(pointer) } }
 
+        let image = codexImageIdentity(of: program)
+        let watch = codexImageWatch(entry: program)
         var child: pid_t = 0
         guard posix_spawn(&child, trampoline, &actions, &attributes, cArgs, cEnvironment) == 0 else { return nil }
         Darwin.close(slave)
         slave = -1
         didSpawn = true
+        spawnedImage = image
+        imageWatch = watch
         return child
     }
 
@@ -201,11 +217,13 @@ final class CodexInputRelay {
     }
 
     /// Send one whole prompt. The paste is written before the 400ms settle pause and Return follows
-    /// only if the exact child generation still owns this raw foreground terminal.
+    /// only if the exact child generation still owns this raw foreground terminal. Every write goes
+    /// through `permit` (`codexPasteThenReturn`), so the deadline and that ownership are asked before each.
     func submit(_ text: String, child: Int32, startedAt: Int64,
-                shouldContinue: () -> Bool = { true }) -> SessionInputInjection {
-        guard shouldContinue() else { return .failed(EINTR) }
-        guard terminalReady(child: child, startedAt: startedAt), canSend else { return .failed(ENOTTY) }
+                shouldContinue: () -> Bool = { true },
+                permit: FfiWritePermit) -> SessionInputInjection {
+        guard shouldContinue() else { return .failed(EINTR, .nothing) }
+        guard terminalReady(child: child, startedAt: startedAt), canSend else { return .failed(ENOTTY, .nothing) }
         // Do not read or forward a byte once submission begins. A byte already waiting belongs to
         // the person at this terminal, and the regular relay pump will deliver and classify it on
         // the next loop instead of racing a Tally paste into the same composer.
@@ -213,19 +231,65 @@ final class CodexInputRelay {
         let bytes = Array(text.utf8)
         let payload = bytes.isEmpty ? [] : sessionInputPasteStart + bytes + sessionInputPasteEnd
         submissionUncertain = true
-        guard writeAll(payload, to: master) else { return .uncertain }
+        let result = codexPasteThenReturn(
+            payload: payload, permit: permit,
+            paste: CodexMasterSink(master: master, bound: { [self] in terminalReady(child: child, startedAt: startedAt) }),
+            enter: CodexMasterSink(master: master, bound: { [self] in
+                terminalReady(child: child, startedAt: startedAt) && bracketedPaste
+            }), settle: { [self] in
+                let deadline = ProcessInfo.processInfo.systemUptime + sessionInputSubmitPause
+                while ProcessInfo.processInfo.systemUptime < deadline {
+                    guard shouldContinue() else { return false }
+                    let remaining = max(0, deadline - ProcessInfo.processInfo.systemUptime)
+                    guard pump(forwardInput: false, timeout: min(0.05, remaining)) else { return false }
+                }
+                return shouldContinue()
+            })
+        // Shut to direct sends while anything this submission wrote is unsettled; `.done` settles it.
+        submissionUncertain = !result.sent && result.written != .nothing
+        return result
+    }
 
-        let deadline = ProcessInfo.processInfo.systemUptime + sessionInputSubmitPause
-        while ProcessInfo.processInfo.systemUptime < deadline {
-            guard shouldContinue() else { return .uncertain }
-            let remaining = max(0, deadline - ProcessInfo.processInfo.systemUptime)
-            guard pump(forwardInput: false, timeout: min(0.05, remaining)) else { return .uncertain }
-        }
-        guard shouldContinue() else { return .uncertain }
-        guard terminalReady(child: child, startedAt: startedAt), bracketedPaste,
-              writeAll([sessionInputReturnByte], to: master) else { return .uncertain }
-        submissionUncertain = false
-        return .done
+    /// The relay's half of the first-prompt gate (`FfiFirstPromptFacts`, built in CodexSessionInput.swift). `canSend`
+    /// leaves out `submissionUncertain` on purpose: a submission sets it for its own duration, and the look
+    /// before its Return must not be closed by the very write it is guarding.
+    func firstPromptRelayFacts(child: Int32, startedAt: Int64)
+        -> (humanInputSeen: Bool, inputPending: Bool, outerInputWaiting: Bool, canSend: Bool, terminalOwned: Bool) {
+        (lastHumanInputAt != nil, inputPending, outerInputIsReady(),
+         !didRestore && didSpawn && bracketedPaste && master >= 0, terminalReady(child: child, startedAt: startedAt))
+    }
+
+    /// The one first prompt of a window with no conversation yet: the paste, the settle pause, one Return, each
+    /// write through `permit`. `open(returning)` is asked before every syscall: in full before the first paste
+    /// byte, without the screen for the rest of the paste, and in its Return form before the Return, after the
+    /// settle pause has read what the child drew meanwhile. A relay already shut to direct sends writes nothing.
+    func submitFirstPrompt(_ text: String, child: Int32, startedAt: Int64, permit: FfiWritePermit,
+                           shouldContinue: () -> Bool = { true },
+                           open: @escaping (_ returning: Bool) -> Bool) -> SessionInputInjection {
+        guard shouldContinue() else { return .failed(EINTR, .nothing) }
+        guard !submissionUncertain, open(false) else { return .failed(ENOTTY, .nothing) }
+        guard !inputPending, !outerInputIsReady() else { return .held }
+        let payload = sessionInputPasteStart + Array(text.utf8) + sessionInputPasteEnd
+        submissionUncertain = true
+        var pasteAsked = false
+        let result = codexPasteThenReturn(
+            payload: payload, permit: permit,
+            paste: CodexMasterSink(master: master, bound: {
+                defer { pasteAsked = true }
+                return open(pasteAsked)
+            }),
+            enter: CodexMasterSink(master: master, bound: { open(true) }),
+            settle: { [self] in
+                let deadline = ProcessInfo.processInfo.systemUptime + sessionInputSubmitPause
+                while ProcessInfo.processInfo.systemUptime < deadline {
+                    guard shouldContinue() else { return false }
+                    let remaining = max(0, deadline - ProcessInfo.processInfo.systemUptime)
+                    guard pump(forwardInput: false, timeout: min(0.05, remaining)) else { return false }
+                }
+                return shouldContinue()
+            })
+        submissionUncertain = !result.sent && result.written != .nothing
+        return result
     }
 
     /// Writes `bytes` to the child exactly as keys, for the startup update menu only (no bracketed
@@ -233,6 +297,25 @@ final class CodexInputRelay {
     func sendKeys(_ bytes: [UInt8], child: Int32, startedAt: Int64) -> Bool {
         guard !didRestore, didSpawn, master >= 0, terminalReady(child: child, startedAt: startedAt) else { return false }
         return writeAll(bytes, to: master)
+    }
+
+    /// `tally interrupt`: ONE Esc into the child's PTY, written once. Everything that could make the key
+    /// someone else's is checked again here, at the write: this exact child owns the terminal, no earlier
+    /// write left the relay uncertain, no key of a person is half-read or waiting on the outer terminal.
+    /// The pinned window is read first and these relay checks last (`codexEscapeBound`), so a key that
+    /// arrives while the pin is being read still stops the Esc.
+    /// The master is nonblocking and the sink never waits: EAGAIN and a zero write end here as a failure and
+    /// are never retried; an EINTR wrote no byte and goes back to the permit's gate (`pinned` is asked inside
+    /// every gate, beside the deadline), so a second Esc is never pressed.
+    func pressEscape(child: Int32, startedAt: Int64, permit: FfiWritePermit,
+                     pinned: @escaping () -> Bool) -> SessionInputInjection {
+        guard canSend, terminalReady(child: child, startedAt: startedAt) else { return .failed(ENOTTY, .nothing) }
+        guard !inputPending, !outerInputIsReady() else { return .held }
+        return pressEscapeThroughPermit(permit, sink: CodexMasterSink(master: master, bound: { [self] in
+            codexEscapeBound(pinned: pinned, relay: {
+                canSend && terminalReady(child: child, startedAt: startedAt) && !inputPending && !outerInputIsReady()
+            })
+        }, waits: false))
     }
 
     /// An uncertain paste or native receipt requires a fresh supervisor, never a second writer.
@@ -277,6 +360,7 @@ final class CodexInputRelay {
     }
 
     private func observeCodexOutput(_ bytes: [UInt8]) {
+        onOutput?(bytes)
         startupScreen.observe(bytes)
         let combined = outputTail + bytes
         let enable = Array("\u{1B}[?2004h".utf8)
@@ -300,6 +384,8 @@ final class CodexInputRelay {
         return result > 0 && descriptor.revents != 0
     }
 
+    /// For the bytes that answer to no request (the relay's own forwarding and the startup menu keys);
+    /// a request's bytes go through `codexPasteThenReturn`.
     private func writeAll(_ bytes: [UInt8], to descriptor: Int32) -> Bool {
         guard !bytes.isEmpty else { return true }
         var written = 0
@@ -318,100 +404,6 @@ final class CodexInputRelay {
             return false
         }
         return true
-    }
-}
-
-/// ECMA-48 private parameter leaders. A parameter string that starts with one of these belongs to
-/// a private-use control, which in practice is only ever a terminal answering a query: kitty
-/// keyboard flags (`CSI ? <flags> u`), device attributes (`CSI ? ... c`, `CSI > ... c`), DECRPM
-/// (`CSI ? <mode>;<value> $ y`) and SGR mouse reports (`CSI < ... M`). No keyboard encoding starts
-/// here: kitty spells a key as `CSI <code>;<mods> u`, xterm's modifyOtherKeys as `CSI 27;... ~`,
-/// and a cursor key carries no parameter at all. Listing the replies instead was the bug this
-/// replaces: `CSI ? 0 u` was missing from the list, so every Ghostty, kitty, WezTerm and modern
-/// iTerm2 start-up looked like a person typing and held every direct send for the whole session.
-private let codexPrivateParameterLeaders = Array("?><=".utf8)
-
-/// Introducers of the control strings a terminal replies with: DCS (XTVERSION, XTGETTCAP), APC,
-/// PM and SOS. They are read to their terminator exactly like OSC.
-private let codexControlStringIntroducers = Array("]P_^X".utf8)
-
-/// Splits what arrives from the outer terminal into keyboard edits and the terminal's own replies.
-/// It is a value of its own so the grammar can be exercised without owning a PTY.
-struct CodexTerminalInputClassifier {
-    private var carry: [UInt8] = []
-
-    /// An incomplete escape sequence is not evidence that the composer is clear. The supervisor
-    /// holds queued input until it can classify the remainder on a later pump.
-    var pending: Bool { !carry.isEmpty }
-
-    /// `true` when this chunk carried at least one byte a person could have typed. Bytes may split
-    /// across chunks, so an unfinished sequence is carried into the next call rather than judged.
-    mutating func consume(_ bytes: [UInt8]) -> Bool {
-        carry += bytes
-        var index = 0
-        var human = false
-        while index < carry.count {
-            guard carry[index] == 0x1B else { human = true; index += 1; continue }
-            guard index + 1 < carry.count else { break }
-            let next = carry[index + 1]
-            if next == UInt8(ascii: "[") {
-                guard let end = csiEnd(from: index) else { break }
-                if !isTerminalControlCSI(carry[index...end]) { human = true }
-                index = end + 1
-            } else if codexControlStringIntroducers.contains(next) {
-                // OSC comes from terminal integration, and DCS, APC, PM and SOS carry version and
-                // capability replies. Retaining an incomplete string as pending is conservative,
-                // and a completed reply is not a composer edit. A meta keypress spelled the same
-                // way (Alt+Shift+P) is held instead of stamped, which is the safe direction: it
-                // refuses a send rather than overwriting a draft.
-                guard let end = controlStringEnd(from: index) else { break }
-                index = end + 1
-            } else {
-                // Meta keys and unfamiliar escape sequences are user input. They must hold a send.
-                human = true
-                index += 2
-            }
-        }
-        carry.removeFirst(index)
-        if carry.count > 256 {
-            // A terminal reply cannot reasonably remain unbounded. Treat it as an edit rather than
-            // risk declaring a very long, malformed sequence harmless.
-            human = true
-            carry.removeAll()
-        }
-        return human
-    }
-
-    private func csiEnd(from start: Int) -> Int? {
-        guard start + 2 < carry.count else { return nil }
-        // Legacy X10 mouse reports have `ESC [ M` plus exactly three binary bytes.
-        if carry[start + 2] == UInt8(ascii: "M") {
-            return start + 5 < carry.count ? start + 5 : nil
-        }
-        return ((start + 2)..<carry.count).first { (0x40...0x7E).contains(carry[$0]) }
-    }
-
-    private func controlStringEnd(from start: Int) -> Int? {
-        var index = start + 2
-        while index < carry.count {
-            if carry[index] == 0x07 { return index }
-            if carry[index] == 0x1B {
-                guard index + 1 < carry.count else { return nil }
-                if carry[index + 1] == UInt8(ascii: "\\") { return index + 1 }
-            }
-            index += 1
-        }
-        return nil
-    }
-
-    private func isTerminalControlCSI(_ sequence: ArraySlice<UInt8>) -> Bool {
-        guard sequence.count >= 3, let final = sequence.last else { return false }
-        let body = sequence.dropFirst(2).dropLast()
-        // Focus in and out are `ESC [ I` and `ESC [ O`, the only replies with no parameters.
-        if body.isEmpty, final == UInt8(ascii: "I") || final == UInt8(ascii: "O") { return true }
-        if let leader = body.first, codexPrivateParameterLeaders.contains(leader) { return true }
-        if final == UInt8(ascii: "R"), body.allSatisfy({ "0123456789;".utf8.contains($0) }) { return true }
-        return false
     }
 }
 

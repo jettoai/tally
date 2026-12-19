@@ -85,7 +85,7 @@ func runCapResumeCarryChecks() {
 
     // MARK: A2. Both ends of the exec are wired (source string: the loop needs a live child)
 
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     let call = loop.range(of: "execPlannedSelfUpdate(upgrade").flatMap { start in
         loop.range(of: "args:", range: start.upperBound..<loop.endIndex).map {
             String(loop[start.lowerBound..<$0.upperBound])
@@ -95,7 +95,7 @@ func runCapResumeCarryChecks() {
     check("an upgrading supervisor hands its cap resume on",
           call.contains("capResume: capResume"))
     check("…and the image it hands to starts holding it",
-          loop.contains("var capResume = carriedResume ?? CapResumeState()"))
+          loop.contains("let capResume = carriedResume ?? CapResumeState()"))
     let entry = (try? String(contentsOfFile: "TallyCLI/SelfUpdate.swift", encoding: .utf8)) ?? ""
     check("…which the resupervise entry point takes off the argv",
           entry.contains("capResume: parsed.capResume"))

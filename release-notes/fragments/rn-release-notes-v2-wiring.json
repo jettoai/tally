@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-release-notes-v2-wiring",
+  "items": [
+    { "id": "rn-release-notes-v2-wiring", "decision": "收進內部", "impact": "純內部", "reason": "Release notes v2 wiring for the release scripts; no change to the app." }
+  ]
+}

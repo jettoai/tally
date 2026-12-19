@@ -471,7 +471,7 @@ func runForkChecks() {
     // same question is how the two come to disagree - so both live in `relaunchIsHappening` and the
     // tick asks once, before either acts. The invariant is unchanged and is now pinned in two
     // halves: the tick asks before it kills, and the asking still forces a scan.
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     check("the supervisor source is readable from the suite", !loop.isEmpty)
     if let start = loop.range(of: "var replacingChild = relaunchIsHappening("),
        let kill = loop.range(of: "performHandoff(to: plan.target",
@@ -536,4 +536,118 @@ func runForkChecks() {
                                   encoding: .utf8)) ?? ""
     check("the fork source is readable from the suite", !forkSource.isEmpty)
     check("and neither message reaches the shared terminal", !forkSource.contains("warn("))
+
+    runVouchedHoldChecks()
+}
+
+// MARK: - 9. What the child's own status line has already vouched for (#26)
+
+/// A bare `--resume` leaves a file with no turn in it beside the launch, born before the person
+/// picked. While the child's report names the bound file, a candidate born before that report was
+/// written is not where the conversation went, however often it is appended to afterwards. A
+/// candidate born after it is the `/clear` shape and still holds.
+private func runVouchedHoldChecks() {
+    let child = ProcessStamp(pid: 4242, startedAt: 1)
+
+    /// A bound conversation with one finished turn, long quiet.
+    func session(_ label: String) -> (fixture: ForkFixture, watcher: TranscriptWatcher, state: URL) {
+        let fixture = ForkFixture("vouched-\(label)")
+        fixture.write("parent.jsonl", [fixture.plainTurn(own: "parent")], born: -3600, wrote: -580)
+        return (fixture, fixture.watcher(pinnedTo: "parent"),
+                fixture.dir.appendingPathComponent("state"))
+    }
+    /// A file with bookkeeping records only: born at `born`, still being written at `wrote`.
+    func candidate(_ fixture: ForkFixture, born: TimeInterval, wrote: TimeInterval = 120) {
+        fixture.write("residue.jsonl", fixture.clearedLines(own: "residue"),
+                      born: born, wrote: wrote)
+    }
+    /// The child's report naming `id`, written at `at`, and the supervisor reading it.
+    func report(_ id: String, at: TimeInterval, from: ProcessStamp? = nil,
+                _ fixture: ForkFixture, _ watcher: inout TranscriptWatcher, _ state: URL) {
+        writeTranscriptIdentity(TranscriptIdentity(id: id, claudeCode: from ?? child),
+                                pid: "9001", dir: state)
+        try! FileManager.default.setAttributes(
+            [.modificationDate: fixture.launchedAt.addingTimeInterval(at)],
+            ofItemAtPath: transcriptIdentityFile(pid: "9001", dir: state).path)
+        adoptReportedTranscript(watcher: &watcher, sessionKey: "9001", child: child, dir: state)
+    }
+    func dated(_ watcher: TranscriptWatcher, _ fixture: ForkFixture, _ at: TimeInterval) -> Bool {
+        guard let vouched = watcher.vouchedAt else { return false }
+        return abs(vouched.timeIntervalSince(fixture.launchedAt.addingTimeInterval(at))) < 0.001
+    }
+
+    // S1: born before the report, appended to after it.
+    var (residue, residueWatcher, residueState) = session("residue")
+    candidate(residue, born: 30)
+    report("parent", at: 60, residue, &residueWatcher, residueState)
+    check("S1 a file born before the child vouched for the bound one holds nothing",
+          residueWatcher.isQuiet(60) && !residueWatcher.hasUnresolvedFork)
+    residue.append("residue.jsonl", [#"{"type":"last-prompt","sessionId":"residue"}"#], wrote: 300)
+    check("S1 …and still holds nothing after it is appended to again",
+          residueWatcher.isQuiet(60) && !residueWatcher.hasUnresolvedFork)
+
+    // S2: born after the report, which is `/clear` before the status line has redrawn.
+    var (cleared, clearedWatcher, clearedState) = session("cleared")
+    report("parent", at: 60, cleared, &clearedWatcher, clearedState)
+    candidate(cleared, born: 90)
+    check("S2 a file born after the report still holds, which is the `/clear` shape",
+          !clearedWatcher.isQuiet(60) && clearedWatcher.hasUnresolvedFork)
+
+    // S3: no status line at all.
+    var (silent, silentWatcher, _) = session("silent")
+    candidate(silent, born: 30)
+    check("S3 with no report the hold is what it always was",
+          !silentWatcher.isQuiet(60) && silentWatcher.hasUnresolvedFork
+              && silentWatcher.vouchedAt == nil)
+
+    // S4: a move the child did not report voids the confirmation.
+    var (move, moveWatcher, moveState) = session("move")
+    report("parent", at: 60, move, &moveWatcher, moveState)
+    move.write("next.jsonl", ["{}"], born: 100, wrote: 130)
+    moveWatcher.moveTo(move.dir.appendingPathComponent("next.jsonl"), evidence: "fork")
+    check("S4 a move drops what was vouched about the file being left",
+          moveWatcher.vouchedAt == nil)
+
+    // S5: who sets the date, and what takes it back.
+    var (dating, datingWatcher, datingState) = session("dating")
+    report("parent", at: 60, dating, &datingWatcher, datingState)
+    check("S5 a report naming the bound file dates the confirmation at the report's write",
+          dated(datingWatcher, dating, 60))
+    report("parent", at: 70, from: ProcessStamp(pid: 4242, startedAt: 2),
+           dating, &datingWatcher, datingState)
+    check("S5 another child's report takes it back", datingWatcher.vouchedAt == nil)
+    report("parent", at: 80, dating, &datingWatcher, datingState)
+    clearTranscriptIdentity(pid: "9001", dir: datingState)
+    adoptReportedTranscript(watcher: &datingWatcher, sessionKey: "9001", child: child,
+                            dir: datingState)
+    check("S5 …and so does a report that is gone", datingWatcher.vouchedAt == nil)
+    dating.write("moved.jsonl", ["{}"], born: 100, wrote: 130)
+    report("moved", at: 140, dating, &datingWatcher, datingState)
+    check("S5 a rebind on a report is dated by that report too",
+          datingWatcher.file?.lastPathComponent == "moved.jsonl"
+              && dated(datingWatcher, dating, 140))
+
+    // S8: the child names a conversation with no file yet (`/clear`, before the new one is born).
+    var (unborn, unbornWatcher, unbornState) = session("unborn")
+    candidate(unborn, born: 30)
+    report("parent", at: 60, unborn, &unbornWatcher, unbornState)
+    report("not-born-yet", at: 90, unborn, &unbornWatcher, unbornState)
+    check("S8 a report naming another conversation that cannot be bound takes it back",
+          unbornWatcher.file?.lastPathComponent == "parent.jsonl" && unbornWatcher.vouchedAt == nil
+              && !unbornWatcher.isQuiet(60) && unbornWatcher.hasUnresolvedFork)
+
+    // S6 and S7: the two consumers that read the flag, on the S1 and S2 shapes.
+    let reload = RelaunchPlan(target: switchAccount("vouched"), reason: "reload", countsFuse: false)
+    check("S6 a planned relaunch goes ahead past the residue",
+          relaunchIsHappening(plan: reload, watcher: &residueWatcher))
+    check("S6 …and still stands down for the `/clear` shape",
+          !relaunchIsHappening(plan: reload, watcher: &clearedWatcher))
+    writeSessionTurnEnd(SessionTurnEnd(at: Date().addingTimeInterval(-4), sessionID: "parent"),
+                        pid: "9001", dir: residueState)
+    check("S7 the turn-end report counts beside the residue",
+          sessionTurnEnded(pid: "9001", watcher: residueWatcher, dir: residueState))
+    writeSessionTurnEnd(SessionTurnEnd(at: Date().addingTimeInterval(-4), sessionID: "parent"),
+                        pid: "9001", dir: clearedState)
+    check("S7 …and does not beside the `/clear` shape",
+          !sessionTurnEnded(pid: "9001", watcher: clearedWatcher, dir: clearedState))
 }

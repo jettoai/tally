@@ -50,7 +50,7 @@ func autoFollowEnabled(args: [String],
 func shouldSupervise(args: [String], stdoutIsTTY: Bool,
                      environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
     guard autoHandoffEnabled(args: args, environment: environment) else { return false }
-    return stdoutIsTTY && !optionsOnly(args).contains(where: { printFlags.contains($0) })
+    return stdoutIsTTY && !resumeSelectors(args).print
 }
 
 /// Whether a Codex launch gets the monitor (CodexSupervisor.swift): an interactive session, not a
@@ -118,6 +118,13 @@ struct LaunchIntent: Equatable {
     /// The axes of the running session that follow a later Settings change: none under `--no-follow`,
     /// and a typed `--model` or `--effort` holds only its own axis.
     var follow: FollowAxes
+    /// The axes whose flag the person typed, whatever `--no-follow` says: what the launch record
+    /// may reopen the session with.
+    var typed: FollowAxes
+    /// The pin `--pin-model` / `--pin-effort` carried in, and each of those flags that had no
+    /// usable value.
+    var restoredPin: SessionModelPin? = nil
+    var rejectedPinFlags: [String] = []
     /// The config home exported by hand, or nil (none, or an inherited leak).
     var exportedHome: String?
     /// Claude Code's child marker in a launch somebody typed (`inheritedSessionEnvironment`).
@@ -126,14 +133,15 @@ struct LaunchIntent: Equatable {
     var leakedHome: Bool
     /// The same marker on a pipe: a real child session, which follows its parent's home.
     var realChild: Bool
-    /// The args with Tally's own flags taken out (`--no-handoff`, `--spend-reserve`, `--no-follow`).
+    /// The args with Tally's own flags taken out (`--no-handoff`, `--spend-reserve`, `--no-follow`,
+    /// `--pin-model`, `--pin-effort`).
     /// `--new` stays: the caller reads it as the start mode.
     var passthrough: [String]
 
     /// The PATH shim's launch: nothing typed, nothing exported that it asks about here
     /// (`runLaunchReserve` asks about an exported home on its own), and no supervisor.
     static let shim = LaunchIntent(accountFlag: nil, spendReserve: false, autoHandoff: true,
-                                   oneShot: true, pipedOnly: false, follow: false,
+                                   oneShot: true, pipedOnly: false, follow: false, typed: false,
                                    exportedHome: nil, inheritedLeak: false, leakedHome: false,
                                    realChild: false, passthrough: [])
 }
@@ -141,9 +149,8 @@ struct LaunchIntent: Equatable {
 /// `args` are what remains after `--account` and the worktree flag were taken out by the caller.
 func launchIntent(_ provider: Provider, args: [String], accountFlag: String?, stdoutIsTTY: Bool,
                   environment: [String: String] = ProcessInfo.processInfo.environment) -> LaunchIntent {
-    let options = optionsOnly(args)
     let autoHandoff = autoHandoffEnabled(args: args, environment: environment)
-    let printing = options.contains(where: { printFlags.contains($0) })
+    let printing = resumeSelectors(args).print
     // A one-shot run is deliberately left unsupervised: every supervisor action restarts the child,
     // which RE-RUNS a command. Read before Tally's own flags are stripped.
     let supervisable = provider.id == "codex"
@@ -165,13 +172,17 @@ func launchIntent(_ provider: Provider, args: [String], accountFlag: String?, st
     let typedFlags = optionsOnly(passthrough)
     let follow = FollowAxes(model: allowed && !typedFlags.contains("--model"),
                             effort: allowed && !typedFlags.contains("--effort"))
-    passthrough = removingOption(passthrough, "--no-follow")
+    let pinned = takingPinFlags(removingOption(passthrough, "--no-follow"))
+    passthrough = pinned.rest
+    let typed = FollowAxes(model: carriesFlag(passthrough, "--model"),
+                           effort: carriesFlag(passthrough, "--effort"))
     let leak = inheritedSessionEnvironment(providerID: provider.id, stdoutIsTTY: stdoutIsTTY,
                                            environment: environment)
     let exported = environment[provider.envKey]
     return LaunchIntent(
         accountFlag: accountFlag, spendReserve: spendReserve, autoHandoff: autoHandoff,
         oneShot: oneShot, pipedOnly: !stdoutIsTTY && autoHandoff && !printing, follow: follow,
+        typed: typed, restoredPin: pinned.pin, rejectedPinFlags: pinned.rejected,
         exportedHome: leak ? nil : exported, inheritedLeak: leak,
         leakedHome: leak && exported != nil,
         realChild: !leak && environment[childSessionMarker] != nil, passthrough: passthrough)
@@ -198,6 +209,12 @@ struct LaunchReadings {
     /// The account set for Claude in Chrome when this project prefers it (`launchChromeAccount`),
     /// else nil. Only the headroom pick reads it.
     var chromeAccount: String? = nil
+    /// The pin kept for the conversation this launch resumes by an id typed on the command line
+    /// (ConversationPin.swift), else nil. Outranks every pin and every automatic choice below it.
+    var conversationPin: ConversationPinChoice? = nil
+    /// Where a resumed conversation last RAN, asked with the layer above (`none` or `cap`) once no
+    /// pin has decided; never asked for a new conversation (ConversationPin.swift).
+    var lastRan: ((_ higher: String) -> ConversationPinChoice?)? = nil
 }
 
 struct LaunchDecision: Equatable {
@@ -242,6 +259,14 @@ struct LaunchDecision: Equatable {
     var envToUnset: [String]
     var spendReserve: Bool
     var follow: FollowAxes
+    var typed: FollowAxes
+    var restoredPin: SessionModelPin?
+    /// The account this launch restored from the conversation's saved pin, handed on to the
+    /// supervisor as its session pin.
+    var sessionPin: String? = nil
+    /// The account is where the conversation last ran, taken without ranking the fleet: the
+    /// start mode must not hand it to the pointer's account instead (main.swift).
+    var lastRan: Bool = false
 }
 
 /// A config home with no snapshot row, as an account a launch can carry: the row's own id when the
@@ -283,9 +308,14 @@ func resolveLaunch(_ provider: Provider, intent: LaunchIntent,
                        clearanceAccount: clearance,
                        supervision: supervision(provider, intent: intent, route: route),
                        childEnv: env, refusal: refusal, stepAside: stepAside, notices: notices,
-                       envToUnset: envToUnset, spendReserve: spend, follow: intent.follow)
+                       envToUnset: envToUnset, spendReserve: spend, follow: intent.follow,
+                       typed: intent.typed, restoredPin: intent.restoredPin)
     }
     func bare() -> LaunchDecision {
+        // The default home is an explicit path too: a withdrawn account that lives there is refused.
+        if let text = withdrawnHomeRefusal(defaultHome(provider), in: r.snapshot) {
+            return decided(.bare, nil, refusal: .named(text))
+        }
         notices.append("no eligible \(provider.id) account - launching bare `\(provider.cli)`")
         return decided(.bare, offSnapshotAccount(provider, home: defaultHome(provider), id: nil,
                                                  in: r.snapshot), env: .inherit)
@@ -295,6 +325,11 @@ func resolveLaunch(_ provider: Provider, intent: LaunchIntent,
     // (that flag names an account, this variable names a directory). A marker still set is a REAL
     // child following its parent's home: not a choice, so never refused.
     if intent.accountFlag == nil, let home = intent.exportedHome {
+        // Not gated on `--spend-reserve`: that flag is about the owner's line, not about an account
+        // the app has withdrawn.
+        if !intent.realChild, let text = withdrawnHomeRefusal(home, in: r.snapshot) {
+            return decided(.exportedHome, nil, refusal: .named(text))
+        }
         if !spend, !intent.realChild, let refusal = exportedHomeRefusal(home,
             providerID: provider.id, in: r.snapshot, primaryModel: model, reserves: r.reserves,
             now: r.now) {
@@ -306,10 +341,12 @@ func resolveLaunch(_ provider: Provider, intent: LaunchIntent,
     }
     // 2. `--account`.
     if let name = intent.accountFlag {
-        switch accountMatching(name, provider: provider.id, in: r.snapshot) {
+        switch accountResolving(name, provider: provider.id, in: r.snapshot) {
         case .none:
             return decided(.accountFlag, nil,
                            refusal: .noMatch("no \(provider.id) account matches \"\(name)\" - try `tally status`"))
+        case .refused(let label, let reason):
+            return decided(.accountFlag, nil, refusal: .named(revocationText(label: label, reason: reason)))
         case .several(let candidates):
             // Refused rather than picked: `--account` means "not the one you would have chosen".
             return decided(.accountFlag, nil, refusal: .ambiguous(
@@ -323,10 +360,31 @@ func resolveLaunch(_ provider: Provider, intent: LaunchIntent,
             return decided(.accountFlag, match)
         }
     }
+    // 2b. The account this very conversation was moved to by hand (ConversationPin.swift). After the
+    // two explicit choices above, which stand for one launch and leave the pin where it is, and
+    // before every standing pin and automatic pick: it is the person's own latest word about THIS
+    // conversation. Refused rather than landed elsewhere when that account cannot take it now.
+    switch r.conversationPin {
+    case .account(let row)?:
+        notices.append("→ \(row.label) (pinned for this conversation)")
+        var landed = decided(.pin, row)
+        landed.sessionPin = row.id
+        return landed
+    case .refusal(let text)?:
+        return decided(.pin, nil, refusal: .hold(text))
+    case .dropped(let text)?:
+        notices.append(text)
+    case nil:
+        break
+    }
     // 3. The manual pin (Settings, or `tally project set --account`). A pin over an account out of
     // quota steps aside to the smart pick when another account can take the launch (B-1540).
     var aside: Snapshot.Account?
-    if r.policy.mode == "manual" {
+    if let why = pinnedIneligibility(r.snapshot, policy: r.policy) {
+        // The app says this pin cannot launch (switched off, being removed, no plan, signed out): the
+        // user's pin stays, nothing launches on it, and the pick below is made without it.
+        notices.append(pinnedIneligibleNotice(why))
+    } else if r.policy.mode == "manual" {
         aside = pinStepAsideRow(r.snapshot, policy: r.policy, primaryModel: model,
                                 quarantined: r.quarantined, reserves: r.reserves,
                                 spendReserve: spend, now: r.now)
@@ -367,6 +425,24 @@ func resolveLaunch(_ provider: Provider, intent: LaunchIntent,
                 : "pinned account not found - picking by headroom instead")
         }
     }
+    // 3b. A resumed conversation goes back to the account it last RAN on, below every pin and a cap,
+    // and the ranking below is never asked (ConversationPin.swift). A refusal stops the launch; a record that
+    // cannot apply (gone, capped, unreadable) falls through to the pick.
+    if let ask = r.lastRan {
+        switch ask(aside != nil ? "cap" : "none") {
+        case .account(let row)?:
+            notices.append("→ \(row.label) (where this conversation last ran)")
+            var landed = decided(.pick, row)
+            landed.lastRan = true
+            return landed
+        case .refusal(let text)?:
+            return decided(.pick, nil, refusal: .hold(text))
+        case .dropped(let text)?:
+            notices.append(text)
+        case nil:
+            break
+        }
+    }
     // 4. No snapshot: the bare CLI.
     guard let snapshot = r.snapshot else { return bare() }
     // 5. The headroom pick. A field the reserves emptied is a refusal; only `--spend-reserve` ranks
@@ -393,30 +469,6 @@ func resolveLaunch(_ provider: Provider, intent: LaunchIntent,
         return decided(.pick, row, stepAside: aside)
     }
     return decided(.pick, ranked, clearance: r.clearance ? pick(true) : nil, stepAside: aside)
-}
-
-/// The row a launch takes because this project prefers the account set for Claude in Chrome, or
-/// nil to keep the headroom pick. Every gate the automatic pick applies still holds: the account has
-/// to be in the pick's field (eligible for the model, not quarantined), above its owner's reserve
-/// whatever `--spend-reserve` says (that flag is about running out of room, not about naming this
-/// account), and comfortable, because the idle rebalance moves a session off an account that is not
-/// (Rebalance.swift) and would undo this choice on the first quiet tick.
-/// (Comfortable already implies above the reserve, AccountBinding.swift; both guards stay so the
-/// reserve rule is readable here.)
-func chromeLaunchRow(_ id: String?, providerID: String, in snapshot: Snapshot,
-                     primaryModel: String?, quarantined: Set<String>,
-                     reserves: AccountReserves, now: Date) -> Snapshot.Account? {
-    guard let id,
-          let row = pickField(providerID: providerID, in: snapshot, primaryModel: primaryModel,
-                              excluding: quarantined).first(where: { $0.id == id }),
-          aboveReserve(row, primaryModel: primaryModel, reserves: reserves, now: now),
-          accountIsComfortable(row, primaryModel: primaryModel, reserves: reserves, now: now)
-    else { return nil }
-    return row
-}
-
-func chromeLaunchNotice(_ row: Snapshot.Account) -> String {
-    "Claude in Chrome is on for this project: launching on \(row.label), the account set for Chrome"
 }
 
 /// Supervision by route. A one-shot run never gets one; an opt-out never does. Claude's handoff

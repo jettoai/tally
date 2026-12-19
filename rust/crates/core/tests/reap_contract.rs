@@ -9,7 +9,7 @@ use reap_support::{age, git, Case};
 use std::path::Path;
 
 #[test]
-fn t00_entry_runs_and_writes_run_record() {
+fn t00_entry_runs_and_writes_its_record() {
     let c = Case::new();
     let (rc, _) = c.run(false);
     assert_eq!(rc, 0);
@@ -122,6 +122,28 @@ fn t07_dirty_skipped() {
     age(&w, 25.0);
     let (rc, _) = c.run(false);
     c.assert_kept("sr:7-dirty-skipped", rc, &w, Some("dirty"));
+}
+
+/// A user config hiding untracked files must not make a tree with a deep untracked file look clean,
+/// and the dry run must say the same thing the real run does (skip, `dirty`, the path).
+#[test]
+fn t07b_dirty_listed_even_when_config_hides_untracked() {
+    for dry in [true, false] {
+        let c = Case::new();
+        let (main, w) = (c.dir.join("main7b"), c.sp.join("w7b"));
+        c.wt(&main, &w);
+        git(&main, &["config", "status.showUntrackedFiles", "no"]);
+        std::fs::create_dir_all(w.join("a/b")).unwrap();
+        std::fs::write(w.join("a/b/deep.txt"), "x").unwrap();
+        age(&w, 25.0);
+        let (rc, _) = c.run(dry);
+        let ps = w.to_str().unwrap();
+        let skip = c.log_lines().into_iter().find(|r| r["action"] == "skip" && r["path"] == ps);
+        let skip = skip.unwrap_or_else(|| panic!("dry={dry}: no skip record: {:?}", c.log_lines()));
+        assert!(rc == 0 && w.exists(), "dry={dry}: rc={rc}");
+        assert_eq!(skip["reason"], "dirty", "dry={dry}");
+        assert_eq!(skip["paths"], serde_json::json!(["?? a/b/deep.txt"]), "dry={dry}");
+    }
 }
 
 #[test]

@@ -1,0 +1,10 @@
+⏺ Done. The board is updated.
+
+────────────────────────────────────────────────────────────────────────────────
+  This session belongs to another account
+  Started as    another account
+  Logged in as  account-b@example.com
+  ❯ Exit Claude Code
+    Change login
+    Copy to account-b@example.com and continue
+  Enter to confirm · Esc to exit

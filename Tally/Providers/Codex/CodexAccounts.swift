@@ -25,7 +25,9 @@ enum CodexAccounts {
         }
 
         var seen = Set<String>()
-        var accounts = dirs.compactMap { account(forHome: $0, seen: &seen) }
+        // The ledger is applied BEFORE the XDG fallback is considered: a removed home is not a login,
+        // so it must not suppress the fallback either.
+        var accounts = RemovedHomes.withoutRemoved(dirs.compactMap { account(forHome: $0, seen: &seen) })
         // The same constant the removal protection reads (RemoveAccount.swift): a machine whose only
         // account is here has its primary setup here, and the two must not disagree about where
         // that is.
@@ -33,7 +35,7 @@ enum CodexAccounts {
            let fallback = account(forHome: home.appendingPathComponent(codexXDGConfigHome,
                                                                        isDirectory: true),
                                   seen: &seen) {
-            accounts.append(fallback)
+            accounts += RemovedHomes.withoutRemoved([fallback])
         }
         return accounts
     }

@@ -7,25 +7,6 @@ import SwiftUI
 // window is `AccountFacts.bindingWindow`, so this file never spells 50 or 20 and never takes a
 // minimum of its own (tests/usagelayout locks both).
 
-/// A tint that reads the product's severity ramp, optionally calm when nothing is wrong.
-enum LayoutTint {
-    /// A healthy bar in the ledger is neutral, so the eye is pulled to amber and red alone.
-    private static let calm = dynamic(dark: NSColor(srgbRed: 0.847, green: 0.855, blue: 0.875, alpha: 1),
-                                      light: NSColor(srgbRed: 0.369, green: 0.388, blue: 0.420, alpha: 1))
-    /// The empty part of a bar.
-    static let track = dynamic(dark: NSColor(white: 1, alpha: 0.10), light: NSColor(white: 0, alpha: 0.08))
-
-    static func fill(_ severity: MetricSeverity, calmWhenHealthy: Bool) -> Color {
-        severity == .normal && calmWhenHealthy ? calm : severity.color
-    }
-
-    private static func dynamic(dark: NSColor, light: NSColor) -> Color {
-        Color(nsColor: NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-        })
-    }
-}
-
 /// One window as a bar showing what is LEFT. 0% keeps a 1pt line of its colour and no data draws a
 /// dashed outline, so "empty" and "unknown" never look alike. No bar wears a ring: the tightest window
 /// is the printed number (B-3461).
@@ -36,7 +17,6 @@ struct LayoutBar: View {
     var axis: Axis = .horizontal
     var length: CGFloat
     var thickness: CGFloat
-    var calmWhenHealthy = false
 
     private var radius: CGFloat { axis == .horizontal ? thickness / 2 : 1.5 }
     private var size: CGSize {
@@ -48,11 +28,10 @@ struct LayoutBar: View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         ZStack(alignment: axis == .horizontal ? .leading : .bottom) {
             if let metric {
-                let tint = LayoutTint.fill(MetricSeverity.fromUsedPercent(metric.usedPercent),
-                                           calmWhenHealthy: calmWhenHealthy)
+                let severity = MetricSeverity.fromUsedPercent(metric.usedPercent)
                 let filled = max(1, length * metric.remainingPercent / 100)
-                shape.fill(LayoutTint.track)
-                shape.fill(tint)
+                shape.fill(severity.groove)
+                shape.fill(severity.color)
                     .frame(width: axis == .horizontal ? filled : thickness,
                            height: axis == .horizontal ? thickness : filled)
             } else {

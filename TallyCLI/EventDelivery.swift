@@ -302,6 +302,7 @@ private func openDeliverLock(dir: URL) -> Int32 {
 /// dead-letter when asked, then walk every event past `cursor` and deliver it. No sink configured is
 /// also not an error (nothing to do yet) - both are ordinary, silent no-ops, the same "never change
 /// behaviour on failure" rule the spool itself follows (SessionWaitSpool.swift's header).
+@inline(never)   // a resident loop: kept a symbol of its own so tests/supervisor-stackgate can name it
 func deliverPendingEvents(replayDeadLetter: Bool, dir: URL = tallyEventsDir,
                           sender: EventSender = defaultEventSender,
                           sleeper: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) },

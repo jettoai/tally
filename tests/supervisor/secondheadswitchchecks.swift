@@ -97,8 +97,9 @@ func runSecondHeadSwitchChecks() {
           checkAt != nil && writeAt != nil && checkAt! < writeAt!)
     check("S7 and only for a real move (a target that is not already the session's account)",
           command.contains("if let target, !alreadyThere,"))
-    check("S4 the queued message for an unheld conversation is unchanged",
-          command.contains("there when the current turn ends and the conversation continues"))
+    check("S4 the queued message for an unheld conversation says the move waits for a confirmed conversation and claims no pin",
+          command.contains("there when the current turn ends, once Tally can confirm which conversation this")
+              && !command.contains("pinned this session to"))
 
     // MARK: - S8, S9. The plan-time hold, and the move once the holder is gone
 
@@ -144,7 +145,7 @@ func runSecondHeadSwitchChecks() {
 
     // MARK: - S10. The supervisor is wired to both
 
-    let supervisor = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let supervisor = supervisorAllFiles()
     check("S10 the tick hands the plan-time hold the live holders",
           supervisor.contains(
               "heldElsewhere: { conversationHolders(in: cwd, excluding: supervisorPID)[$0] }"))
@@ -152,7 +153,7 @@ func runSecondHeadSwitchChecks() {
           supervisor.contains("manualMoves.noteFreshStart("))
     check("S10 the resume decision still asks the holders",
           supervisor.contains("secondHead = resumeForksConversation("))
-    let carryingAt = supervisor.range(of: "let carrying = fresh ? nil : sessionFile")?.lowerBound
+    let carryingAt = supervisor.range(of: "let carrying = fresh || watcher.sessionID(for: \"carry\") == nil ? nil : sessionFile")?.lowerBound
     let resumedAt = supervisor.range(of: "switchResumedNotice(")?.lowerBound
     check("S10 a typed switch that continues the conversation says so after the decision",
           carryingAt != nil && resumedAt != nil && carryingAt! < resumedAt!

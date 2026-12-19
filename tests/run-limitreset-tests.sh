@@ -12,6 +12,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)/run
-swiftc -o "$out" tests/limitreset/main.swift tests/limitreset/limitresetchecks.swift \
-  Tally/Core/LimitReset.swift TallyCLI/LimitResetSignals.swift
+swiftc -o "$out" tests/limitreset/main.swift tests/limitreset/limitresetchecks.swift tests/limitreset/grantchecks.swift tests/limitreset/localfactschecks.swift \
+  tests/limitreset/heldrowchecks.swift tests/limitreset/grantstockchecks.swift \
+  Tally/Core/LimitReset.swift Tally/Core/LimitResetPhrases.swift Tally/Core/ClaudeResetSummary.swift TallyCLI/LimitResetSignals.swift \
+  Tally/Core/ClaudeResetFlags.swift
 "$out"

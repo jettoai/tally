@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-carry-on-after-limit",
+  "items": [
+    { "id": "rn-carry-on-after-limit", "decision": "列出", "impact": "任務中斷", "kind": "修正",
+      "basis": "After a window hit its limit and moved to another account, newer Claude Code versions stopped it on a question about which account the conversation belongs to, until someone pressed a key.",
+      "title": "When a Claude window in tmux or herdr hits its limit and Tally moves it to another account, it now carries on without a key press: Tally answers Claude Code's account question for you. Tally explains this once first, and Settings has a switch for it.",
+      "rejudge": [{ "term": "Claude", "conclusion": "Kept: the change applies to this provider's windows or accounts only, so the reader needs the name to know which ones." }] }
+  ]
+}

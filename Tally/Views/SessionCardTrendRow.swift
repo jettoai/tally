@@ -63,7 +63,7 @@ extension SessionCardView {
     /// order is fixed, and a warning stays on the group whose number it is about: the figure, the
     /// line and both of its dots turn amber together (`figure`, `FootprintSparklineView`).
     var sessionFootprintTrendGroups: [Trend] {
-        guard let footprint = ProcessFootprintStore.shared.footprints[row.id] else { return [] }
+        guard let footprint = sessionCardFootprint else { return [] }
         let series = ProcessFootprintStore.shared.history[row.id]
         // The value line's own field per metric, which is what carries the words, the culprit's
         // name and the warning into the group. Its POSITION is what is left behind here.

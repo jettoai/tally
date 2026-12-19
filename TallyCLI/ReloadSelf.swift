@@ -1,5 +1,92 @@
 import Foundation
 
+// Explicit external controls share the same window resolver and identity pin as session send.
+struct ExternalControlTarget {
+    let key: String
+    let pin: SessionInputPin
+}
+
+func externalControlTarget(session: String?, project: String?,
+                           candidates: () -> [SessionProjectCandidate] = liveSessionProjectCandidates,
+                           dir: URL = supervisorStateDir) -> Result<ExternalControlTarget, ExternalControlError> {
+    guard (session == nil) != (project == nil) else {
+        return .failure(ExternalControlError("Specify exactly one of --session or --project."))
+    }
+    var intent = SessionSendIntent(text: "", session: session, project: project)
+    if let session, pid_t(session) == nil {
+        intent.session = nil
+        intent.target = session
+    }
+    let rows = candidates()
+    let resolved: SessionTargetResolution
+    if intent.project != nil || intent.target != nil {
+        resolved = resolveSessionTarget(intent, sessions: rows, dir: dir)
+    } else {
+        resolved = resolveSessionWindow(intent, marker: .trusted(nil), sessions: rows, dir: dir)
+    }
+    switch resolved {
+    case .refused(let refusal): return .failure(ExternalControlError(refusal.message))
+    case .addressed(let addressed, _):
+        guard let key = addressed.session, let pin = addressed.pin else {
+            return .failure(ExternalControlError("The session cannot be safely identified."))
+        }
+        if let why = exactPinStale(pin, dir: dir) { return .failure(ExternalControlError(why)) }
+        return .success(ExternalControlTarget(key: key, pin: pin))
+    }
+}
+
+struct ExternalControlError: Error { let message: String; init(_ message: String) { self.message = message } }
+
+func externalControlReceipt(state: String, message: String, requestID: String,
+                            pin: SessionInputPin?) -> [String: Any] {
+    var receipt: [String: Any] = ["requestId": requestID, "result": state,
+                                  "reason": message, "confirmed": false, "session": NSNull()]
+    if let pin {
+        let session: [String: Any] = ["address": pin.address, "provider": pin.provider,
+                                      "supervisorPid": pin.supervisorPid, "childPid": pin.childPid as Any]
+        receipt["session"] = session
+    }
+    return receipt
+}
+
+func printExternalControl(state: String, message: String, json: Bool, requestID: String,
+                          pin: SessionInputPin? = nil) {
+    if json {
+        let object = externalControlReceipt(state: state, message: message, requestID: requestID, pin: pin)
+        if let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
+           let line = String(data: data, encoding: .utf8) { print(line) }
+    } else if state == "refused" { warn(message) } else { print(message) }
+}
+
+func runTargetedReload(session: String?, project: String?, immediate: Bool, json: Bool) -> Int32 {
+    let id = UUID().uuidString
+    func refuse(_ message: String) -> Int32 {
+        printExternalControl(state: "refused", message: message, json: json, requestID: id); return 1
+    }
+    let target: ExternalControlTarget
+    switch externalControlTarget(session: session, project: project) {
+    case .success(let found): target = found
+    case .failure(let error): return refuse(error.message)
+    }
+    if SessionMonitoring.isMarked(pid: target.key, dir: supervisorStateDir) {
+        return refuse("Targeted reload supports supervised Claude sessions only.")
+    }
+    if let why = sleepingSessionRefusal(pid: target.key) ?? sessionControlRefusal(pid: target.key, dir: supervisorStateDir) {
+        return refuse(why)
+    }
+    let installed = installedBuild()
+    if requestHonourability(supervisorVersion: readSessionState(pid: target.key)?.supervisorVersion,
+                            installedVersion: installed.version, floor: installed.floor) == .tooOld {
+        return refuse("The target supervisor is too old to read a targeted reload.")
+    }
+    if let why = exactPinStale(target.pin) { return refuse(why) }
+    do { try writeReloadRequest(immediate: immediate, to: reloadSelfFile(sessionKey: target.key)) }
+    catch { return refuse("Cannot queue reload: \(error.localizedDescription)") }
+    printExternalControl(state: "queued", message: "Reload queued; completion is unconfirmed.",
+                         json: json, requestID: target.pin.requestId, pin: target.pin)
+    return 0
+}
+
 // `tally reload --self`: restart ONLY the session this command runs in, on the same model and the
 // same account, once the current turn ends. The fleet-wide `tally reload` (Reload.swift) is one
 // file every supervisor reads; this is the same request, in the same format, addressed to one
@@ -128,4 +215,94 @@ func runReloadSelf(args: [String]) -> Int32 {
     if attempt.queued { print(attempt.message) } else { warn(attempt.message) }
     for note in attempt.notes { warn(note) }
     return attempt.exitCode
+}
+
+func runExternalSwitch(args: [String]) -> Int32? {
+    let oldCodexRoute: Bool = {
+        guard !args.contains("--project"), !args.contains("--json"),
+              let index = args.firstIndex(of: "--session"), index + 1 < args.count else { return false }
+        switch namedSession(args[index + 1]) {
+        case .session(let key), .monitoringOnly(let key):
+            return SessionMonitoring.isMarked(pid: key, dir: supervisorStateDir)
+        case .notRunning, .notSupervised: return false
+        }
+    }()
+    if !oldCodexRoute && (args.contains("--project") || args.contains("--json") || args.contains("--session")) {
+        var session: String?, project: String?, json = false, rest: [String] = []
+        var remaining = ArraySlice(args)
+        var valid = true
+        while let arg = remaining.popFirst() {
+            switch arg {
+            case "--session" where session == nil:
+                if let value = remaining.popFirst(), !value.hasPrefix("-"), !value.isEmpty { session = value }
+                else { valid = false }
+            case "--project" where project == nil:
+                if let value = remaining.popFirst(), !value.hasPrefix("-"), !value.isEmpty { project = value }
+                else { valid = false }
+            case "--json" where !json: json = true
+            case "--session", "--project", "--json": valid = false
+            default: rest.append(arg)
+            }
+        }
+        let id = UUID().uuidString
+        func refuse(_ message: String) -> Int32 {
+            printExternalControl(state: "refused", message: message, json: args.contains("--json"), requestID: id); return 1
+        }
+        guard valid, let intent = switchIntent(rest) else { return refuse("Invalid account arguments.") }
+        if case .handoff = intent { return refuse("External account control requires a name or --auto.") }
+        let target: ExternalControlTarget
+        switch externalControlTarget(session: session, project: project) {
+        case .success(let found): target = found
+        case .failure(let error): return refuse(error.message)
+        }
+        guard let cwd = readSupervisorCwd(pid: target.key) else {
+            return refuse("The target session has no verified working directory.")
+        }
+        if let why = exactPinStale(target.pin) { return refuse(why) }
+        let codex = SessionMonitoring.isMarked(pid: target.key, dir: supervisorStateDir)
+        let installed = installedBuild()
+        if !codex && requestHonourability(supervisorVersion: readSessionState(pid: target.key)?.supervisorVersion,
+                                         installedVersion: installed.version, floor: installed.floor) == .tooOld {
+            return refuse("The target supervisor is too old to read an account request.")
+        }
+        let attempt = attemptSwitch(intent, cwd: cwd, marker: .trusted(nil), surface: .shell,
+                                    reserveGate: true, sessionPID: codex ? target.key : nil,
+                                    externalClaude: codex ? nil : target,
+                                    here: { _ in [target.key] })
+        let state = attempt.result == .refused ? "refused" : (attempt.result == .alreadyThere ? "unchanged" : "queued")
+        printExternalControl(state: state, message: attempt.message, json: json,
+                             requestID: target.pin.requestId, pin: target.pin)
+        for note in attempt.notes { warn(note) }
+        return attempt.exitCode
+    }
+    return nil
+}
+
+func runExternalReload(args: [String]) -> Int32 {
+    do {
+        var session: String?, project: String?, immediate = false, json = false
+        var remaining = ArraySlice(args)
+        while let arg = remaining.popFirst() {
+            switch arg {
+            case "--session" where session == nil:
+                guard let value = remaining.popFirst(), !value.hasPrefix("-"), !value.isEmpty else {
+                    printExternalControl(state: "refused", message: "--session requires a value.", json: args.contains("--json"), requestID: UUID().uuidString)
+                    return 2
+                }
+                session = value
+            case "--project" where project == nil:
+                guard let value = remaining.popFirst(), !value.hasPrefix("-"), !value.isEmpty else {
+                    printExternalControl(state: "refused", message: "--project requires a value.", json: args.contains("--json"), requestID: UUID().uuidString)
+                    return 2
+                }
+                project = value
+            case "--now" where !immediate: immediate = true
+            case "--json" where !json: json = true
+            default:
+                printExternalControl(state: "refused", message: "Invalid reload arguments.", json: args.contains("--json"), requestID: UUID().uuidString)
+                return 2
+            }
+        }
+        return runTargetedReload(session: session, project: project, immediate: immediate, json: json)
+    }
 }

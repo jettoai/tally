@@ -43,7 +43,8 @@ struct SettingsAddAccountView: View {
     private var setup: some View {
         // Asked ONCE per pass: the probe walks up to 99 directories, and a SwiftUI body is
         // evaluated far more often than the answer changes.
-        let nextHome = nextFreeAccountHome(providerID: flow.providerID)?.name
+        let nextHome = nextFreeAccountHome(providerID: flow.providerID,
+                                           retired: RemovedHomes.retiredSlot(providerID: flow.providerID))?.name
         return VStack(alignment: .leading, spacing: 14) {
             Picker("", selection: $flow.providerID) {
                 ForEach(ProviderCatalog.descriptors, id: \.id) { descriptor in
@@ -139,6 +140,10 @@ struct SettingsAddAccountView: View {
             caption(prepared.sharesConversations
                 ? L("Conversations are shared: every account can read every account's conversations.")
                 : L("Conversations are not shared: this account keeps its own history."))
+        }
+        // The login PATH is already read (AppDelegate warms it at launch), so this is a cache read.
+        if let advice = CLIPathAdvice.advice(flow.runProviderID) {
+            PathFixBlock(advice: advice, font: .caption)
         }
         HStack {
             Spacer()

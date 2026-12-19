@@ -135,6 +135,16 @@ for file in [readers, monitor, logic] {
 expect(monitor.contains("now.timeIntervalSince(last) < TmuxPriorityLogic.sampleInterval")
         && logic.contains("static let sampleInterval: TimeInterval = 60"), "one scan a minute by the clock")
 expect(monitor.contains("HostHealthLogic.alertsEnabled(.standard)"), "it speaks through the host-health banner switch")
+// The switch is asked again at delivery: the scan is slow, and a user who turns banners off while it
+// runs must not be told afterwards. The second ask sits after the fold and before the post.
+let switchAsks = monitor.components(separatedBy: "HostHealthLogic.alertsEnabled(.standard)").count - 1
+if let fold = monitor.range(of: "tracker.fold("), let post = monitor.range(of: "SystemAlert.post("),
+   let lastAsk = monitor.range(of: "HostHealthLogic.alertsEnabled(.standard)", options: .backwards) {
+    expect(switchAsks == 2 && fold.upperBound < lastAsk.lowerBound && lastAsk.upperBound < post.lowerBound,
+           "the banner switch is checked again after the scan, right before the post")
+} else {
+    expect(false, "the monitor folds, asks the switch and posts")
+}
 
 // MARK: the five languages
 

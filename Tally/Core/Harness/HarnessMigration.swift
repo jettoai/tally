@@ -25,6 +25,8 @@ enum HarnessMigration {
                     "source": source?.source ?? "", "sourceGroup": source?.group ?? -1,
                     "sourceHandler": source?.handler ?? -1,
                     "definitionMatches": matching.count,
+                    "entry": HarnessExecutable.health(ofCommand: registration.command),
+                    "definition": source.map { HarnessInventory.definitionState(manifest, $0) } ?? "not-applicable",
                     "review": registration.event == "PreToolUse" ? "Review hard denials and interactive approval requirements before retirement."
                         : "Review the source behavior before retirement."]
         }

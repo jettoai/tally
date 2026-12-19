@@ -30,6 +30,42 @@ func runLaunchRecordChecks() {
                                              environment: ["TMUX": "x"], tmuxName: { nil })
     check("a tmux that does not answer leaves the name empty", silent.tmuxSession == "")
 
+    // B-5881 LR-1: the pane id the supervisor reads its screen through is recorded beside the name.
+    let paned = SessionLaunchRecord.current(provider: "claude", args: [], cwd: "/tmp",
+                                            environment: ["TMUX": "x", "TMUX_PANE": "%3"], tmuxName: { "s" })
+    let unpaned = SessionLaunchRecord.current(provider: "claude", args: [], cwd: "/tmp",
+                                              environment: ["TMUX": "x"], tmuxName: { "s" })
+    check("LR-1: a launch records $TMUX_PANE, and an empty string when there is none",
+          paned.tmuxPane == "%3" && unpaned.tmuxPane == "" && plain.tmuxPane == "")
+
+    // B-5881 LR-2: a record an older build wrote has no `tmuxPane` key and still decodes, as nil.
+    let oldJSON = Data(#"{"cwd":"/x","args":[],"tmuxSession":"","terminal":"ghostty","provider":"claude"}"#.utf8)
+    let oldRecord = try? JSONDecoder().decode(SessionLaunchRecord.self, from: oldJSON)
+    check("LR-2: a record written before the field decodes with tmuxPane == nil",
+          oldRecord != nil && oldRecord?.tmuxPane == nil)
+
+    // B-5881 LR-3: `sessionInTmux` answers each row of the plan's table (3.5), seven rows plus no record.
+    func rec(pane: String?, session: String, terminal: String) -> SessionLaunchRecord {
+        SessionLaunchRecord(cwd: "/x", args: [], tmuxSession: session, terminal: terminal,
+                            provider: "claude", tmuxPane: pane)
+    }
+    check("LR-3 row 1: no record is no opinion", sessionInTmux(nil) == nil)
+    check("LR-3 row 2: a pane id is exact: in tmux", sessionInTmux(rec(pane: "%3", session: "", terminal: "")) == true)
+    check("LR-3 row 3: an empty pane id is exact: not in tmux",
+          sessionInTmux(rec(pane: "", session: "s", terminal: "tmux")) == false)
+    check("LR-3 row 4: no pane field but a tmux session name: in tmux",
+          sessionInTmux(rec(pane: nil, session: "baton", terminal: "ghostty")) == true)
+    check("LR-3 row 5: no pane field, no name, terminal is tmux: in tmux (tmux did not answer in time)",
+          sessionInTmux(rec(pane: nil, session: "", terminal: "tmux")) == true)
+    check("LR-3 row 6: no pane field, no name, another terminal program: no opinion (P2-of 8fdfd18: a tmux "
+          + "window whose name query timed out looks the same under an outer TERM_PROGRAM)",
+          sessionInTmux(rec(pane: nil, session: "", terminal: "ghostty")) == nil
+              && sessionInTmux(rec(pane: nil, session: "", terminal: "Apple_Terminal")) == nil)
+    check("LR-3 row 6b: a NEW record outside tmux under that same terminal is still exact: not in tmux",
+          sessionInTmux(rec(pane: "", session: "", terminal: "ghostty")) == false)
+    check("LR-3 row 7: no pane field, no name, no terminal: no opinion",
+          sessionInTmux(rec(pane: nil, session: "", terminal: "")) == nil)
+
     record.write(pid: "4242", dir: dir)
     let file = sessionLaunchFile(pid: "4242", dir: dir)
     check("the file is named <pid>.launch", file.lastPathComponent == "4242.launch" && sessionLaunchSuffix == ".launch")
@@ -70,16 +106,22 @@ func runLaunchRecordChecks() {
     check("an option that takes an optional value keeps none that is itself an option",
           safeLaunchArgs(provider: "claude", ["-w", "--mcp-config", "x", "--continue"]) == ["-w", "--continue"])
 
-    // A record from a build that knew fewer fields still decodes only if the missing ones are optional;
-    // today's five are all required, so this holds the SHAPE: a damaged file is nil, not a crash.
+    // A record from a build that knew fewer fields still decodes only if the missing ones are
+    // optional (checked below); this holds the SHAPE: a damaged file is nil, not a crash.
     try? "{not json".write(to: sessionLaunchFile(pid: "5151", dir: dir), atomically: true, encoding: .utf8)
     check("a damaged file reads as nothing", SessionLaunchRecord.read(pid: "5151", dir: dir, isLive: alive) == nil)
 
     // No token or account id can be in it: the type has no such field.
-    let json = String(data: (try? JSONEncoder().encode(record)) ?? Data(), encoding: .utf8) ?? ""
-    check("the record carries exactly cwd, args, tmuxSession, terminal and provider",
-          Set(((try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]) ?? [:]).keys)
-              == ["cwd", "args", "tmuxSession", "terminal", "provider"])
+    func keys(_ record: SessionLaunchRecord) -> Set<String> {
+        let data = (try? JSONEncoder().encode(record)) ?? Data()
+        return Set(((try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]).keys)
+    }
+    let five: Set<String> = ["cwd", "args", "tmuxSession", "terminal", "provider", "tmuxPane"]
+    var marked = record
+    marked.typedAxes = []
+    check("an unknown typing and no pin leave both keys out", keys(record) == five)
+    check("a marked record adds typedAxes, and pin only when something is pinned",
+          keys(marked) == five.union(["typedAxes"]))
 
     // MARK: a self-update exec keeps the first image's record
 
@@ -95,6 +137,8 @@ func runLaunchRecordChecks() {
     check("a fresh launch under a reused pid replaces the old record",
           SessionLaunchRecord.read(pid: "6001", dir: dir, isLive: alive)?.args == ["-w", "again"])
 
+    runLaunchAxisRecordChecks(dir: dir)
+
     // MARK: the sweep and the registry
 
     check("the sweep suffix list names the file, so a dead supervisor's record is swept with the rest",
@@ -109,13 +153,25 @@ func runLaunchRecordChecks() {
 
     // MARK: the wiring, pinned off the source (the supervisors cannot be driven from a harness)
 
-    let supervisor = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let supervisor = supervisorAllFiles()
     let codex = (try? String(contentsOfFile: "TallyCLI/CodexSupervisor.swift", encoding: .utf8)) ?? ""
     check("both supervisors publish a launch record",
           // #623: the Claude supervisor records the typed args only (the axes that follow the profile
           // are dropped, reassertchecks.swift); Codex injects no launch default, so its args are typed.
           supervisor.contains("publishSessionLaunch(provider: provider.id, args: typedLaunchArgs(args, following: follow)")
               && codex.contains("publishSessionLaunch(provider: provider.id, args: args"))
+    let loop = supervisor.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+    check("the launch's pin seeds the session pin, reaches the record, and every tick keeps it current",
+          loop.contains("pin: sessionModel ?? SessionModelPin())")
+              && loop.contains("typed: typed, pin: sessionModel, cwd: cwd")
+              // First thing inside the pooled tick, and the only call: it reads and decodes the
+              // record, and outside the pool those temporaries stay for the life of the process.
+              && loop.contains("func tick() -> TickOutcome { tickReadings()")
+              && loop.contains("func tickReadings() { syncSessionLaunchPin(sessionModelState.pin, recorded: &recordedPin")
+              && loop.components(separatedBy: "syncSessionLaunchPin(").count == 2
+              // The pool round the tick is in SupervisorPump.swift (footprintchecks.swift pins it there).
+              && loop.contains("pumpClaudeSupervisor(isRunning: { child.isRunning }, poll: { child.poll() }, terminated: { forwardSupervisorTermination(to: child) }, tick: tick)")
+              && codex.contains("sessionModel: decision.restoredPin") && codex.contains("typed: decision.typed"))
     check("the Claude supervisor publishes it after it marks itself live",
           (supervisor.range(of: "markSupervisorLive(pid: supervisorPID)")?.lowerBound ?? supervisor.endIndex)
               < (supervisor.range(of: "publishSessionLaunch(")?.lowerBound ?? supervisor.startIndex))
@@ -144,4 +200,137 @@ func runLaunchRecordChecks() {
           boot.map { Date().timeIntervalSince($0) >= ProcessInfo.processInfo.systemUptime - 3600 } ?? false)
 
     try? FileManager.default.removeItem(at: dir)
+}
+
+/// Which model and effort flags a reopen may replay (B-5814): what was typed, and the pin.
+private func runLaunchAxisRecordChecks(dir: URL) {
+    let conversation = "b32dedd6-9bb6-40ad-8278-8126fadaa98f"
+    func decode(_ json: String) -> SessionLaunchRecord? {
+        try? JSONDecoder().decode(SessionLaunchRecord.self, from: Data(json.utf8))
+    }
+    func onDisk(_ pid: String) -> SessionLaunchRecord? {
+        SessionLaunchRecord.read(pid: pid, dir: dir, isLive: { _ in true })
+    }
+    func intent(_ args: [String], environment: [String: String] = [:]) -> LaunchIntent {
+        launchIntent(providers[0], args: args, accountFlag: nil, stdoutIsTTY: true,
+                     environment: environment)
+    }
+
+    // The record a reboot replayed as Sonnet, verbatim: it predates both fields.
+    let old = decode(#"{"cwd":"/tmp","args":["--model","sonnet","--effort","high","--resume","b32dedd6-9bb6-40ad-8278-8126fadaa98f"],"tmuxSession":"baton","terminal":"tmux","provider":"claude"}"#)
+    check("a record from before the fields decodes, with nothing marked as typed and no pin",
+          old != nil && old?.typedAxes == nil && old?.pin == nil)
+
+    // What counts as typed.
+    check("--model=x and --effort=x count as typed", intent(["--model=opus"]).typed == FollowAxes(model: true, effort: false)
+          && intent(["--effort=low"]).typed == FollowAxes(model: false, effort: true))
+    let unfollowed = [intent(["--no-follow"]), intent([], environment: ["TALLY_AUTO_FOLLOW": "0"])]
+    check("with the follow off, by flag or environment, an injected pair is still not typed",
+          unfollowed.allSatisfy { $0.follow == .none && $0.typed == .none })
+    let carried = intent(["--pin-model", "opus", "--pin-effort", "xhigh", "--resume", conversation])
+    check("--pin-model and --pin-effort leave the args and arrive as a pin that was not typed",
+          carried.passthrough == ["--resume", conversation] && carried.typed == .none && carried.follow == .both
+              && carried.restoredPin == SessionModelPin(model: "opus", effort: "xhigh")
+              && carried.rejectedPinFlags.isEmpty)
+    let bad = intent(["--pin-model", "a b", "--pin-effort", "--resume", conversation])
+    check("a pin flag with no usable value is dropped and named, and takes no following flag",
+          bad.restoredPin == nil && bad.passthrough == ["--resume", conversation]
+              && bad.rejectedPinFlags == ["--pin-model", "--pin-effort"])
+
+    // Which axes a record lists.
+    func record(_ args: [String], typed: FollowAxes?) -> SessionLaunchRecord {
+        SessionLaunchRecord.current(provider: "claude", args: args, cwd: "/tmp", typed: typed, environment: [:])
+    }
+    check("nothing typed lists no axis", record(["--model", "sonnet"], typed: FollowAxes.none).typedAxes == [])
+    check("a typed model the record keeps is listed, in either spelling",
+          record(["--model", "opus", "--effort", "high"], typed: FollowAxes(model: true, effort: false)).typedAxes == ["model"]
+              && record(["--model=opus"], typed: FollowAxes(model: true, effort: false)).typedAxes == ["model"])
+    check("a typed axis whose flag the record does not keep is not listed",
+          record(["--", "--model", "opus"], typed: .both).typedAxes == [])
+    check("a pin value that is not an axis value is not recorded",
+          SessionLaunchPin(SessionModelPin(model: "a;b", effort: "nope")) == nil
+              && SessionLaunchPin(SessionModelPin(model: "opus", effort: "a;b")) == SessionLaunchPin(model: "opus", effort: nil))
+
+    // The writer's half of "two reboots end where one did": the launcher's own chain, from the
+    // arguments a restore hands over to the record the new supervisor writes. tally-pro
+    // tests/restart replays these two records back into these inputs and holds the same strings.
+    let g1 = #"{"cwd":"/private/tmp","args":["--resume","b32dedd6-9bb6-40ad-8278-8126fadaa98f"],"tmuxSession":"baton","terminal":"tmux","provider":"claude","typedAxes":[],"tmuxPane":""}"#
+    let g2 = #"{"cwd":"/private/tmp","args":["--resume","b32dedd6-9bb6-40ad-8278-8126fadaa98f"],"tmuxSession":"baton","terminal":"tmux","provider":"claude","typedAxes":[],"pin":{"model":"opus"},"tmuxPane":""}"#
+    func written(_ args: [String]) -> SessionLaunchRecord {
+        let asked = intent(args)
+        let launched = applyLaunchDefaults(injectingRestoredPin(asked.passthrough, asked.restoredPin),
+                                           policy: LaunchPolicy(model: "opus", effort: "high"),
+                                           providerID: "claude")
+        return SessionLaunchRecord.current(
+            provider: "claude", args: typedLaunchArgs(launched, following: asked.follow), cwd: "/tmp",
+            typed: asked.typed, pin: asked.restoredPin,
+            environment: ["TMUX": "x", "TERM_PROGRAM": "tmux"], tmuxName: { "baton" })
+    }
+    check("a reopen that carries no flag writes a record with nothing to replay",
+          written(["--resume", conversation]) == decode(g1))
+    check("a reopen that carries a pin writes it as the pin and nowhere else",
+          written(["--pin-model", "opus", "--resume", conversation]) == decode(g2))
+
+    // A self-update image brings only the pin up to date.
+    old?.write(pid: "6101", dir: dir)
+    publishSessionLaunch(provider: "claude", args: ["--model", "opus"], pin: SessionModelPin(model: "opus"),
+                         cwd: "/tmp", pid: "6101", resumed: true, dir: dir)
+    check("a resumed image adds the pin and leaves the arguments and the missing mark alone",
+          onDisk("6101")?.args == old?.args && onDisk("6101")?.typedAxes == nil
+              && onDisk("6101")?.pin == SessionLaunchPin(model: "opus", effort: nil))
+    publishSessionLaunch(provider: "claude", args: ["--model", "opus"], typed: .both, cwd: "/tmp",
+                         pid: "6102", resumed: true, dir: dir)
+    check("a resumed image with no record marks nothing as typed",
+          onDisk("6102") != nil && onDisk("6102")?.typedAxes == nil)
+
+    // The tick: written only when the pin changes.
+    publishSessionLaunch(provider: "claude", args: ["-w", "x"], typed: FollowAxes.none, cwd: "/tmp",
+                         pid: "6103", resumed: false, dir: dir)
+    func inode() -> Int? {
+        (try? FileManager.default.attributesOfItem(atPath: sessionLaunchFile(pid: "6103", dir: dir).path))?[.systemFileNumber] as? Int
+    }
+    var recorded = SessionModelPin()
+    let untouched = inode()
+    syncSessionLaunchPin(SessionModelPin(), recorded: &recorded, pid: "6103", dir: dir)
+    check("an unchanged pin is not written", inode() != nil && inode() == untouched)
+    syncSessionLaunchPin(SessionModelPin(model: "opus"), recorded: &recorded, pid: "6103", dir: dir)
+    check("a new pin is written, and the rest of the record stays",
+          onDisk("6103")?.pin?.model == "opus" && onDisk("6103")?.args == ["-w", "x"]
+              && onDisk("6103")?.typedAxes == [] && recorded.model == "opus")
+    syncSessionLaunchPin(SessionModelPin(), recorded: &recorded, pid: "6103", dir: dir)
+    check("a released pin leaves the record", onDisk("6103") != nil && onDisk("6103")?.pin == nil && recorded.isEmpty)
+
+    // A restored pin is a real pin: it stands the follow down, and releasing it hands both axes
+    // back to the defaults although the launch args carry the pinned pair.
+    let restored = intent(["--pin-model", "opus"])
+    let fleet = LaunchPolicy(model: "fable", effort: "high")
+    for (policy, name) in [(fleet, "fable"), (LaunchPolicy(), "no declared model")] {
+        let launched = applyLaunchDefaults(injectingRestoredPin(restored.passthrough, restored.restoredPin),
+                                           policy: policy, providerID: "claude")
+        let requests = dir.appendingPathComponent("model-requests")
+        var state = SessionModelState(sessionKey: "6104", servedEpoch: 0,
+                                      pin: restored.restoredPin ?? SessionModelPin(), dir: requests)
+        check("restored pin (\(name)): shown as pinned, and the follow stands down",
+              publishedSessionAxes(pin: state.pin, launchArgs: launched, observed: nil).pinnedModel == "opus"
+                  && flagValue(launched, "--model") == "opus"
+                  && followBeyondPin(restored.follow, state.pin) == FollowAxes(model: false, effort: true))
+        var follow = FollowState(launchArgs: launched)
+        var planning = TickPlan(nil)
+        var consumption: PendingModelConsumption?
+        var watcher = idleWatcher("restored-pin")
+        let account = switchAccount("A", label: "Claude 1")
+        applySessionModel(plan: &planning, state: &state, record: &consumption, follow: &follow,
+                          policy: policy, account: account, providerID: "claude", launchArgs: launched,
+                          accountPinned: true, quarantine: [:], watcher: &watcher, childAge: 600,
+                          keyboardIdle: { _ in true }, dir: requests,
+                          request: ModelRequest(epoch: 10, model: modelAutoRequest, effort: nil),
+                          snapshot: { (nil, "no snapshot") })
+        consumption?.commit(&state)
+        let relaunched = planning.plan.map { planLaunchArgs(launched, plan: $0, sessionPin: state.pin) }
+        check("restored pin (\(name)): --auto takes the pinned flag off and the follow resumes",
+              !state.isPinned && relaunched != nil
+                  && flagValue(relaunched ?? [], "--model") == policy.model
+                  && flagValue(relaunched ?? [], "--effort") == policy.effort
+                  && followBeyondPin(restored.follow, state.pin) == .both)
+    }
 }

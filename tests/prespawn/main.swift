@@ -145,7 +145,10 @@ check("14d once the hold lapses it asks again, and a pass clears the hold",
       lapsed == .passed && runs == 2 && hold.until[ctx.accountID] == nil)
 
 // 15. Where the supervisor calls it.
-let source = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+// The supervisor is several files (Supervisor.swift split on size), joined in the order the code runs;
+// the join answers "" (and every check below fails) unless `tick()` calls its stations in that order
+// (tests/supervisor/splitsource.swift).
+let source = supervisorAllFiles()
 check("15 the supervisor source is readable", !source.isEmpty)
 let gateA = source.range(of: "preSpawnVerdict(")
 let signals = source.range(of: "signal(SIGINT, SIG_IGN)")

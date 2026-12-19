@@ -17,15 +17,9 @@ if let followDir = ProcessInfo.processInfo.environment["TALLY_WAITEVENTS_FOLLOW_
 // (plan §6.8/§6.11), and the regression floor for the board state it must never disturb is
 // `tests/run-supervisor-tests.sh`, asserted separately.
 //
-// T3 IS A NARROWED VERSION OF WHAT THE PLAN ASKS FOR. The literal ask is to call
-// `supervisedSessionState` (SessionStateSync.swift:44) and show both a hard and a quiet-soft wait
-// reach `.blocked` on the board before showing `openWaitRequest` still tells them apart. Pulling
-// that function in means pulling in its whole file, which pulls in `PickProject`
-// (Tally/Core/PickContract.swift), `TranscriptWatcher.swift` (434 lines, its own transcript-parsing
-// dependency chain) and `SessionQuiet.swift` for a single four-line pure function this suite does
-// not otherwise need. The plan's own escape hatch (§ "P2 要做的事" item 4) allows falling back to a
-// judgement expressed through `SessionState.swift`'s functions instead, cited rather than executed,
-// and that is what T3 does below.
+// T3 USED TO PIN THAT A HARD AND A SOFT NOTICE REACH THE SAME BOARD WORD WITH DIFFERENT CONFIDENCE.
+// Window-state pack D removed the soft half: `idle_prompt` neither blocks the board nor opens a
+// wait, so T3 now pins that the soft notice opens nothing while the hard one still confirms.
 
 var failures = 0
 func expect(_ condition: Bool, _ name: String) {
@@ -45,57 +39,39 @@ let identity = SessionWaitIdentity(key: "claude:41287:1758575401", supervisorPid
 let t1Notice = UserNotice(message: "Claude needs your permission to use Bash", at: now,
                           type: "permission_prompt", sessionID: nil)
 let t1 = openWaitRequest(provider: "claude", sessionKey: identity.key, notice: t1Notice, waiting: true,
-                         question: nil, questionSince: nil, quiet: false,
-                         wait: userWait(notificationType: "permission_prompt"), permissionTool: "Bash")
+                         question: nil, questionSince: nil, permissionTool: "Bash")
 expect(t1?.kind == SessionWaitKind.permission.rawValue, "T1: permission_prompt opens kind=permission")
 expect(t1?.confidence == SessionWaitConfidence.confirmed.rawValue,
        "T1: permission_prompt opens confidence=confirmed")
 
-// MARK: - T2: idle_prompt while quiet is suspected
+// MARK: - T2: idle_prompt opens nothing
 
 let t2Notice = UserNotice(message: "", at: now, type: "idle_prompt", sessionID: nil)
 let t2 = openWaitRequest(provider: "claude", sessionKey: identity.key, notice: t2Notice, waiting: true,
-                         question: nil, questionSince: nil, quiet: true,
-                         wait: userWait(notificationType: "idle_prompt"), permissionTool: nil)
-expect(t2?.kind == SessionWaitKind.unknown.rawValue, "T2: idle_prompt (quiet) opens kind=unknown")
-expect(t2?.confidence == SessionWaitConfidence.suspected.rawValue,
-       "T2: idle_prompt (quiet) opens confidence=suspected, never confirmed")
+                         question: nil, questionSince: nil, permissionTool: nil)
+expect(t2 == nil, "T2: idle_prompt opens no wait at all, quiet or not: the floor being free is not a person being waited for")
 
-// MARK: - T3 (mutation target): same board state, hard vs soft, different confidence
+// MARK: - T3 (mutation target): hard confirms, soft opens nothing
 
 let t3PermissionNotice = UserNotice(message: "Claude needs your permission to use Bash", at: now,
                                     type: "permission_prompt", sessionID: nil)
 let t3IdleNotice = UserNotice(message: "", at: now, type: "idle_prompt", sessionID: nil)
 let t3Permission = openWaitRequest(provider: "claude", sessionKey: identity.key,
                                    notice: t3PermissionNotice, waiting: true, question: nil,
-                                   questionSince: nil, quiet: true,
-                                   wait: userWait(notificationType: "permission_prompt"),
-                                   permissionTool: nil)
+                                   questionSince: nil, permissionTool: nil)
 let t3Idle = openWaitRequest(provider: "claude", sessionKey: identity.key, notice: t3IdleNotice,
-                             waiting: true, question: nil, questionSince: nil, quiet: true,
-                             wait: userWait(notificationType: "idle_prompt"), permissionTool: nil)
-// The board-state premise, cited rather than exercised (see header): `supervisedSessionState`
-// reads `wait == .hard` as `.blocked` unconditionally and `wait == .soft && quiet` as `.blocked`
-// too (SessionStateSync.swift:44-52). Both notices below are quiet == true, and these two reads
-// are exactly the `.hard`/`.soft` split that function's own doc comment names as its two paths to
-// the same word.
-expect(userWait(notificationType: "permission_prompt") == .hard,
-       "T3: permission_prompt is a hard wait (blocks the board unconditionally)")
-expect(userWait(notificationType: "idle_prompt") == .soft,
-       "T3: idle_prompt is a soft wait (blocks the board only while quiet, same as here)")
+                             waiting: true, question: nil, questionSince: nil, permissionTool: nil)
+expect(userWait(notificationType: "permission_prompt") == .hard, "T3: permission_prompt is a hard wait")
+expect(userWait(notificationType: "idle_prompt") == .soft, "T3: idle_prompt is a soft wait")
 expect(t3Permission?.confidence == SessionWaitConfidence.confirmed.rawValue,
        "T3: the hard-wait request is confirmed")
-expect(t3Idle?.confidence == SessionWaitConfidence.suspected.rawValue,
-       "T3: the soft-wait request is suspected")
-expect(t3Permission?.confidence != t3Idle?.confidence,
-       "T3: same .blocked board state, different confidence between the two")
+expect(t3Idle == nil, "T3: the soft-wait notice opens no request, whatever the transcript is doing")
 
 // MARK: - T4: idle_prompt while NOT quiet (fan-out background) opens nothing
 
 let t4Notice = UserNotice(message: "", at: now, type: "idle_prompt", sessionID: nil)
 let t4 = openWaitRequest(provider: "claude", sessionKey: identity.key, notice: t4Notice, waiting: true,
-                         question: nil, questionSince: nil, quiet: false,
-                         wait: userWait(notificationType: "idle_prompt"), permissionTool: nil)
+                         question: nil, questionSince: nil, permissionTool: nil)
 expect(t4 == nil, "T4: idle_prompt while a subagent is still writing opens no wait")
 
 // MARK: - T5: sessionWaitRequestID is stable for the same input, and a 1ms `since` delta changes it
@@ -110,6 +86,24 @@ let t5IdB = sessionWaitRequestID(sessionKey: identity.key, kind: "permission",
                                  noticeType: "permission_prompt", since: t5SinceB)
 expect(t5IdA1 == t5IdA2, "T5: the same input always produces the same request id")
 expect(t5IdA1 != t5IdB, "T5: a 1ms difference in `since` produces a different request id")
+
+// T5b: the ids and keys are the bytes the Swift implementation produced before they moved to Rust
+// (values printed by that implementation at the parent commit, sub-millisecond dates included).
+let t5bDates = [1_800_000_000.100, 1_800_000_000.101, 1_781_234_567.8915, 1_781_234_567.0]
+    .map { Date(timeIntervalSince1970: $0) }
+let t5bWant = [("659e85d1f356ea9b", "9b92643835f03927"), ("7e9ef636a6cdfce6", "569666b9d8451b9a"),
+               ("746fffee3db3a8ca", "d20ddd5c3453cc79"), ("26ff184b1d7f764f", "888337d7569dbe05")]
+for (date, want) in zip(t5bDates, t5bWant) {
+    expect(sessionWaitRequestID(sessionKey: "claude:4242:1800000000", kind: "permission",
+                                noticeType: "permission_prompt", since: date) == want.0
+           && sessionWaitRequestID(sessionKey: "codex:7:9", kind: "unknown", noticeType: nil, since: date) == want.1,
+           "T5b: request id bytes unchanged for \(date.timeIntervalSince1970)")
+}
+expect(sessionWaitIdempotencyKey(requestID: "abc", sessionKey: "k", kind: "wait.opened", resolution: nil) == "11657d83bdceb854"
+       && sessionWaitIdempotencyKey(requestID: "abc", sessionKey: "k", kind: "wait.resolved", resolution: "answered") == "54a4aa32827f50cc"
+       && sessionWaitIdempotencyKey(requestID: "abc", sessionKey: "k", kind: "wait.updated", resolution: nil, seq: 12) == "88838dc0c12c5010"
+       && sessionWaitIdempotencyKey(requestID: nil, sessionKey: "k", kind: "session.ended", resolution: nil) == "66ebb0f10958510e",
+       "T5b: idempotency key bytes unchanged (opened, resolved, updated with seq, session.ended)")
 
 // MARK: - T6: reconciling identical previous/current produces nothing
 
@@ -136,15 +130,13 @@ expect(t7.first?.kind == SessionWaitEventKind.updated.rawValue,
 let t8SinceX = now
 let t8SinceY = now.addingTimeInterval(120)
 let t8ReqX = openWaitRequest(provider: "claude", sessionKey: identity.key,
-                             notice: UserNotice(message: "", at: t8SinceX, type: "idle_prompt",
+                             notice: UserNotice(message: "", at: t8SinceX, type: "permission_prompt",
                                                 sessionID: nil),
-                             waiting: true, question: nil, questionSince: nil, quiet: true,
-                             wait: .soft, permissionTool: nil)
+                             waiting: true, question: nil, questionSince: nil, permissionTool: nil)
 let t8ReqY = openWaitRequest(provider: "claude", sessionKey: identity.key,
-                             notice: UserNotice(message: "", at: t8SinceY, type: "idle_prompt",
+                             notice: UserNotice(message: "", at: t8SinceY, type: "permission_prompt",
                                                 sessionID: nil),
-                             waiting: true, question: nil, questionSince: nil, quiet: true,
-                             wait: .soft, permissionTool: nil)
+                             waiting: true, question: nil, questionSince: nil, permissionTool: nil)
 expect(t8ReqX?.id != t8ReqY?.id, "T8: a different `since` yields a different request id")
 let t8Open1 = reconcileWaitRequests(previous: nil, current: t8ReqX, resolution: nil, identity: identity,
                                     provider: "claude", now: t8SinceX)
@@ -154,11 +146,11 @@ let t8Resolve1 = reconcileWaitRequests(previous: t8ReqX, current: nil, resolutio
 let t8Open2 = reconcileWaitRequests(previous: nil, current: t8ReqY, resolution: nil, identity: identity,
                                     provider: "claude", now: t8SinceY)
 expect(t8Open1.count == 1 && t8Open1.first?.kind == SessionWaitEventKind.opened.rawValue,
-       "T8: the first idle_prompt opens")
+       "T8: the first permission opens")
 expect(t8Resolve1.count == 1 && t8Resolve1.first?.kind == SessionWaitEventKind.resolved.rawValue,
-       "T8: the first idle_prompt resolves before the second one arrives")
+       "T8: the first permission resolves before the second one arrives")
 expect(t8Open2.count == 1 && t8Open2.first?.kind == SessionWaitEventKind.opened.rawValue,
-       "T8: the second idle_prompt (different since) opens as its own request")
+       "T8: the second permission (different since) opens as its own request")
 expect(t8Open1.first?.idempotencyKey != t8Open2.first?.idempotencyKey,
        "T8: the two independent opens carry different idempotency keys")
 
@@ -364,15 +356,15 @@ try? FileManager.default.removeItem(at: t15Dir)
 // The supervisor loops cannot be driven from here (they spawn a real CLI), so the wiring is locked on
 // the source: the Codex tick, and both providers' exit paths right after their finish events.
 let t16Codex = (try? String(contentsOfFile: "TallyCLI/CodexSupervisor.swift", encoding: .utf8)) ?? ""
-let t16Claude = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+let t16Claude = (try? String(contentsOfFile: "TallyCLI/SupervisorChild.swift", encoding: .utf8)) ?? ""   // the exit path of the child loop
 expect(t16Codex.contains("now: Date()) { appendSessionWaitEvent(event) }\n"
                          + "            maybeSpawnEventDeliverer(now: Date(), last: &lastDeliverySpawn)\n"),
        "T16: the Codex tick spawns delivery right after it spools its events")
-expect(t16Codex.contains("codexWaits.finish(now: Date(), reason: endReason) { appendSessionWaitEvent(event) }\n"
+expect(t16Codex.contains("codexWaits.finish(now: Date(), reason: endReason, approvals: stateJudge.takeApprovals()) { appendSessionWaitEvent(event) }\n"
                          + "    maybeSpawnEventDeliverer(now: Date(), last: &lastDeliverySpawn, force: true)\n"),
        "T16: the Codex exit path force-spawns delivery after its finish events")
 expect(t16Claude.contains("sessionWaits.finish(now: Date(), reason: supervisorEndReason(status)) { appendSessionWaitEvent(event) }\n"
-                          + "        maybeSpawnEventDeliverer(now: Date(), last: &lastDeliverySpawn, force: true)\n"),
+                          + "            maybeSpawnEventDeliverer(now: Date(), last: &lastDeliverySpawn, force: true)\n"),
        "T16: the Claude exit path force-spawns delivery after its finish events")
 
 // MARK: - T17 (line review C1 of 23166d7): exit events spooled while a pass holds the lock

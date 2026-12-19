@@ -78,6 +78,16 @@ func runTallyCommandChecks(tmp: URL, skill currentSkill: String) throws {
     check("command declares its argument hint and the tool it needs",
           command.contains("argument-hint: [account name] | [model] [effort]")
               && command.contains("allowed-tools: Bash(tally:*)"))
+    // Claude itself must not be able to call this command: with no hook to draw the panel, a model
+    // that ran `/tally` could only say the picker did not answer (seen 2026-12-11). The field has to
+    // sit between the frontmatter's two `---` lines, or Claude Code never reads it.
+    let commandLines = command.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    let frontmatterEnd = commandLines.indices.dropFirst().first { commandLines[$0] == "---" } ?? 0
+    check("/tally is invisible to the model: disable-model-invocation sits in its frontmatter",
+          commandLines.first == "---" && frontmatterEnd > 1
+              && commandLines[1..<frontmatterEnd].contains("disable-model-invocation: true"))
+    check("the skill stays model-invocable: the field is not in tally-quota",
+          !IntegrationsStore.skillMarkdown().contains("disable-model-invocation"))
     // Spelled as it must be RUN. `$ARGUMENTS` is the whole rest of the typed line, quoted because
     // account labels contain spaces ("Claude 4").
     check("command queues the move with what the user typed",

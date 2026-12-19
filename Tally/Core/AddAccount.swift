@@ -97,11 +97,15 @@ func nextFreeSlot(base: String, authFile: String, home: URL,
                   contents: (URL) -> AddAccountHomeContents = AddAccountProbe.contents,
                   fileExists: (String) -> Bool = AddAccountProbe.fileExists,
                   keychainLogin: (URL) -> Bool = AddAccountProbe.keychainLogin,
-                  pendingNote: (URL) -> AddAccountPendingNote? = AddAccountProbe.pendingNote)
+                  pendingNote: (URL) -> AddAccountPendingNote? = AddAccountProbe.pendingNote,
+                  retired: (URL) -> Bool = { _ in false })
     -> (dir: URL, name: String)? {
     for n in 1 ... 99 {
         let name = n == 1 ? base : "\(base)\(n)"
         let dir = home.appendingPathComponent(name)
+        // A slot the user removed in Tally is retired for good: its Keychain login may still exist and
+        // something may have recreated the folder, so the next number is the one handed out.
+        if retired(dir) { continue }
         if addAccountHomeIsFree(base: base, authFile: authFile, dir: dir, contents: contents,
                                 fileExists: fileExists, keychainLogin: keychainLogin,
                                 pendingNote: pendingNote) {
@@ -203,10 +207,12 @@ enum AddAccountProbe {
 
 /// The config home this provider's next account would get, or nil when all 99 are taken.
 func nextFreeAccountHome(providerID: String,
-                         home: URL = FileManager.default.homeDirectoryForCurrentUser)
+                         home: URL = FileManager.default.homeDirectoryForCurrentUser,
+                         retired: (URL) -> Bool = { _ in false })
     -> (dir: URL, name: String)? {
     nextFreeSlot(base: addAccountConfigBase(providerID: providerID),
-                 authFile: addAccountAuthFile(providerID: providerID), home: home)
+                 authFile: addAccountAuthFile(providerID: providerID), home: home,
+                 retired: retired)
 }
 
 /// Forget that a home was ever pending, because Tally has now SEEN an account signed in there.
@@ -343,13 +349,14 @@ func prepareAddedAccountHome(
     contents: (URL) -> AddAccountHomeContents = AddAccountProbe.contents,
     fileExists: (String) -> Bool = AddAccountProbe.fileExists,
     keychainLogin: (URL) -> Bool = AddAccountProbe.keychainLogin,
-    pendingNote: (URL) -> AddAccountPendingNote? = AddAccountProbe.pendingNote
+    pendingNote: (URL) -> AddAccountPendingNote? = AddAccountProbe.pendingNote,
+    retired: (URL) -> Bool = { _ in false }
 ) throws -> AddedAccountHome {
     let base = addAccountConfigBase(providerID: providerID)
     guard let (dir, name) = nextFreeSlot(
         base: base, authFile: addAccountAuthFile(providerID: providerID), home: home,
         contents: contents, fileExists: fileExists, keychainLogin: keychainLogin,
-        pendingNote: pendingNote)
+        pendingNote: pendingNote, retired: retired)
     else { throw AddAccountFailure.noFreeSlot(base: base) }
 
     let fm = FileManager.default

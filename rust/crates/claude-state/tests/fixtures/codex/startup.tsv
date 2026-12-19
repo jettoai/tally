@@ -1,0 +1,17 @@
+# source<TAB>bytes (\e = ESC, \a = BEL, \\ = backslash)<TAB>expected reports, ';' separated
+# "sampled": read off a real Codex 0.174.0 in a pty (only the sequence is kept, no other output).
+# The last two "sampled" rows are Codex 0.177.3 (tally-ptycheck codex-osc-capture, `-a on-request -s read-only`, a prompt asking for a shell command, denied): an approval dialog is reported on the ROOT record (blocked:kind=permission, no id), not as an id'd dialog record, and is replaced by the next `working`.
+# "source-derived": spelled from codex-rs/tui/src/terminal_program_status.rs at rust-v0.174.0, not seen live.
+sampled	\e]7501;state=idle:app=codex\e\\	set:idle
+sampled	\e]7501;state=blocked:app=codex:kind=permission:id=startup/trust\e\\	set:blocked-permission:startup/trust
+source-derived	\e]7501;state=clear:id=startup/trust\e\\	clear:startup/trust
+source-derived	\e]7501;state=blocked:app=codex:kind=permission:id=startup/hooks\e\\	set:blocked-permission:startup/hooks
+source-derived	\e]7501;state=blocked:app=codex:kind=question:id=startup/update\e\\	set:blocked-question:startup/update
+source-derived	\e]7501;state=working:app=codex\e\\	set:working
+source-derived	\e]7501;state=done:app=codex\e\\	set:done
+source-derived	\e]7501;state=error:app=codex\e\\	set:error
+source-derived	\e]7501;state=blocked:app=codex:kind=auth\e\\	set:blocked-auth
+source-derived	\e]7501;state=clear\e\\	clear:
+source-derived	\e]21337;status=Idle;indicator=#00d75f;status-color=;detail=\a\e]7501;state=idle:app=codex\e\\	set:idle
+sampled	\e]7501;state=blocked:app=codex:kind=permission\e\\	set:blocked-permission
+sampled	\e]7501;state=idle:app=codex\e\\\e]7501;state=working:app=codex\e\\\e]7501;state=blocked:app=codex:kind=permission\e\\\e]7501;state=working:app=codex\e\\\e]7501;state=idle:app=codex\e\\\e]7501;state=clear\e\\	set:idle;set:working;set:blocked-permission;set:working;set:idle;clear:

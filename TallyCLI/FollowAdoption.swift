@@ -70,11 +70,13 @@ struct FollowState {
 }
 
 /// The pair a session should run once its following axes take the policy's value. A held axis (a
-/// typed flag, #14) keeps what the args carry, so a pair built from it never moves that axis.
-private func followTarget(_ axes: FollowAxes, policy: LaunchPolicy,
-                          launchArgs: [String]) -> (model: String?, effort: String?) {
-    (axes.model ? policy.model : flagValue(launchArgs, "--model"),
-     axes.effort ? policy.effort : flagValue(launchArgs, "--effort"))
+/// typed flag, #14) keeps what the args carry, so a pair built from it never moves that axis. An axis
+/// held by the session's PIN keeps the pin's value instead: a native `/model` changes the pin and not
+/// the args, so the args still carry the value the child launched with (B-6067).
+private func followTarget(_ axes: FollowAxes, policy: LaunchPolicy, launchArgs: [String],
+                          pin: SessionModelPin?) -> (model: String?, effort: String?) {
+    (axes.model ? policy.model : pin?.model ?? flagValue(launchArgs, "--model"),
+     axes.effort ? policy.effort : pin?.effort ?? flagValue(launchArgs, "--effort"))
 }
 
 /// Whether the policy moved on an axis that is FOLLOWING. A held axis is excluded: `followTarget`
@@ -105,10 +107,10 @@ func applyFollowAdoption(plan: inout RelaunchPlan?, state: inout FollowState,
                          quarantine: [String: (model: String?, until: Date)],
                          reserves: AccountReserves = .none,
                          watcher: inout TranscriptWatcher,
-                         keyboardIdle: (TimeInterval) -> Bool,
+                         keyboardIdle: (TimeInterval) -> Bool, pin: SessionModelPin? = nil,
                          snapshot loadSnapshotting: () -> (Snapshot?, String?) = loadSnapshot) {
     guard following.any else { return }
-    let target = followTarget(following, policy: policy, launchArgs: launchArgs)
+    let target = followTarget(following, policy: policy, launchArgs: launchArgs, pin: pin)
     let desired = (target.model?.lowercased(), target.effort?.lowercased())
     // Nothing to adopt: the pair follow last set, or one that another rewrite already
     // put on the command line while leaving this baseline stale (the reasoning lives
@@ -207,10 +209,10 @@ func applyFollowAdoption(plan: inout RelaunchPlan?, state: inout FollowState,
 @discardableResult
 func foldFollowIntoRelaunch(_ plan: inout RelaunchPlan, state: inout FollowState,
                             gap: inout ModelGapLedger, following: FollowAxes, policy: LaunchPolicy,
-                            launchArgs: [String]) -> Bool {
+                            launchArgs: [String], pin: SessionModelPin? = nil) -> Bool {
     guard following.any, plan.model == nil, plan.effort == nil, !plan.clearsAxes, !plan.followFolded
     else { return false }
-    let target = followTarget(following, policy: policy, launchArgs: launchArgs)
+    let target = followTarget(following, policy: policy, launchArgs: launchArgs, pin: pin)
     let desired = (target.model?.lowercased(), target.effort?.lowercased())
     guard gap.declarationMoved || followMoved(following, desired: desired, state: state) else { return false }
     if followAlreadySatisfied(desiredModel: desired.0, desiredEffort: desired.1,
@@ -230,18 +232,18 @@ func foldFollowIntoRelaunch(_ plan: inout RelaunchPlan, state: inout FollowState
     return true
 }
 
-/// The relaunch point's half of the fold, kept here so the poll loop calls it in one line. The
+/// The relaunch point's half of the fold, kept here so the poll loop calls it in one line. It now
+/// returns the child's args as well (`relaunchChildArgs`), so the fold and the rewrite cannot be split. The
 /// profile's model and effort are re-read first, into the loop's own copy, so every tick after this
 /// one follows the same reading and nothing flips the fold back. The account it pins keeps the
 /// reading the supervisor started with: that decides where the session runs, not what it runs.
-func foldEffectiveFollow(_ plan: inout RelaunchPlan, state: inout FollowState, gap: inout ModelGapLedger,
-                         project: inout ProjectPolicy, following: FollowAxes, providerID: String,
-                         launchArgs: [String]) {
+func effectiveRelaunchArgs(_ args: [String], plan: inout RelaunchPlan, state: inout FollowState,
+                           gap: inout ModelGapLedger, project: inout ProjectPolicy, follow: FollowAxes,
+                           providerID: String, pin: SessionModelPin?) -> [String] {
     let fresh = projectPolicy(providerID)
     (project.model, project.effort) = (fresh.model, fresh.effort)
-    foldFollowIntoRelaunch(&plan, state: &state, gap: &gap, following: following,
-                           policy: effectivePolicy(launchPolicy(providerID), project: project),
-                           launchArgs: launchArgs)
+    return relaunchChildArgs(args, plan: &plan, pin: pin, state: &state, gap: &gap, follow: follow,
+                             policy: effectivePolicy(launchPolicy(providerID), project: project))
 }
 
 /// The args the FIRST child of a self-update exec runs with. That image inherits the old child's
@@ -249,13 +251,112 @@ func foldEffectiveFollow(_ plan: inout RelaunchPlan, state: inout FollowState, g
 /// fold above happens once more here, before the spawn, rather than on the first tick, where the
 /// follow would spend a second restart on it.
 func resumedLaunchArgs(_ args: [String], state: inout FollowState, following: FollowAxes,
-                       policy: LaunchPolicy, target: Snapshot.Account) -> [String] {
+                       policy: LaunchPolicy, target: Snapshot.Account, pin: SessionModelPin?) -> [String] {
     var plan = RelaunchPlan(target: target, reason: "self-update", countsFuse: false)
     // Nothing is restated in a fresh image, and `state` here is as fresh as the ledger.
     var gap = ModelGapLedger()
-    guard foldFollowIntoRelaunch(&plan, state: &state, gap: &gap, following: following, policy: policy,
-                                 launchArgs: args) else { return args }
-    return planLaunchArgs(args, plan: plan)
+    return relaunchChildArgs(args, plan: &plan, pin: pin, state: &state, gap: &gap, follow: following,
+                             policy: policy)
+}
+
+// MARK: - A pin the system carried in (B-6067)
+
+/// What a resumed supervisor (the self-update exec) keeps of the pin it was handed, by two rules
+/// whose union decides each axis. (1) Source: an axis the system put there (`adopted`, `inherited`)
+/// was never a person's instruction and is let go. (2) Order of instructions: an axis chosen BEFORE
+/// the project's entry was last written (`projectWrittenAt` strictly after the axis's `setAt`) is let
+/// go whoever chose it, because the later instruction wins. Equal times, an unknown `setAt` or an
+/// unknown `projectWrittenAt` keep the axis, so a pin from a build that predates either field
+/// behaves exactly as before. KNOWN SIDE EFFECT: any write of that project entry (an account pin, a
+/// Chrome flag, the same values again) moves `writtenAt`, and ends an older explicit pin early.
+/// `released` names the axes let go.
+func releasingSystemPins(_ pin: SessionModelPin?, projectWrittenAt: Double? = nil)
+    -> (pin: SessionModelPin?, released: FollowAxes) {
+    guard var pin, !pin.isEmpty else { return (pin, .none) }
+    func letGo(_ source: PinSource?, _ setAt: Double?) -> Bool {
+        if let source, source != .explicit { return true }
+        guard let setAt, let projectWrittenAt else { return false }
+        return projectWrittenAt > setAt
+    }
+    var released = FollowAxes.none
+    if pin.model != nil, letGo(pin.modelSource, pin.modelSetAt) {
+        (pin.model, pin.modelSource, pin.modelSetAt, released.model) = (nil, nil, nil, true)
+    }
+    if pin.effort != nil, letGo(pin.effortSource, pin.effortSetAt) {
+        (pin.effort, pin.effortSource, pin.effortSetAt, released.effort) = (nil, nil, nil, true)
+    }
+    return (pin.isEmpty ? nil : pin, released)
+}
+
+/// The args of a resumed child with a released axis's flag taken off, and put back only as the
+/// launch itself had it (`launched`: the launch record's args, which keep a hand-typed flag and the
+/// flag of an axis that never followed). Without a launch value the axis is left to the follow fold,
+/// which lands the project's setting, then the app default.
+func argsReleasingPins(_ args: [String], released: FollowAxes, launched: [String]) -> [String] {
+    var flags: Set<String> = []
+    if released.model { flags.insert("--model") }
+    if released.effort { flags.insert("--effort") }
+    guard !flags.isEmpty else { return args }
+    let restored = flags.sorted().flatMap { flag in flagValue(launched, flag).map { [flag, $0] } ?? [] }
+    return injectingOptions(removingFlagPairs(args, flags), restored)
+}
+
+/// Everything a self-update image decides about its first child before it spawns: the pin it keeps,
+/// the args it starts with, and the follow baseline those args seed. ONE function so `runSupervised`
+/// and its tests run the same decision. `launched` is the launch record's args (`argsReleasingPins`).
+func resumedLaunch(args: [String], carriedPin: SessionModelPin?, follow: FollowAxes,
+                   launched: [String], policy: LaunchPolicy, projectWrittenAt: Double? = nil,
+                   target: Snapshot.Account)
+    -> (pin: SessionModelPin?, args: [String], state: FollowState) {
+    let (kept, released) = releasingSystemPins(carriedPin, projectWrittenAt: projectWrittenAt)
+    // THE CARRIED PIN OUTRANKS THE ARGV (B-6067): the build on the other side of the exec is one this
+    // image cannot see, so whatever pair it handed over, a kept axis runs the pin's value.
+    let base = argsHoldingPin(argsReleasingPins(args, released: released, launched: launched), kept)
+    var state = FollowState(launchArgs: base)
+    let next = resumedLaunchArgs(base, state: &state, following: follow, policy: policy, target: target,
+                                 pin: kept)
+    return (kept, next, state)
+}
+
+/// The args as the session's pin holds them: each axis the pin names carries the pin's value. A
+/// native `/model` moves the pin and not the args, and the build on the other side of a self-update
+/// may hand over args that disagree with the pin it carried, so every restart starts from here. Args
+/// that already agree come back untouched.
+func argsHoldingPin(_ args: [String], _ pin: SessionModelPin?) -> [String] {
+    guard let pin, !pin.isEmpty else { return args }
+    var flags: Set<String> = []
+    var held: [String] = []
+    if let model = pin.model, flagValue(args, "--model") != model {
+        flags.insert("--model"); held += ["--model", model]
+    }
+    if let effort = pin.effort, flagValue(args, "--effort") != effort {
+        flags.insert("--effort"); held += ["--effort", effort]
+    }
+    guard !flags.isEmpty else { return args }
+    return injectingOptions(removingFlagPairs(args, flags), held)
+}
+
+/// The args the next child runs with. THE ONE PLACE a restart's args are decided: the plain relaunch
+/// and the first child of a self-update both come through here, so neither can skip the pin or the
+/// follow fold (B-6067). The args are normalised FIRST (`argsHoldingPin`), so every branch below sees
+/// the pin already in place and none has to add it; a plan that names an axis, or releases them, still
+/// outranks the pin. `follow` is the session's own axes (the pin's stand-down is applied here, not by
+/// the caller). `pin` has no default on purpose: a caller that forgets it must not compile.
+func relaunchChildArgs(_ args: [String], plan: inout RelaunchPlan, pin: SessionModelPin?,
+                       state: inout FollowState, gap: inout ModelGapLedger, follow: FollowAxes,
+                       policy: LaunchPolicy) -> [String] {
+    let held = argsHoldingPin(args, pin)
+    foldFollowIntoRelaunch(&plan, state: &state, gap: &gap, following: followBeyondPin(follow, pin),
+                           policy: policy, launchArgs: held, pin: pin)
+    return planLaunchArgs(held, plan: plan, sessionPin: pin ?? SessionModelPin())
+}
+
+/// The axes of `follow` that a session's pin leaves to the default. A pin holds only the axes it
+/// names: the other axis keeps following the project's setting and then the app default. ONE
+/// function for every place that decides this (the resumed first child, the poll tick, a plain
+/// restart, the next self-update), so no site can fall back to "any pin stands both axes down".
+func followBeyondPin(_ follow: FollowAxes, _ pin: SessionModelPin?) -> FollowAxes {
+    FollowAxes(model: follow.model && pin?.model == nil, effort: follow.effort && pin?.effort == nil)
 }
 
 // MARK: - A profile written again (#623)
@@ -282,7 +383,7 @@ struct ProjectPolicyStamp {
 
 /// The tick's half of the restatement: when the file changed, re-read this project's model and
 /// effort into the loop's copy (the account it pins keeps the reading the supervisor started with,
-/// like `foldEffectiveFollow`) and note the restatement in the ledger, but only when THIS session's
+/// like `effectiveRelaunchArgs`) and note the restatement in the ledger, but only when THIS session's
 /// entry (its project and provider) was written: the file is shared by every project and provider on
 /// the machine, so a change elsewhere in it says nothing about this session. A write counts when the
 /// entry's `writtenAt` moved (a same-value rewrite included) or its model or effort differs (a write
@@ -293,7 +394,7 @@ func noteProjectReasserted(stamp: inout ProjectPolicyStamp, project: inout Proje
                            gap: inout ModelGapLedger, providerID: String, key: String,
                            url: URL = projectPoliciesURL) {
     guard stamp.written(url: url), let file = try? loadProjectPoliciesForWrite(url) else { return }
-    let fresh = file.policy(providerID, for: key)
+    let fresh = launchableProfile(file.policy(providerID, for: key), providerID: providerID)
     let restated = fresh.writtenAt != project.writtenAt
         || fresh.model != project.model || fresh.effort != project.effort
     (project.model, project.effort, project.writtenAt) = (fresh.model, fresh.effort, fresh.writtenAt)

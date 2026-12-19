@@ -50,6 +50,13 @@ struct ManualMoveState {
     /// sees what happened on the status line and not only in a terminal line that scrolls away.
     var freshStart: PendingBadge?
     var freshStartAt: Date?
+    /// `tally account --handoff`, seen at `epoch` while the session was on `accountID`: if the
+    /// session is on another account by the time the request can act (a cap moved it first), the
+    /// request is answered already and nothing moves twice (AccountHandoff.swift). In memory only.
+    var handoffBound: (epoch: Int, accountID: String)?
+    /// While a handoff request has no account to go to, when to look at the fleet again, so the wait
+    /// does not decode the snapshot every 2s tick.
+    var handoffRetryAt: Date?
 
     /// The one badge the status line gets from this session's manual moves: a live wait outranks
     /// old news, because it is the thing that is still true.
@@ -212,6 +219,21 @@ struct PendingSwitchConsumption {
     /// Who wrote the request this serves (`SwitchOrigin`), read after the relaunch by the resume
     /// that may follow a move the conversation asked for itself (SelfSwitchResume.swift).
     var origin: SwitchOrigin? = nil
+    /// A handoff request also drops the legacy `overriddenPin`: the session goes back to automatic
+    /// selection whole, the same thing `--auto` does (`SessionSwitch.swift`, `.unpin`).
+    var clearsOverride = false
+    /// Where the pin this serves is kept on disk, so the same conversation returns to it after the
+    /// session ends (ConversationPin.swift). nil for the consumptions that decide nothing about the
+    /// pin (a cancelled request).
+    var keeping: PinKeeping? = nil
+
+    /// Make the pin durable (or remove it, for a released one). nil when done, else why not.
+    func persistPin() -> String? { keeping?.persist(pin: sessionPin) }
+
+    /// `persistPin` before a handoff, with the receipt that lets the move take the write back.
+    func persistPinForHandoff() -> (write: FfiHandoffPinWrite?, error: String?) {
+        keeping?.persistForHandoff(pin: sessionPin) ?? (nil, nil)
+    }
 
     /// The file is unlinked only when it still holds the request that was SERVED. Between planning
     /// and here the child is terminated, and a second `tally switch` typed in that window overwrites
@@ -224,12 +246,24 @@ struct PendingSwitchConsumption {
     /// lost. Closing that needs an atomic compare-and-unlink the filesystem does not offer for this
     /// shape, and the window shrinks from "the whole relaunch" (a child terminated, a transcript
     /// located and shared, a process spawned) to two syscalls.
-    func commit(_ state: inout ManualMoveState) {
+    ///
+    /// THE PIN IS MADE DURABLE FIRST, and a pin that cannot be written leaves the request pending
+    /// (with a badge), because a request consumed before its pin is kept loses the pin to any crash
+    /// in between. Returns whether the request was consumed.
+    @discardableResult
+    func commit(_ state: inout ManualMoveState) -> Bool {
+        if let why = persistPin() {
+            state.waiting = pinNotSavedBadge(why)
+            return false
+        }
+        conversationPinBarrier(request: keeping?.request ?? "")
         state.servedEpoch = epoch
         state.sessionPin = sessionPin
         state.waiting = nil
+        if clearsOverride { state.overriddenPin = nil }
         if readSwitchRequest(sessionKey: state.sessionKey, dir: dir)?.epoch == epoch {
             clearSwitchRequest(sessionKey: state.sessionKey, dir: dir)
         }
+        return true
     }
 }

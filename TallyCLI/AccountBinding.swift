@@ -97,6 +97,12 @@ func isClearanceCandidate(_ account: Snapshot.Account, primaryModel: String?,
 /// account and puts no launch on a thin account it could avoid.
 nonisolated(unsafe) var clearanceSessionCounter: ((String) -> Int)?
 
+/// The same count over WORKING sessions only, for a NEW conversation's two gates (B-4937): the
+/// clearance lane's cap and the launch's load gate. A blocked or idle session is not burning the
+/// account, so it does not keep a new conversation off a thin one. Unwired falls back to
+/// `clearanceSessionCounter` (every session), which is the stricter reading.
+nonisolated(unsafe) var workingSessionCounter: ((String) -> Int)?
+
 /// The live sessions on an account's LOGIN: its own plus those of every home the app published as
 /// signed into it (`sameAccountAs`, jettoai/tally#6), which run on this account's quota under their
 /// own id. Any member unknown (`count` nil) is the whole login full.
@@ -113,31 +119,41 @@ func sessionsOnLogin(_ accountID: String, in accounts: [Snapshot.Account],
 /// The accounts the usage advisor counts as seats: a home on another home's login is not one, and
 /// its history (written before the app noticed) would count that login's quota twice (#6).
 func advisorLiveAccounts(_ snapshot: Snapshot) -> Set<String> {
-    Set(snapshot.accounts.filter { $0.sameAccountAs == nil }.map(\.id))
+    Set(snapshot.accounts.filter { $0.sameAccountAs == nil && $0.noSubscription != true }.map(\.id))
 }
 
 /// The clearance account an EMPTY conversation should take, or nil. Only a launch and the window a
 /// `/clear` reopens ask this; every move of a live conversation goes through `capHandoffTarget`.
+/// The cap counts WORKING sessions only (B-4937), like the launch's load gate.
 func clearancePick(_ accounts: [Snapshot.Account], primaryModel: String?,
                    reserves: AccountReserves = .none, now: Date) -> Snapshot.Account? {
     clearancePick(accounts, now: now, windows: {
         clearanceWindows($0, primaryModel: primaryModel, reserves: reserves, now: now)
-    }, sessions: liveSessionCountOrFull)
+    }, sessions: liveWorkingCountOrFull)
 }
 
-/// The live-session count both gates read: unwired or unknown is full.
+/// The all-state count every MOVE of a live conversation reads: unwired or unknown is full.
 private func liveSessionCountOrFull(_ account: Snapshot.Account) -> Int {
     clearanceSessionCounter?(account.id) ?? clearanceMaxSessions
 }
 
+/// The working-only count a new conversation reads (clearance cap and launch load gate, B-4937):
+/// unwired or unknown is full.
+private func liveWorkingCountOrFull(_ account: Snapshot.Account) -> Int {
+    (workingSessionCounter ?? clearanceSessionCounter)?(account.id) ?? clearanceMaxSessions
+}
+
 /// The launch-side load gate for CLI accounts (AccountComfort.swift), counted by the same reader
 /// the clearance lane uses: unwired or unknown is full, so a caller nobody wired keeps a thin
-/// account's launch elsewhere whenever it can.
+/// account's launch elsewhere whenever it can. `workingOnly` is the NEW-LAUNCH reading (B-4937):
+/// only working sessions count. A move of an existing conversation (cap handoff) leaves it false
+/// and counts every session, because that is the riskier placement.
 func preferringUncrowded(_ accounts: [Snapshot.Account], primaryModel: String?,
-                         reserves: AccountReserves = .none, now: Date) -> [Snapshot.Account] {
+                         reserves: AccountReserves = .none, now: Date,
+                         workingOnly: Bool = false) -> [Snapshot.Account] {
     preferringUncrowded(accounts, now: now, windows: {
         comfortWindows($0, primaryModel: primaryModel, reserves: reserves, now: now)
-    }, sessions: liveSessionCountOrFull)
+    }, sessions: workingOnly ? liveWorkingCountOrFull : liveSessionCountOrFull)
 }
 
 /// The load gate with no fallback, for the follow re-pick's challengers: the incumbent is a safe
@@ -407,6 +423,19 @@ func namedReserveRefusal(_ account: Snapshot.Account, primaryModel: String?,
     guard !crossed.isEmpty else { return nil }
     return "\(account.label) is under its \(reservePhrase(crossed, reserves.reserve(for: account)))"
         + "; pass \(spendReserveFlag) to launch on it anyway"
+}
+
+/// The refusal for `tally attach --recover` reopening a conversation on the account that had it: the
+/// same two gates `--account` and a conversation pin answer to (the reserve line, which
+/// `--spend-reserve` passes, and a limit another session just saw), or nil to let it launch.
+func strictAccountRefusal(_ account: Snapshot.Account, spendReserve: Bool, primaryModel: String?,
+                          quarantined: Set<String>, reserves: AccountReserves,
+                          now: Date = Date()) -> String? {
+    if quarantined.contains(account.id) {
+        return "\(account.label) hit its limit a moment ago; try again shortly"
+    }
+    return spendReserve ? nil
+        : namedReserveRefusal(account, primaryModel: primaryModel, reserves: reserves, now: now)
 }
 
 /// The refusal for a config home a person exported by hand (to `tally claude`, or to the shim's

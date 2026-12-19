@@ -8,21 +8,23 @@ enum PanelMetrics {
     static let bodyPadTop: CGFloat = 0
     static let bodyPadBottom: CGFloat = 10
     static let cardGap: CGFloat = 8
-    static let cardRadius: CGFloat = 18
+    static let cardRadius: CGFloat = 16
+    /// The footer bar keeps a rounder corner than the cards.
+    static let footerRadius: CGFloat = 18
     /// The pinned panel's own corner; the popover and the dashboard window keep the system's.
-    static let panelRadius: CGFloat = 24
+    static let panelRadius: CGFloat = 22
     /// A card's side padding, and how far a row's text sits inside the table (the row's own wash,
     /// the hot-row highlight, is drawn out to the card's padding).
     static let cardPadH: CGFloat = 14
     static let rowInsetH: CGFloat = 8
     static let rowRadius: CGFloat = 12
-    static let ringSize: CGFloat = 60
-    static let ringStroke: CGFloat = 6
+    static let ringSize: CGFloat = 40
+    static let ringStroke: CGFloat = 3
     static let colHeadHeight: CGFloat = 18
     static let rowHeight: CGFloat = 32
     static let rowPadH: CGFloat = cardPadH + rowInsetH
     static let meterGap: CGFloat = 10
-    static let barHeight: CGFloat = 5
+    static let barHeight: CGFloat = 4
     static let wallBarWidth: CGFloat = 3
     static let hairline: CGFloat = 1
     /// The round buttons of the header and the footer, and the header's height.
@@ -67,10 +69,19 @@ enum PanelMetrics {
         return CGFloat(columns) * cell + CGFloat(columns - 1) * meterGap
     }
 
-    /// The launch slot at the end of an account's identity (smart-pick glyph cell with its 3pt lead,
-    /// a 2pt gap, the pin circle's cell), reserved on every row of a card, and the least a name
+    /// A card's own cell: the panel's shared meter block split among this card's columns, so a card
+    /// that reports fewer windows spreads them across the same region instead of leaving its leading
+    /// part empty. The block's two edges stay at one x on every card.
+    static func cardCellWidth(columns: Int, block: CGFloat) -> CGFloat {
+        guard columns > 0 else { return 0 }
+        return ((block - meterGap * CGFloat(columns - 1)) / CGFloat(columns)).rounded(.down)
+    }
+
+    /// The launch slot at the end of an account's identity: the pin circle's cell alone, reserved on
+    /// every row of a card so the circles stand in one column. The smart-pick glyph is not in it: it
+    /// follows the plan pill (`AccountListRowView.identityColumn`). `nameFloor` is the least a name
     /// keeps before the plan pill is given up (`AccountListRowView.identity`).
-    static let launchSlotWidth: CGFloat = 28
+    static let launchSlotWidth: CGFloat = 12
     static let nameFloor: CGFloat = 40
 
     /// What is left of a row for the account's name, plan pill and marks: the panel less the body's

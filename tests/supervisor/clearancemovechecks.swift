@@ -6,9 +6,10 @@ import Foundation
 // never may: the idle rebalance and the turn-boundary move still go through `capHandoffTarget`.
 func runClearanceMoveChecks() {
     // Every clearance account below is empty unless a cell says otherwise (A14).
-    let savedCounter = clearanceSessionCounter
-    defer { clearanceSessionCounter = savedCounter }
+    let savedCounter = (clearanceSessionCounter, workingSessionCounter)
+    defer { (clearanceSessionCounter, workingSessionCounter) = savedCounter }
     clearanceSessionCounter = { _ in 0 }
+    workingSessionCounter = nil
     func acct(_ id: String, session: Double = 90, weekly: Double, weeklyIn hours: Double = 100)
         -> Snapshot.Account {
         Snapshot.Account(id: id, provider: "claude", label: id, launchHome: "/tmp/\(id)",
@@ -40,6 +41,14 @@ func runClearanceMoveChecks() {
     check("A14 a cleared window does not reopen on a full clearance account",
           repick(dying, [healthy, clearance]) == "B")
     check("A14 …nor does a comfortable one leave for it", repick(roomy, [healthy, clearance]) == nil)
+    // B-4937: the cap counts WORKING sessions only; 3 sessions on C, none of them working.
+    clearanceSessionCounter = { $0 == "C" ? 3 : 0 }
+    workingSessionCounter = { _ in 0 }
+    check("A15 a cleared window reopens on a clearance account whose sessions are not working",
+          repick(dying, [healthy, clearance]) == "C")
+    workingSessionCounter = { $0 == "C" ? 2 : 0 }
+    check("A15 …but not on one with two working sessions", repick(dying, [healthy, clearance]) == "B")
+    workingSessionCounter = nil
     clearanceSessionCounter = { _ in 0 }
     check("A11 with no clearance account a comfortable account stays put",
           repick(roomy, [healthy]) == nil)
@@ -135,13 +144,15 @@ func runClearanceMoveChecks() {
     check("B1360-R4 the CLI entry installs the clearance counter before it reads any argument",
           wired.map { $0.lowerBound < (entry.range(of: "\nlet arguments = ")?.lowerBound
                                          ?? entry.startIndex) } ?? false)
-    let savedWire = clearanceSessionCounter
     clearanceSessionCounter = nil
+    workingSessionCounter = nil
     wireClearanceSessionCounter()
-    check("B1360-R4 …and the installed counter reads the supervisors' state",
-          clearanceSessionCounter != nil)
-    clearanceSessionCounter = savedWire
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    check("B1360-R4 …and the installed counters read the supervisors' state",
+          clearanceSessionCounter != nil && workingSessionCounter != nil)
+    // The wire reads the real state directory: nothing after it may keep either counter.
+    clearanceSessionCounter = { _ in 0 }
+    workingSessionCounter = nil
+    let loop = supervisorAllFiles()
     check("B1360-R4 the supervisor hands the turn-boundary move the live count of its own account",
           loop.contains("sessionsOnCurrent: { liveSessionCount(onAccount: account.id) }"))
 }

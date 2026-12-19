@@ -243,8 +243,17 @@ struct PanelBackdrop: View {
 private struct GlassBackdrop: NSViewRepresentable {
     var cornerRadius: CGFloat?
 
+    /// Dark glass is the HUD material and light glass the popover one (design C); the material
+    /// follows the appearance the view is drawn in, so an open panel switches with the system.
+    private final class AppearanceMaterialView: NSVisualEffectView {
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            material = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .hudWindow : .popover
+        }
+    }
+
     func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
+        let view = AppearanceMaterialView()
         view.material = .hudWindow
         view.blendingMode = .behindWindow
         view.state = .active
@@ -286,21 +295,55 @@ final class PinnedPanelController {
     /// Owns everything about how big this panel is and where a resize leaves it (`SurfaceSizer`).
     private var sizer: SurfaceSizer?
 
-    var isVisible: Bool { panel?.isVisible ?? false }
+    var isVisible: Bool { (panel?.isVisible ?? false) || EdgeStripController.shared.isVisible }
+
+    /// The edge strip is its own window (`EdgeStripController`); this controller only decides which
+    /// of the two the pin shows, and follows the style when it changes while pinned.
+    private var usesEdgeStrip: Bool { SettingsStore.shared.pinnedStyle == .edge }
+
+    private func showEdgeStrip() {
+        CentredAlert.cancel(on: panel)
+        panel?.orderOut(nil)
+        EdgeStripController.shared.show()
+        watchStyle()
+    }
+
+    private func watchStyle() {
+        guard !watchingStyle else { return }
+        watchingStyle = true
+        withObservationTracking {
+            _ = SettingsStore.shared.pinnedStyle
+            _ = SettingsStore.shared.isUsagePanelPinned
+        } onChange: { [weak self] in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.watchingStyle = false
+                self.watchStyle()
+                guard SettingsStore.shared.isUsagePanelPinned else { return }
+                if self.usesEdgeStrip { self.showEdgeStrip() }
+                else if EdgeStripController.shared.isVisible {
+                    EdgeStripController.shared.hide()
+                    self.show(atTopLeft: nil)
+                }
+            }
+        }
+    }
+
+    private var watchingStyle = false
 
     /// The view the panel is showing, for the hand-off back out of the panel: the dashboard window
     /// reads it as it retires the panel (see `MainWindowController.show`). Nil while the panel is off
     /// screen, the same shape as the position half of this hand-off (`MainWindowController
     /// .contentTopLeft`), so a caller cannot accidentally seed itself from a surface nobody is looking
     /// at. Read-only: `show(atTopLeft:showing:)` stays the only seam that writes this selection.
-    var visiblePage: SurfacePage? { isVisible ? surfaceTab.page : nil }
+    var visiblePage: SurfacePage? { panel?.isVisible == true ? surfaceTab.page : nil }
 
     /// Where the panel is on screen, the position half of that same hand-off back out of the panel:
     /// the dashboard window opens exactly where the panel stood instead of jumping to the pointer's
     /// screen (see `MainWindowController.show`). Nil while the panel is off screen, so a caller
     /// cannot inherit a position nobody is looking at. Read-only, like `visiblePage`: the panel's own
     /// placement stays owned by `show(atTopLeft:showing:)` and the user's drags.
-    var visibleContentTopLeft: CGPoint? { isVisible ? panel?.contentTopLeft : nil }
+    var visibleContentTopLeft: CGPoint? { panel?.isVisible == true ? panel?.contentTopLeft : nil }
 
     /// Show the panel. When `topLeft` is given (the pin hand-off from the popover or the window),
     /// open there and on the view that surface was showing; otherwise reuse the autosaved frame and
@@ -308,6 +351,10 @@ final class PinnedPanelController {
     /// content's measured size (`SurfaceSizer`), so placing by TOP LEFT is safe before it arrives:
     /// that is the corner a content-driven resize holds anyway.
     func show(atTopLeft topLeft: CGPoint?, showing page: SurfacePage? = nil) {
+        if usesEdgeStrip, SettingsStore.shared.isUsagePanelPinned || EdgeStripController.shared.isVisible {
+            return showEdgeStrip()
+        }
+        watchStyle()
         if let page { surfaceTab.page = page }
         let panel = panel ?? makePanel()
         self.panel = panel
@@ -344,6 +391,7 @@ final class PinnedPanelController {
     /// First responder is deliberately left alone, unlike `show`: raising a panel already on screen
     /// must keep the focus a keyboard user placed in it.
     func summon(onScreenOf anchor: CGRect?) {
+        if usesEdgeStrip { return showEdgeStrip() }
         guard let panel else { return show(atTopLeft: nil) }
         // B-4640: a panel standing on any display stays where the user put it and is only raised
         // (clicking the item on another display used to carry it across, which read as the panel
@@ -360,7 +408,13 @@ final class PinnedPanelController {
         panel.makeKeyAndOrderFront(nil)
     }
 
-    func hide() { panel?.orderOut(nil) }
+    func hide() {
+        CentredAlert.cancel(on: panel)
+        panel?.orderOut(nil)
+    }
+
+    /// The panel window, for a confirmation sheet to hang on and for the probe that checks it.
+    var window: NSWindow? { panel }
 
     /// Floating while pinned, an ordinary window otherwise; every build and launch flag alike.
     func applyPinLevel() {

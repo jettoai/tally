@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-account-menu-actions",
+  "items": [
+    { "id": "rn-account-menu-actions", "decision": "列出", "impact": "操作改善", "kind": "改善",
+      "basis": "There was no way to read just one account again from its menu, and removing an account went through a confirmation window with no way back in Tally.",
+      "title": "Every account's menu now has \"Update this account\", which reads just that one. Removing an account takes effect at once, with ten seconds to press Undo." }
+  ]
+}

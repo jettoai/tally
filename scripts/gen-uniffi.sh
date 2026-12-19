@@ -16,9 +16,9 @@ check=0
 [ "${1:-}" = "--check" ] && check=1
 
 out="$(mktemp -d)"
-(cd "$ROOT/rust" && cargo build --quiet --release --locked -p tally_ffi \
-  && cargo run --quiet --release --locked -p uniffi-bindgen -- generate \
-    --library target/release/libtally_ffi.a --language swift --out-dir "$out" --no-format)
+(cd "$ROOT/rust" && cargo build --quiet --locked -p tally_ffi \
+  && cargo run --quiet --locked -p uniffi-bindgen -- generate \
+    --library target/debug/libtally_ffi.a --language swift --out-dir "$out" --no-format)
 # The repo allows no em dash anywhere (README, comments, strings). One comes from a UniFFI template
 # comment, so rewrite it before comparing or copying; --check then compares like for like.
 sed -i '' $'s/ \xe2\x80\x94/,/g' "$out/tally_ffi.swift"

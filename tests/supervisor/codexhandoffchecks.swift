@@ -66,7 +66,7 @@ func runCodexHandoffChecks() {
 
     // How a window is addressed
     check("--session naming a Codex window addresses it",
-          codexSessionAddressed(sessionPID: pid, cwd: "/", marker: .trusted(nil), dir: dir) == .codex(pid))
+          codexSessionAddressed(sessionPID: pid, cwd: "/", marker: .trusted(nil), dir: dir) == .codex(key: pid))
     if case .refused = codexSessionAddressed(sessionPID: "999999", cwd: "/", marker: .trusted(nil), dir: dir) {
         check("--session naming nothing this machine supervises is refused", true)
     } else { check("--session naming nothing this machine supervises is refused", false) }
@@ -74,7 +74,7 @@ func runCodexHandoffChecks() {
         check("--session naming a live process that is not a supervisor is refused", true)
     } else { check("--session naming a live process that is not a supervisor is refused", false) }
     check("without --session the window's own marker addresses it",
-          codexSessionAddressed(sessionPID: nil, cwd: work.path, marker: .trusted(pid), dir: dir) == .codex(pid))
+          codexSessionAddressed(sessionPID: nil, cwd: work.path, marker: .trusted(pid), dir: dir) == .codex(key: pid))
     check("without --session and without a window here the Claude path carries on",
           codexSessionAddressed(sessionPID: nil, cwd: base.path, marker: .trusted(nil), dir: dir) == .notCodex)
 
@@ -147,7 +147,7 @@ func runCodexHandoffChecks() {
     try? FileManager.default.removeItem(at: receiptURL)
     check("…and the window's own exit passes that only when it is handing off",
           ((try? String(contentsOfFile: "TallyCLI/CodexSupervisor.swift", encoding: .utf8)) ?? "")
-              .contains("keepHandoffReceipt: handoffTo != nil)"))
+              .contains("keepHandoffReceipt: handoffTo != nil,"))
     check("the two files are in the list a dead supervisor's state is swept by",
           supervisorStateSuffixes.contains(codexHandoffSuffix) && supervisorStateSuffixes.contains(codexHandoffReceiptSuffix)
               && supervisorStatePid(ofFile: pid + codexHandoffReceiptSuffix) == getpid())
@@ -156,7 +156,8 @@ func runCodexHandoffChecks() {
     check("`tally account` asks the Codex addressing before the Claude path reads a thing",
           dispatch != nil && dispatch!.lowerBound < (command.range(of: "let provider = providers[0]")?.lowerBound ?? command.startIndex)
               && command.contains("takeSessionFlag(args)"))
-    let refusal = (try? String(contentsOfFile: "Tally/Core/SessionMonitoring.swift", encoding: .utf8)) ?? ""
+    // The sentence lives in the Rust capability module since B-5936; Swift only forwards it.
+    let refusal = (try? String(contentsOfFile: "rust/crates/session-send/src/monitoring.rs", encoding: .utf8)) ?? ""
     check("the Codex control refusal points at the account hand-off instead of denying it",
           refusal.contains("`tally account <codex account> --session <pid>` hands it to another Codex account")
               && !refusal.contains("not account, model, or reload controls"))
@@ -165,4 +166,21 @@ func runCodexHandoffChecks() {
           (supervisor.range(of: "execCodexHandoff(handoffTo")?.lowerBound ?? supervisor.endIndex)
               < (supervisor.range(of: "execProviderReopen(reopenAs")?.lowerBound ?? supervisor.startIndex)
               && supervisor.contains("reopen: { handoff != nil ? nil"))
+    // #29 package B: what the old image hands the next one is claimed by the child it describes and by
+    // no other, read against the argv the old image really execs.
+    let plan = CodexHandoffPlan(threadID: thread, directory: work.path, targetHome: homeB.path,
+                                spendReserve: false, targetID: "codex:B")
+    let execArgv = codexHandoffArgv(targetHome: homeB.path, threadID: thread, spendReserve: false)
+    let token = codexMovedToken(plan: plan, from: "codex:A") ?? ""
+    func claimed(account: String = "codex:B", thread: String? = codexResumedThread(execArgv), folder: String = realpathString(work.path)) -> String? {
+        terminalHostHandoffClaim(token: token, to: account, resume: thread, cwd: folder)
+    }
+    check("the move handed to the next Codex image is claimed by its own child, with the account it left",
+          claimed() == "codex:A")
+    check("…and by no child on another account, thread or folder",
+          claimed(account: "codex:C") == nil && claimed(thread: UUID().uuidString) == nil
+              && claimed(folder: "/elsewhere") == nil && claimed(thread: nil) == nil)
+    check("a plan that names no target hands nothing over",
+          codexMovedToken(plan: CodexHandoffPlan(threadID: thread, directory: work.path, targetHome: homeB.path,
+                                                 spendReserve: false), from: "codex:A") == nil)
 }

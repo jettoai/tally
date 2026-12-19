@@ -150,14 +150,31 @@ enum UsageFormat {
         return .absent
     }
 
-    /// The list row's caption: ONE unit, floored ("4d", "17h", "42m", never under "1m"), so the
-    /// column stays narrow enough that the panel does not outgrow small displays. The exact time
-    /// stays in the hover. The units reuse the single-unit keys `durationBody` already localizes.
-    static func resetCompact(_ state: ResetState, now: Date = Date()) -> String {
+    /// A tight cell can pack days and hours with no space ("1d8h", "4d17h") from 24h up to ten days.
+    static func packsHours(_ state: ResetState, now: Date = Date()) -> Bool {
+        guard case .countdown(let date) = state else { return false }
+        let seconds = Int(max(60, date.timeIntervalSince(now)))
+        return seconds >= 86_400 && seconds < 10 * 86_400
+    }
+
+    /// The list row's caption, floored to the hour from a day up ("4d 17h", "2d" on a whole day) and
+    /// to one unit below it ("17h", "42m", never under "1m"). The exact clock stays in the hover.
+    /// `hours: false` is the 3 and 4 window cells, too tight for two units: one unit, hours under 72h
+    /// ("47h"), days from there ("3d"); with `packed: true` 24h to ten days read "1d8h" or "4d17h" ("2d" on a whole day) instead.
+    /// The units reuse the keys `durationBody` already localizes.
+    static func resetCompact(_ state: ResetState, now: Date = Date(), hours: Bool = true, packed: Bool = false) -> String {
         switch state {
         case .countdown(let date):
             let seconds = Int(max(60, date.timeIntervalSince(now)))
-            if seconds >= 86_400 { return durationBody(TimeInterval(seconds / 86_400 * 86_400)) }
+            if !hours, packed, packsHours(state, now: now) {
+                let h = seconds % 86_400 / 3_600
+                if h > 0 { return String(localized: "\(seconds / 86_400)d\(h)h", bundle: AppLocale.bundle) }
+                return durationBody(TimeInterval(seconds / 86_400 * 86_400))
+            }
+            if hours, seconds >= 86_400 { return durationBody(TimeInterval(seconds / 3_600 * 3_600)) }
+            // A tight cell: hours alone up to 71h ("47h"), days alone from 72h ("3d").
+            if !hours, seconds >= 72 * 3_600 { return durationBody(TimeInterval(seconds / 86_400 * 86_400)) }
+            if !hours, seconds >= 86_400 { return String(localized: "\(seconds / 3_600)h", bundle: AppLocale.bundle) }
             if seconds >= 3_600 { return durationBody(TimeInterval(seconds / 3_600 * 3_600)) }
             return durationBody(TimeInterval(seconds))
         case .passed, .notStarted: return noResetGlyph
@@ -184,8 +201,15 @@ enum UsageFormat {
     /// The widest captions `resetCompact` can produce, which a test measures against the reserved
     /// column (`AccountListRowView.resetWidth`).
     static var resetCompactTemplates: [String] {
-        [durationBody(29 * 86_400), durationBody(23 * 3_600), durationBody(59 * 60)]
+        [durationBody(29 * 86_400), durationBody(23 * 3_600), durationBody(59 * 60),
+         String(localized: "\(71)h", bundle: AppLocale.bundle)]
     }
+
+    /// The widest packed caption ("9d23h"), against `AccountListRowView.resetWidthPacked`.
+    static var resetCompactPackedTemplates: [String] { [String(localized: "\(9)d\(23)h", bundle: AppLocale.bundle)] }
+
+    /// The widest caption with hours (`resetCompact` default), against `AccountListRowView.resetWidthWide`.
+    static var resetCompactWideTemplates: [String] { [durationBody(29 * 86_400 + 23 * 3_600)] }
 
     /// Per row, the columns whose countdown is its column's soonest (within a minute: ties all light).
     /// Only `.countdown` competes; a column lights nothing unless one of its countdowns is later.

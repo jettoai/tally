@@ -1,0 +1,8 @@
+{
+  "hooks": {
+    "SessionStart": [{"matcher": "", "hooks": [{"type": "command", "command": "/usr/bin/user-hook", "timeout": 9}]}, {"matcher": "", "hooks": [{"type": "command", "command": "/usr/local/bin/tally codex-session-hook", "timeout": 5}]}],
+    "UserPromptSubmit": [{"matcher": "", "hooks": [{"type": "command", "command": "/usr/local/bin/tally codex-session-hook", "timeout": 5}]}, {"matcher": "", "hooks": [{"type": "command", "command": "/usr/bin/user-hook", "timeout": 9}]}],
+    "PermissionRequest": [{"matcher": "", "hooks": [{"type": "command", "command": "/usr/local/bin/tally codex-session-hook", "timeout": 5}]}],
+    "Stop": [{"matcher": "", "hooks": [{"type": "command", "command": "/usr/bin/user-hook", "timeout": 9}]}]
+  }
+}

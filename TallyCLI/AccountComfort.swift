@@ -159,7 +159,8 @@ func clearanceLeftover(_ windows: [ClearanceWindow], now: Date) -> (remaining: D
 }
 
 /// The clearance account to take, or nil: most leftovers first, the earlier reset on a tie. One
-/// already carrying `clearanceMaxSessions` live conversations (`sessions`) takes no more; the count
+/// already carrying `clearanceMaxSessions` live conversations (`sessions`; a new conversation's
+/// callers count the working ones, B-4937) takes no more; the count
 /// is asked only of accounts that qualify, so a field without one reads no state.
 func clearancePick<T>(_ candidates: [T], now: Date, windows: (T) -> [ClearanceWindow],
                       sessions: (T) -> Int) -> T? {

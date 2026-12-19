@@ -47,4 +47,37 @@ let metrics = ClaudeUsageTextMapper.map(
 check("mapper end-to-end keeps the just-passed reset",
       metrics.first?.resetsAt == date(2026, 7, 19, 3, 0))
 
+// The probe's transcript prune (B-5864). The probe directory is reached through a symlink and holds
+// a "_", so the folder only matches when it is named from the resolved path under Claude's rule, and
+// that folder name is lossy, so a file another directory wrote there must stay.
+let fm = FileManager.default
+let scratch = fm.temporaryDirectory.appendingPathComponent("claudereset-\(UUID().uuidString)")
+try fm.createDirectory(at: scratch.appendingPathComponent("real_dir/probe"),
+                       withIntermediateDirectories: true)
+try fm.createSymbolicLink(at: scratch.appendingPathComponent("link"),
+                          withDestinationURL: scratch.appendingPathComponent("real_dir"))
+let probe = scratch.appendingPathComponent("link/probe")
+let resolved = claudeRealPath(probe.path)
+let projects = scratch.appendingPathComponent("home/projects/\(claudeProjectDirName(resolved))")
+try fm.createDirectory(at: projects, withIntermediateDirectories: true)
+func seed(_ name: String, _ body: String, age: TimeInterval = 7200) throws {
+    let file = projects.appendingPathComponent("\(name).jsonl")
+    try body.write(to: file, atomically: true, encoding: .utf8)
+    try fm.setAttributes([.modificationDate: Date().addingTimeInterval(-age)],
+                         ofItemAtPath: file.path)
+}
+try seed("own", "{\"cwd\":\"\(resolved)\"}\n")
+try seed("linked", "{\"cwd\":\"\(probe.path)\"}\n")
+try seed("nameless", "{\"type\":\"summary\"}\n")
+try seed("other", "{\"cwd\":\"/somewhere/else\"}\n")
+try seed("nested", "{\"cwd\":\"\(resolved)/sub\"}\n")
+try seed("broken", "{\"cwd\":")
+try seed("fresh", "{\"cwd\":\"\(resolved)\"}\n", age: 60)
+ClaudeUsageCLI.pruneProbeTranscripts(configDir: scratch.appendingPathComponent("home").path,
+                                     probe: probe)
+let left = try fm.contentsOfDirectory(atPath: projects.path).sorted()
+check("the prune removes the probe's own and nameless transcripts and nothing else",
+      left == ["broken.jsonl", "fresh.jsonl", "nested.jsonl", "other.jsonl"])
+try fm.removeItem(at: scratch)
+
 exit(failures == 0 ? 0 : 1)

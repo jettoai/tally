@@ -1,0 +1,1 @@
+{"id":"2","result":{"type":"pane_process_info","process_info":{"pane_id":"w1:p1","shell_pid":44120,"foreground_process_group_id":56743,"foreground_processes":[{"pid":56743,"name":"sleep","argv0":"sleep","argv":["sleep","300"],"cmdline":"sleep 300","cwd":"/Users/user/gemini-state-testdir"}]}}}

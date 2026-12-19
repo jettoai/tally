@@ -53,6 +53,9 @@ enum SurfaceHost: Sendable {
 @MainActor
 @Observable
 final class SurfaceTabState {
+    var detailProvider: String?
+    var detailAccount: String?
+    var detailRequest = UUID()
     /// Usage on every real launch. A capture launch can open on another page instead, either by
     /// naming it (`-TallyTab`) or by naming a graph that lives on one (`-TallyTokenGraphPreview`),
     /// so the capture needs no click to get there - those flags' whole purpose. Seeded rather than
@@ -68,8 +71,4 @@ final class SurfaceTabState {
         get { SurfacePage(tab: tab, costPage: costPage) }
         set { tab = newValue.tab; costPage = newValue.costPage }
     }
-    /// Which sessions the board lists (`SessionFilter`). Here for the same reasons the tab is: one
-    /// per host, so narrowing the pinned panel's board does not narrow the popover's, and never
-    /// persisted - it is a question asked while looking, not a preference.
-    var sessionFilter: SessionFilter = .all
 }

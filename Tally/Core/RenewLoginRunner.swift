@@ -45,10 +45,12 @@ enum RenewLoginRunner {
     /// the fallback that would have worked.
     static let handshakeIdleLimit: TimeInterval = 120
 
-    /// The whole renewal, browser round trip included. Past this the user has almost certainly
-    /// walked away from the consent page, and a login process left running against a stale
-    /// challenge is worse than one visible Terminal window they can finish in.
-    static let overallLimit: TimeInterval = 180
+    /// The whole login, browser round trip included. A first sign-in in a clean browser (typing
+    /// the email, waiting for a code, a possible 2FA step) routinely takes more than 3 minutes,
+    /// and stopping the CLI early closes its local callback port, so the authorization the user
+    /// finally completes lands on a dead port and the login is wasted (B-4829). The user can
+    /// cancel at any time, so this only bounds a login nobody is finishing.
+    static let overallLimit: TimeInterval = 600
 
     /// After the answer is known, how long the CLI is left alone to close itself down. It has just
     /// been handed the key its success screen was waiting on, and the writes it makes on the way
@@ -61,13 +63,15 @@ enum RenewLoginRunner {
                     handshakeIdleLimit: TimeInterval = handshakeIdleLimit,
                     overallLimit: TimeInterval = overallLimit,
                     cancel: LoginCancel? = nil,
-                    onBrowserUp: (@Sendable () -> Void)? = nil) async -> Outcome {
+                    onBrowserUp: (@Sendable () -> Void)? = nil,
+                    trace: AccountOperationTrace? = nil) async -> Outcome {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
+                trace?.mark(.acquire)  // the executor has taken it
                 continuation.resume(returning: runSync(
                     executable: executable, plan: plan, environment: environment,
                     handshakeIdleLimit: handshakeIdleLimit, overallLimit: overallLimit,
-                    cancel: cancel, onBrowserUp: onBrowserUp))
+                    cancel: cancel, onBrowserUp: onBrowserUp, trace: trace))
             }
         }
     }
@@ -77,12 +81,16 @@ enum RenewLoginRunner {
                                 handshakeIdleLimit: TimeInterval,
                                 overallLimit: TimeInterval,
                                 cancel: LoginCancel?,
-                                onBrowserUp: (@Sendable () -> Void)?) -> Outcome {
+                                onBrowserUp: (@Sendable () -> Void)?,
+                                trace: AccountOperationTrace?) -> Outcome {
         let process = Process()
         let path = claudeStableExecutable(executable)
         // Before a pty is spent: a path that is not an executable file (a bare name is never one)
         // is a CLI that is not there, which is not the same as one that would not start.
-        guard FileManager.default.isExecutableFile(atPath: path) else { return .failed(.notInstalled) }
+        guard FileManager.default.isExecutableFile(atPath: path) else {
+            trace?.missing(.processStart, .notInstalled)
+            return .failed(.notInstalled)
+        }
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = plan.arguments
         var env = CLISearchPath.shared.environment(for: executable)
@@ -101,6 +109,7 @@ enum RenewLoginRunner {
             var primary: Int32 = 0, replica: Int32 = 0
             var size = winsize(ws_row: 40, ws_col: 120, ws_xpixel: 0, ws_ypixel: 0)
             guard openpty(&primary, &replica, nil, nil, &size) == 0 else {
+                trace?.missing(.processStart, .spawnFailed)
                 return .failed(.couldNotStart)
             }
             let terminal = FileHandle(fileDescriptor: replica, closeOnDealloc: false)
@@ -119,13 +128,16 @@ enum RenewLoginRunner {
             writeFD = -1
         }
 
+        let span = trace?.nextProcess()
         do {
             try process.run()
         } catch {
+            trace?.missing(.processStart, .spawnFailed, process: span)
             if replicaFD >= 0 { close(replicaFD) }
             if plan.needsTerminal { close(readFD) }
             return .failed(.couldNotStart)
         }
+        trace?.mark(.processStart, process: span)
         // The parent's own copy of the child's terminal, or the read side never reaches EOF.
         if replicaFD >= 0 { close(replicaFD) }
 
@@ -189,6 +201,7 @@ enum RenewLoginRunner {
 
         let outcome = verdict ?? exitOutcome(of: process, within: 5)
         stop(process, within: 5)
+        if process.isRunning { trace?.missing(.processExit, .stillRunning, process: span) } else { trace?.mark(.processExit, process: span) }
         if plan.needsTerminal { close(readFD) }
         return outcome
     }

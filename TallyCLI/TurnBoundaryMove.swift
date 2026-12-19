@@ -103,7 +103,7 @@ func turnBoundaryPending(_ state: TurnBoundaryState, event: SessionTurnEnd?) -> 
 ///    question), and a relaunch would answer it by destroying it with no trace for the person who
 ///    was about to decide. The same row `sessionClearMovesAccounts` holds for the same reason, and
 ///    the one gate here that has nothing to do with quota. The caller passes
-///    `SessionTick.waitingOnPerson` rather than the board's `blocked`, which also covers the soft
+///    `SessionTick.holdsRestart` rather than the board's `blocked`, which also covers the soft
 ///    `idle_prompt` fired a minute after any turn - a turn boundary is exactly when that notice is
 ///    about to arrive, so the word would veto this mover as reliably as it vetoed the rebalance
 ///    (codex review of e52a436).

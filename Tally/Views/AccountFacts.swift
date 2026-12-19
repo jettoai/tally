@@ -118,7 +118,18 @@ struct AccountFacts {
     /// A hard error (this account has never loaded) collapses to a compact error + Retry. A stale
     /// account (a failed refresh over previously-good numbers) keeps its metrics readable - the
     /// "Outdated" badge carries the state, so the numbers aren't dimmed away.
-    var isHardError: Bool { usage.error != nil && !usage.isStale }
+    /// An account with no plan has no error and no numbers either: it takes the same compact line,
+    /// saying so, rather than an empty set of meters.
+    var isHardError: Bool { (usage.error != nil && !usage.isStale) || usage.noSubscription }
+
+    /// A read for this one account is out (Update or Retry pressed, or a login just landed): the
+    /// error line gives way to the shared status (`AccountOperationStatusView`) for as long as it
+    /// is, on a row with no plan too.
+    var isRereading: Bool { AccountOperationStatusView.isShowing(usage.id) }
+
+    /// The error line both surfaces draw. A signed-out account says so in plain words, rather than
+    /// the vendor-shaped "Login expired" the row carries for the snapshot's readers.
+    var errorLine: String { isDormant ? L("Signed out") : usage.noSubscription ? L("No subscription") : (usage.error ?? "") }
 
     /// Whether the "Outdated" mark is this account's to show. An EXPIRED LOGIN is why the numbers
     /// stopped moving, and it already carries a mark of its own beside this one: drawing both puts a
@@ -173,6 +184,126 @@ struct AccountFacts {
         case .final: return TallyColor.critical
         case .unknown, .distant, .thisWeek: return nil
         }
+    }
+
+    /// Claude's line under the meters: the weekly 5-hour reset and the granted-resets count, each
+    /// only when Claude Code has printed something about it (`claudeResetSummary`). Display only;
+    /// nil draws no line.
+    func claudeResetLine(now: Date = Date()) -> String? {
+        let parts = claudeResetParts(now: now)
+        guard !parts.isEmpty else { return nil }
+        return claudeResetText(parts, now: now)
+    }
+
+    private func claudeResetText(_ parts: [ClaudeResetSummaryPart], now: Date) -> String {
+        parts.map { part -> String in
+            switch part {
+            case .weeklyAvailable:
+                return L("5-hour reset available")
+            case .weeklyUsed(let back):
+                return String(format: L("5-hour reset used · back in %@"),
+                              UsageFormat.countdownBody(back, now: now))
+            case .weeklyUsedUndated:
+                return L("5-hour reset used")
+            case .grantsLeft(0, kind: nil, firstExpiry: _):
+                return L("No free resets left")
+            case .grantsLeft(let left, let kind, let expiry):
+                let count: String
+                switch kind {
+                case nil: count = String(format: L("Free resets left: %d"), left)
+                case .fiveHour?: count = String(format: L("Free 5-hour resets left: %d"), left)
+                case .weekly?: count = String(format: L("Free weekly resets left: %d"), left)
+                case .full?: count = String(format: L("Free full resets left: %d"), left)
+                case .fable?: count = String(format: L("Free Fable resets left: %d"), left)
+                }
+                return [count, claudeResetExpiry(expiry, now: now)].compactMap { $0 }
+                    .joined(separator: " · ")
+            case .grantsHeld(let expiry):
+                return [L("Free resets kept"), claudeResetExpiry(expiry, now: now)].compactMap { $0 }
+                    .joined(separator: " · ")
+            case .unusedHeld: return L("Unused free reset on this login · count not given")
+            case .noUnused: return L("No unused free resets")
+            case .grantsOn: return L("Free resets on for this login · no count read yet")
+            case .weeklyOn: return L("Weekly 5-hour reset on for this login · no use read yet")
+            case .weeklyBackPerCLI(let back):
+                return String(format: L("Claude Code said the 5-hour reset is back from %@"),
+                              UsageFormat.absoluteBody(back))
+            }
+        }.joined(separator: " · ")
+    }
+
+    /// The list row's reading (B-5647): the card's parts plus what Claude Code saved locally, as the
+    /// mark (`claudeResetCount`), the sentence, and where each part came from and when. Nil draws
+    /// nothing. Display only.
+    func claudeResetRow(now: Date = Date()) -> (mark: String, line: String, source: String)? {
+        guard usage.providerID == "claude" else { return nil }
+        let store = LimitResetStore.shared
+        let local = store.localFacts(accountID: usage.id, now: now)
+        let stock = store.grantStock(accountID: usage.id, now: now)
+        let parts = claudeResetSummary(state: store.state(accountID: usage.id, now: now),
+                                       nextAvailableAt: store.nextAvailableAt(accountID: usage.id),
+                                       grants: nil, local: local, stock: stock, now: now)
+        guard let mark = Tally.claudeResetCount(parts) else { return nil }
+        let recordSeen = claudeRecordObservedAt
+        // The granted half's clock is the source that won it, not whichever source is newest.
+        let lastRead = [claudeRowGrantStock(sentence: stock, local: local, now: now).stock.clock, recordSeen]
+            .compactMap { $0 }.filter { $0 > .distantPast }.max()
+        var sources: [String] = []
+        for part in parts {
+            let source: String?
+            switch part {
+            case .unusedHeld(let at), .noUnused(let at):
+                source = String(format: L("Claude Code checked: %@"), UsageFormat.absoluteBody(at))
+            case .grantsOn(let at), .weeklyOn(let at):
+                source = String(format: L("Seen in Claude Code's saved settings: %@"), UsageFormat.absoluteBody(at))
+            case .weeklyBackPerCLI:
+                source = recordSeen.map {
+                    String(format: L("Last read from Claude Code: %@ · nothing newer since"), UsageFormat.absoluteBody($0))
+                }
+            case .weeklyAvailable, .weeklyUsed, .weeklyUsedUndated, .grantsLeft, .grantsHeld:
+                source = lastRead.map { String(format: L("Last read from Claude Code: %@"), UsageFormat.absoluteBody($0)) }
+            }
+            if let source, !sources.contains(source) { sources.append(source) }
+        }
+        return (mark, claudeResetText(parts, now: now), sources.joined(separator: "\n"))
+    }
+
+    /// When the line was read, since it is an observation and not a live count.
+    func claudeResetHelp() -> String? {
+        guard usage.providerID == "claude" else { return nil }
+        let store = LimitResetStore.shared
+        let seen = [store.grants(accountID: usage.id)?.observedAt, claudeRecordObservedAt]
+            .compactMap { $0 }.filter { $0 > .distantPast }.max()
+        return seen.map { String(format: L("Last read from Claude Code: %@"), UsageFormat.absoluteBody($0)) }
+    }
+
+    /// When this account's reset record was last written (the demo fixture's under demo data).
+    private var claudeRecordObservedAt: Date? {
+        DemoUsage.isActive ? DemoUsage.limitReset(accountID: usage.id)?.observedAt
+                           : LimitResetStore.shared.records[usage.id]?.observedAt
+    }
+
+    /// Warning colour inside 48 hours of the first granted reset's expiry, critical inside 6.
+    func claudeResetColor(now: Date = Date()) -> Color? {
+        guard usage.providerID == "claude" else { return nil }
+        switch ResetExpiryUrgency.of(LimitResetStore.shared.grants(accountID: usage.id, now: now)?.firstExpiry,
+                                     now: now) {
+        case .soon: return TallyColor.warning
+        case .final: return TallyColor.critical
+        case .unknown, .distant, .thisWeek: return nil
+        }
+    }
+
+    private func claudeResetParts(now: Date) -> [ClaudeResetSummaryPart] {
+        guard usage.providerID == "claude" else { return [] }
+        let store = LimitResetStore.shared
+        return claudeResetSummary(state: store.state(accountID: usage.id, now: now),
+                                  nextAvailableAt: store.nextAvailableAt(accountID: usage.id),
+                                  grants: store.grants(accountID: usage.id, now: now))
+    }
+
+    private func claudeResetExpiry(_ expiry: Date?, now: Date) -> String? {
+        expiry.map { String(format: L("first expires in %@"), UsageFormat.countdownBody($0, now: now)) }
     }
 
     /// Hover text for a Codex account whose resets could not be read this round.
@@ -299,8 +430,8 @@ struct AccountFacts {
             }
             lines.append(reason)
         }
-        if let decision = Self.autoPickDecision(providerID: usage.providerID),
-           decision.id == usage.id, decision.othersTied > 0 {
+        let decision = Self.autoPickDecision(providerID: usage.providerID)
+        if let decision, decision.id == usage.id, decision.othersTied > 0 {
             let k = decision.othersTied
             switch decision.decidedBy {
             case .earliestReset:
@@ -314,6 +445,10 @@ struct AccountFacts {
             case .alone, .score, nil: break
             }
         }
+        if let decision, decision.id == usage.id, let out = decision.crowdedOut {
+            lines.append(String(localized: "\(out.label) scores higher, but \(out.workingSessions) sessions are working on it and only \(out.remainingPercent)% of its quota is left, so it takes no new session yet.",
+                                bundle: AppLocale.bundle))
+        }
         return lines.joined(separator: "\n")
     }
 
@@ -326,8 +461,19 @@ struct AccountFacts {
 
     var isRenewingLogin: Bool { RenewLoginStore.shared.isRenewing(usage.id) }
 
+    /// Why the sign-in offer is greyed right now (a minute after a login, one still running), in
+    /// words, or nil when it can be pressed.
+    var renewUnavailableReason: String? {
+        RenewLoginStore.shared.unavailableReason(accountID: usage.id, providerID: usage.providerID,
+                                                 home: configHome)
+    }
+
+    /// The sign-in mark's second tooltip line: the reason it is greyed, else what pressing it does.
+    var renewDetail: String {
+        renewUnavailableReason ?? L(AccountSignIn.detailKey(isDormant: isDormant))
+    }
+
     var sessionLoginProblems: [LoginHealthSession] { LoginHealthStore.shared.problems(usage.id) }
-    var loginExpiryState: ClaudeLoginExpiry.State { LoginHealthStore.shared.expiryState(usage.id) }
 
     var isLoginExpired: Bool { LoginStatusStore.shared.isExpired(usage.id) }
 

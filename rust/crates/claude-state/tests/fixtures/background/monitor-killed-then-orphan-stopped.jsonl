@@ -1,0 +1,5 @@
+{"type":"user","timestamp":"2026-12-07T08:45:46.264Z","toolUseResult":{"backgroundTaskId":"bls6q7zbr"}}
+{"type":"user","timestamp":"2026-12-07T08:49:40.423Z","toolUseResult":{"taskId":"bz6pvrtho","persistent":false,"timeoutMs":1800000}}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-07T09:00:42.437Z","content":"<task-notification>\n<task-id>bz6pvrtho</task-id>\n<status>killed</status>\n<summary>Monitor \"x\" stopped</summary>\n</task-notification>"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-07T09:00:42.462Z","content":"<task-notification>\n<task-id>bls6q7zbr</task-id>\n<status>killed</status>\n<summary>Background command \"x\" was stopped</summary>\n</task-notification>"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-07T09:00:45.136Z","content":"<task-notification>\n<task-id>bls6q7zbr</task-id>\n<task-id>bz6pvrtho</task-id>\n<task-id>__orphan_summary__:shell</task-id>\n<status>stopped</status>\n<summary>2 background shell command tasks didn't finish before the previous session ended. Task ids: x.</summary>\n</task-notification>"}

@@ -6,6 +6,17 @@ import Foundation
 // rather than a taste: that file is compiled by suites that know nothing about `SessionSendIntent`
 // or the roster behind `namedSession`, and this lookup needs both.
 
+/// What every verb that addresses a window says when that window is asleep (idle sleep reaped its
+/// Claude Code): there is no composer, socket or process to reach, and a request file written to it
+/// would sit until a resume nobody scheduled. The Rust crate's sentence (`SLEEPING_REFUSAL`).
+let sleepingWindowRefusal = sendSleepingRefusal()
+
+/// The refusal for a supervisor whose published state is `sleeping`, nil for every other reading,
+/// including a record that cannot be read: only a positive `sleeping` is refused here.
+func sleepingSessionRefusal(pid: String, dir: URL = supervisorStateDir) -> String? {
+    readSessionState(pid: pid, dir: dir)?.supervised == .sleeping ? sleepingWindowRefusal : nil
+}
+
 /// The session an address names, or why it names none.
 ///
 /// THE ONE ADDRESSING EVERY VERB TAKES. `tally type` types into the session this finds and `tally
@@ -19,47 +30,44 @@ enum SessionAddressed: Equatable {
     /// from a refusal because what a caller is told about it depends on what it was asking that
     /// session to do.
     case monitoringOnly(String)
+    /// The window is asleep, in the wording the caller prints: its own kind (`asleep`) in the `--json` document.
+    case asleep(String)
     /// Nothing was addressed, in the wording the caller prints.
     case refused(String)
 }
 
 /// Which session `--session <pid>`, or this command's own descent, names.
 ///
-/// `--project` IS NOT ASKED HERE, which is the order both callers keep: a directory becomes a pid
-/// before this is reached (`resolveSessionProject`), so what arrives is a pid or nothing at all.
+/// `--project` IS NOT ASKED HERE: a directory or an address has already become a window (`intent.window`)
+/// by the Rust resolver before this is reached, and `--session` and the descent are turned into one the
+/// same way right after this answers (`resolveSessionWindow`).
 func addressedSessionKey(_ intent: SessionSendIntent,
-                         marker: SessionMarkerTrust) -> SessionAddressed {
+                         marker: SessionMarkerTrust,
+                         stateDir: URL = supervisorStateDir) -> SessionAddressed {
+    func awake(_ key: String) -> SessionAddressed {
+        guard let asleep = sleepingSessionRefusal(pid: key, dir: stateDir) else { return .session(key) }
+        return .asleep(asleep)
+    }
+    // A WINDOW THE RESOLVER CHOSE IS ALREADY THE SUPERVISOR: no pid is looked up again to find its owner.
+    if let window = intent.window { return awake(String(window.handle.supervisorPid())) }
     if let named = intent.session {
-        switch namedSession(named) {
+        switch namedSession(named, dir: stateDir) {
         case .session(let key):
-            return .session(key)
+            return awake(key)
         case .monitoringOnly(let key):
             return .monitoringOnly(key)
         case .notRunning:
-            return .refused("no supervisor is running as pid \(named). `tally status --json` lists "
-                + "the sessions this machine is supervising")
+            return .refused(sendSessionSelectorRefusal(selector: .notRunning, pid: named, pids: []))
         case .notSupervised:
-            // Named apart from the case above because the two want different things done: one is a
-            // pid that has gone, the other is a live process this machine never supervised, and
-            // writing a request to the second would leave somebody's text in a file addressed to a
-            // stranger.
-            return .refused("pid \(named) is running, but it is not a session this machine "
-                + "supervises, so nothing there would ever read the request. `tally status --json` "
-                + "lists the ones that would; a session supervised by a build too old to register "
-                + "is refused here too, and one restart (exit, then `tally claude`) is what fixes "
-                + "that")
+            return .refused(sendSessionSelectorRefusal(selector: .notSupervised, pid: named, pids: []))
         }
     }
     switch marker.resolve(here: supervisorsInDirectory(FileManager.default.currentDirectoryPath)) {
     case .session(let key):
-        return .session(key)
+        return awake(key)
     case .none:
-        return .refused("this session is not supervised, so nothing here can send into it: it was "
-            + "launched bare, with --no-handoff, or with an --account pin. Sessions started with "
-            + "`tally claude` can be typed into.")
+        return .refused(sendSessionSelectorRefusal(selector: .notMarked, pid: "", pids: []))
     case .ambiguous(let pids):
-        return .refused("\(pids.count) supervised sessions are running in this directory, so this "
-            + "command cannot tell which one you mean (pids \(pids.joined(separator: ", "))). Run "
-            + "it inside the session you mean, or name it with --session <pid>.")
+        return .refused(sendSessionSelectorRefusal(selector: .several, pid: "", pids: pids))
     }
 }

@@ -3,6 +3,9 @@
 <!-- Source of scripts/dmg/background.tiff, the Tally disk image window's content area (660x400 pt;
      the window frame is 660x432 with the title bar).
      Finder draws the two icons and their labels; this image draws everything else.
+     The line under the title (y 88 to 104, icon tops at y 136) says "drag to Applications" in
+     Traditional/Simplified Chinese (one shared span), Japanese and Korean; the lang attributes
+     make Chrome pick the right CJK font for each span.
      Icon centres (170, 200) and (490, 200), 128 pt, must match scripts/dmg/settings.py.
      The arrow runs from x 254 to 404, clear of both icons (Tally ends at x 234, Applications
      starts at x 426).
@@ -23,6 +26,7 @@
   body{width:660px;height:400px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased}
   .bg{position:relative;width:660px;height:400px;overflow:hidden;background:#0B0B0C}
   h1{position:absolute;margin:0;top:46px;left:0;right:0;text-align:center;font-size:26px;line-height:32px;font-weight:650;letter-spacing:-.2px;color:#F5F5F7}
+  .sub{position:absolute;margin:0;top:88px;left:0;right:0;text-align:center;font-size:13px;line-height:16px;color:#A1A1AA}
   .arrow{position:absolute;left:246px;top:150px}
   .plate{position:absolute;top:262px;height:30px;border-radius:15px;background:#767676}
   .plate.app{left:110px;width:120px}
@@ -33,6 +37,7 @@
 </style></head>
 <body><div class="bg">
   <h1>Drag Tally to Applications</h1>
+  <p class="sub"><span lang="zh-Hant">拖到 Applications</span> · <span lang="ja">Applications へドラッグ</span> · <span lang="ko">Applications로 드래그</span></p>
   <svg class="arrow" width="170" height="60" viewBox="0 0 170 60"><path d="M8 44C50 8 116 8 150 38" stroke="#30D158" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M134 40L158 46L152 22Z" fill="#30D158" stroke="#30D158" stroke-width="3" stroke-linejoin="round"/></svg>
   <div class="plate app"></div><div class="plate apps"></div>
   <div class="hint"><span class="mini"><img src="menubar-strip.png" alt="">Then open Tally from Applications. It lives in the menu bar.</span></div>

@@ -84,7 +84,7 @@ func runFreshMacChecks() {
     warnMissingCLIHint("claude", notFound: false, home: noHome) { printed.append($0) }
     check("a launch that failed for any other reason prints no install hint", printed.isEmpty)
     let execSource = (try? String(contentsOfFile: "TallyCLI/Snapshot.swift", encoding: .utf8)) ?? ""
-    let superviseSource = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let superviseSource = (try? String(contentsOfFile: "TallyCLI/SupervisorChild.swift", encoding: .utf8)) ?? ""   // the spawn failure is the start of a child
     check("the exec path asks for the hint when execvp failed with ENOENT",
           execSource.contains("warnMissingCLIHint(cli, notFound: failure == ENOENT, warn: warn)"))
     check("the supervisor asks for the hint when the CLI resolves nowhere",

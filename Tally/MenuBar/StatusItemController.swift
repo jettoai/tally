@@ -12,8 +12,10 @@ import SwiftUI
 /// What is left HERE is the summoning path: the click, the popover, and the decoy anchor it hangs
 /// from. What the button draws is in `StatusItemButton`, and the commands the item offers besides
 /// its popover (the secondary-click menu, the pin transformation) are in `StatusItemCommands` -
-/// both moved out verbatim on 2026-08-15, when this file went past the 500-line limit. The window
-/// anchor suite reads all three as ONE source, because every "and nowhere else" it asserts is a
+/// both moved out verbatim on 2026-08-15, when this file went past the 500-line limit. The decoy's
+/// placement and the display questions (`StatusItemAnchor`) followed on 2026-12-19, the stored state
+/// they read staying here. The window
+/// anchor suite reads all four as ONE source, because every "and nowhere else" it asserts is a
 /// claim about the controller rather than about a file (tests/windowanchor/popover.swift).
 @MainActor
 final class StatusItemController: NSObject {
@@ -24,6 +26,8 @@ final class StatusItemController: NSObject {
     var lastAppliedFace: StatusItemFace?
     let popover = NSPopover()
     private var popoverHost: NSHostingController<AnyView>?
+    /// The content's last reported size; applied to the popover only while it is shown or about to be.
+    private var reportedPopoverSize: CGSize?
     /// The popover's own Usage / Tokens selection, kept here so the pin hand-off can read it.
     let popoverTab = SurfaceTabState()
     /// THE ANCHOR THIS POPOVER ACTUALLY HANGS FROM, and the whole of the fix.
@@ -48,10 +52,11 @@ final class StatusItemController: NSObject {
     /// Verified before it was built (probe v7, 2026-08-12): a popover shows against an alpha-0 window
     /// of our own, is placed on it with its arrow chrome, and sees ZERO moves while the real status
     /// window is dragged across displays.
-    private var decoyAnchor: NSWindow?
+    var decoyAnchor: NSWindow?
 
     /// The view inside it, which is what `show(relativeTo:of:)` is actually given.
-    private var decoyAnchorView: NSView?
+    var decoyAnchorView: NSView?
+    var edgeHostScreen: NSScreen?
 
     /// WHAT THE LAST DISMISSAL SAW, kept until the click that caused it arrives and spends it.
     ///
@@ -67,7 +72,7 @@ final class StatusItemController: NSObject {
     /// decoration: the item's width changes under the app's own hand - the waiting dot appears, a
     /// percentage goes from two digits to three - and a strip that grows to the LEFT of a right-hand
     /// edge posts a resize whose move notification may never come.
-    private var anchorObservers: [NSObjectProtocol] = []
+    var anchorObservers: [NSObjectProtocol] = []
 
     /// Whether the transient popover is on screen. Read by the updater before it restarts the app
     /// into a new version: the popover is a surface the user opened to read something, and taking
@@ -84,6 +89,13 @@ final class StatusItemController: NSObject {
         statusItem = item
 
         popover.behavior = .transient
+        // A transient popover closes the moment it loses key, which is exactly what a sheet taking
+        // key does to it. While a question is up on it the popover holds still; any real close
+        // (item pressed again, another Tally window, pinning) withdraws the question first.
+        CentredAlert.sheetState = { [weak self] window, up in
+            guard let self, window === self.popoverWindow else { return }
+            self.popover.behavior = up ? .applicationDefined : .transient
+        }
         // Show instantly instead of playing NSPopover's expand/scale animation - that animation (not
         // the content) is the "laggy on expand" feel; other menu-bar apps just appear.
         popover.animates = false
@@ -120,6 +132,7 @@ final class StatusItemController: NSObject {
         _ = NotificationCenter.default.addObserver(forName: NSPopover.didCloseNotification,
                                                    object: popover, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated {
+                CentredAlert.cancel(on: self?.popoverWindow)
                 self?.noteDismissal()
                 self?.retireDecoyAnchor()
             }
@@ -137,6 +150,8 @@ final class StatusItemController: NSObject {
         // holding a copy: the setting is the one answer (`SettingsStore.sessionBoardSortsByState`),
         // and the store is compiled into an assertion harness that has no settings around it.
         SessionRosterStore.shared.sortsByState = { SettingsStore.shared.sessionBoardSortsByState }
+        SessionRosterStore.shared.panelModel.savedOrder = { SettingsStore.shared.sessionBoardOrder }
+        SessionRosterStore.shared.panelModel.accountIDs = { UsageStore.shared.accounts.map(\.id) }
         SessionRosterStore.shared.install()
         updateButton()
 
@@ -163,7 +178,9 @@ final class StatusItemController: NSObject {
     private func togglePopover(button: NSStatusBarButton, afterDismissal: Bool) {
         // While pinned, the floating panel is the usage view; a status-item click just surfaces it
         // rather than opening a competing popover.
-        if SettingsStore.shared.isUsagePanelPinned {
+        // The edge strip is a quick look, not the surface a click on the item would summon: with it
+        // up, the item opens the full panel like an unpinned one does.
+        if SettingsStore.shared.isUsagePanelPinned, SettingsStore.shared.pinnedStyle != .edge {
             // TO THE DISPLAY THIS CLICK CAME FROM, which the item's own rectangle is what states.
             // Raising it where it was left is not an answer to a summon made from another screen.
             PinnedPanelController.shared.summon(onScreenOf: anchorScreenRect(button: button))
@@ -187,9 +204,10 @@ final class StatusItemController: NSObject {
             // AN UNPINNED PANEL IS A LOOK, NOT A SURFACE THE USER CHOSE: a capture launch puts one up
             // without pinning (CaptureLaunch), and the summon is where it gives way, so a click on the
             // item ends with exactly one surface, the one that dismisses itself. Pinned never gets here.
-            PinnedPanelController.shared.hide()
+            if !SettingsStore.shared.isUsagePanelPinned { PinnedPanelController.shared.hide() }
             guard let anchorView = decoyAnchorViewForShow(button: button) else { return }
             takeForegroundForPopover()
+            applyReportedPopoverSize()
             popover.show(relativeTo: anchorView.bounds, of: anchorView, preferredEdge: .minY)
             // The real anchor is watched only to feed the decoy from it.
             watchRealAnchor()
@@ -213,6 +231,7 @@ final class StatusItemController: NSObject {
         // Delayed for the reason the status menu capture is: the button has no window at first.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [self] in
             guard let anchorView = decoyAnchorViewForShow(button: button) else { return }
+            applyReportedPopoverSize()
             popover.show(relativeTo: anchorView.bounds, of: anchorView, preferredEdge: .minY)
         }
     }
@@ -293,142 +312,48 @@ final class StatusItemController: NSObject {
     /// screen), which is why the jump appeared only after a column change. Fitting the screen belongs
     /// to the content that reports the size, never to a size reported back wrong - the content does
     /// it one layout pass earlier, in `ScreenFitStack`, so what arrives here already fits.
+    ///
+    /// ONLY AN OPEN POPOVER IS WRITTEN TO. A closed popover keeps its SwiftUI content attached to an
+    /// off-screen window that still reports every change, and a contentSize write makes AppKit lay
+    /// that content out synchronously, which nobody is looking at. So a report made while it is closed
+    /// is only remembered, and `popover.show` is preceded by `applyReportedPopoverSize()`, the same
+    /// remember-then-flush shape `SurfaceSizer` uses (`reported` and `sizeNow()`).
+    ///
+    /// This is not what cured B-6049 (a main thread near 100% after a first remote machine was added);
+    /// that was the Usage page's scroll content not being pinned to `scrollContentWidth`
+    /// (`PopoverRootView`). It is the backstop for the next time some content reports a size that
+    /// never settles: that costs power, and no longer a popover that will not open.
     private func applyPopoverSize(_ size: CGSize) {
+        reportedPopoverSize = size
         DispatchQueue.main.async { [weak self] in
-            guard let self, size.width.isFinite, size.height.isFinite, size.width > 1, size.height > 1
-            else { return }
-            // A report that is the size the popover already is has nothing to apply, and applying it
-            // anyway would hand the anchor back to AppKit for a resize that isn't one. Layout reports
-            // the same size on plenty of changes that are not resizes at all - switching the gauges
-            // between used and remaining is one - so this is where most reposition requests stop.
-            //
-            // Nothing else needs saying here any more. A resize is a placement, and this one is
-            // made against the decoy, which is exactly where the surface belongs: the write below is
-            // the whole of it.
-            guard ResizeAnchor.needsResize(from: self.popover.contentSize, to: size) else {
-                return
-            }
-            // NSPopover animates contentSize changes with a springy bounce; for in-place content
-            // changes (collapsing a provider's cards) the bounce reads as the popover "jumping".
-            // Suppress the animation just for the resize - show/close keep theirs.
-            let animated = self.popover.animates
-            self.popover.animates = false
-            self.popover.contentSize = size
-            self.fitShownPopoverToScreen()
-            self.popover.animates = animated
+            guard let self, self.popover.isShown else { return }
+            self.applyReportedPopoverSize()
         }
     }
 
-    /// Ask AppKit to place the popover again, now that it knows how big it is.
-    ///
-    /// Fitting the popover to its display is a ONE-SHOT: NSPopover works out where it goes when it
-    /// is shown, from the size it has at that moment, and every later size change resizes the window
-    /// in place from the origin that fit the OLD size. This surface changes width while it is open -
-    /// the card that changes the column count and the density is inside the popover itself - so a
-    /// panel widened from two columns to four kept the left edge it had and walked off the right of
-    /// the display, taking the last column with it, and stayed there until it was closed (measured:
-    /// a status item near the right of a 2048pt display, 406pt panel at x=1471, still x=1471 once it
-    /// was 1134pt wide, i.e. 557pt past the edge).
-    ///
-    /// Handing the positioning rect back is what makes it place itself again; it is the same rect
-    /// `show(relativeTo:)` was given, so nothing about where it points changes - only whether the
-    /// screen it points on can hold it. The content's own fit (`ScreenFitStack`, `PanelGeometry`)
-    /// keeps it small enough for that to succeed; this is what makes the two meet.
-    ///
-    /// Against the DECOY, which is the anchor this popover was shown on and the only one it ever
-    /// sees. Three rounds of conditions lived here - is the anchor on screen, is it on this display,
-    /// is a placement owed - and all of them were asking whether it was safe to hand the anchor back
-    /// to AppKit. With an anchor nothing outside this app can move, it always is.
-        private func fitShownPopoverToScreen() {
-        guard popover.isShown, let anchorView = decoyAnchorView else { return }
-        // No condition left to check. The decoy is on the display the popover is being read on by
-        // construction - it is only ever moved to an anchor that is there - so handing it back is
-        // always a correct placement. The guard that used to stand here existed because the rect
-        // being handed back could be somewhere the surface must not go.
-        popover.positioningRect = anchorView.bounds
-    }
-
-    /// Put the decoy where the status item is, and show the popover against it.
-    ///
-    /// Reused rather than rebuilt: a window per showing would be a new positioning view each time,
-    /// and the point of this one is that it is ours and stable. `ignoresMouseEvents` because it sits
-    /// over the menu bar and must never eat a click meant for the item underneath; the status bar
-    /// level and `canJoinAllSpaces` so it is where the item is, on whichever Space the user is on.
-    private func decoyAnchorViewForShow(button: NSStatusBarButton) -> NSView? {
-        guard let itemRect = anchorScreenRect(button: button) else { return nil }
-        let anchorRect = StatusAnchor.decoyRect(for: itemRect)
-        if decoyAnchor == nil {
-            let window = NSWindow(contentRect: anchorRect, styleMask: [.borderless],
-                                  backing: .buffered, defer: false)
-            window.alphaValue = 0
-            window.isOpaque = false
-            window.backgroundColor = .clear
-            window.ignoresMouseEvents = true
-            window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)))
-            // `.fullScreenAuxiliary` for the same reason the pinned panel carries it: without it
-            // this window cannot join a full-screen Space, so a popover opened from the menu bar
-            // of a full-screen app would have no anchor to be shown against at all.
-            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            let view = NSView(frame: NSRect(origin: .zero, size: anchorRect.size))
-            window.contentView = view
-            decoyAnchor = window
-            decoyAnchorView = view
-        }
-        decoyAnchor?.setFrame(anchorRect, display: false)
-        decoyAnchor?.orderFrontRegardless()
-        return decoyAnchorView
-    }
-
-    /// The status item's own rectangle in screen coordinates, which is where the decoy belongs.
-    private func anchorScreenRect(button: NSStatusBarButton) -> CGRect? {
-        guard let window = button.window else { return nil }
-        return window.convertToScreen(button.convert(button.bounds, to: nil))
-    }
-
-    /// FOLLOW THE REAL ANCHOR WHILE IT IS SOMEWHERE THE SURFACE MAY GO, AND FREEZE WHEN IT IS NOT.
-    ///
-    /// This is the whole of the open-popover behaviour, and it replaces three rounds of correction
-    /// code. Moving the decoy is a placement AppKit makes for us, correctly and natively: the bar
-    /// sliding 24pt as it hides takes the popover with it and the arrow stays glued, exactly as it
-    /// does today. Freezing is equally passive - nothing moves the decoy, so nothing moves the
-    /// popover, and the surface simply stays where the user is reading it.
-    ///
-    /// The question is the one this file has asked since the third round: is the status item on the
-    /// display the popover is on? An anchor in the strip above the display, or parked on another
-    /// display by the system, is not somewhere this surface may follow it to.
-    private func feedDecoyAnchor() {
-        guard popover.isShown, let button = statusItem?.button else { return }
-        guard anchorMayBeFollowed, let itemRect = anchorScreenRect(button: button) else {
+    /// Write the last reported size into the popover. The ONLY place `popover.contentSize` is set.
+    private func applyReportedPopoverSize() {
+        guard let size = reportedPopoverSize, size.width.isFinite, size.height.isFinite,
+              size.width > 1, size.height > 1 else { return }
+        // A report that is the size the popover already is has nothing to apply, and applying it
+        // anyway would hand the anchor back to AppKit for a resize that isn't one. Layout reports
+        // the same size on plenty of changes that are not resizes at all - switching the gauges
+        // between used and remaining is one - so this is where most reposition requests stop.
+        //
+        // Nothing else needs saying here any more. A resize is a placement, and this one is
+        // made against the decoy, which is exactly where the surface belongs: the write below is
+        // the whole of it.
+        guard ResizeAnchor.needsResize(from: popover.contentSize, to: size) else {
             return
         }
-        let anchorRect = StatusAnchor.decoyRect(for: itemRect)
-        guard decoyAnchor?.frame != anchorRect else { return }
-        decoyAnchor?.setFrame(anchorRect, display: false)
-    }
-
-    /// Watch the REAL anchor while the popover is up, because following it is the only thing this
-    /// file still does about placement. Torn down with the popover.
-    ///
-    /// Moves AND resizes, through the one handler: both are ways the rectangle the decoy stands in
-    /// for stops being the rectangle the decoy is at, and `feedDecoyAnchor` compares the whole rect
-    /// either way. Watching only moves was an assumption that one event always brings the other -
-    /// true for a menu bar laid out from the right, and this file's own history is a list of times
-    /// "always" was a display arrangement away from being false.
-    private func watchRealAnchor() {
-        stopWatchingRealAnchor()
-        guard popover.isShown, let window = statusItem?.button?.window else { return }
-        for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
-            anchorObservers.append(NotificationCenter.default.addObserver(
-                forName: name, object: window, queue: nil
-            ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.feedDecoyAnchor() }
-            })
-        }
-    }
-
-    private func stopWatchingRealAnchor() {
-        for observer in anchorObservers { NotificationCenter.default.removeObserver(observer) }
-        anchorObservers = []
+        // NSPopover animates contentSize changes with a springy bounce; for in-place content
+        // changes (collapsing a provider's cards) the bounce reads as the popover "jumping".
+        // Suppress the animation just for the resize - show/close keep theirs.
+        let animated = popover.animates
+        popover.animates = false
+        popover.contentSize = size
+        fitShownPopoverToScreen()
+        popover.animates = animated
     }
 
     /// A PRESS IN ANOTHER APP, which the transient behaviour never hears about when the popover
@@ -444,7 +369,11 @@ final class StatusItemController: NSObject {
         outsidePressMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.popover.performClose(nil) }
+            MainActor.assumeIsolated {
+                // A question open on the popover is answered in the popover, not by clicking away.
+                guard self?.popoverWindow?.attachedSheet == nil else { return }
+                self?.popover.performClose(nil)
+            }
         }
     }
 
@@ -458,61 +387,30 @@ final class StatusItemController: NSObject {
         stopWatchingRealAnchor()
         stopWatchingOutsidePresses()
         decoyAnchor?.orderOut(nil)
+        edgeHostScreen = nil
+        popoverTab.detailProvider = nil
+        popoverTab.detailAccount = nil
     }
 
-    /// Whether the real anchor is somewhere the surface may follow it to: on the display the popover
-    /// is being read on.
-    ///
-    /// The question survives from the third round, but what it decides has changed completely. It
-    /// used to gate whether AppKit was allowed to place the surface, which meant fighting a model
-    /// that placed it anyway. Now it gates whether the DECOY follows the real anchor, and both
-    /// answers are passive: follow, and AppKit slides the popover along natively; freeze, and nothing
-    /// moves the popover because nothing is moving its anchor.
-    ///
-    /// Asked of the popover's own display rather than the anchor's, which is the trap the third round
-    /// found: `menuBarScreen` is derived from the anchor window, so asking it whether the anchor is
-    /// on it is asking whether the anchor is where the anchor is. It answered yes for a window the
-    /// system had parked on another display.
-    private var anchorMayBeFollowed: Bool {
-        guard let anchor = statusItem?.button?.window?.frame, let screen = popoverScreenFrame()
-        else { return false }
-        return StatusAnchor.isOnScreen(buttonWindow: anchor, screen: screen)
-    }
-
-    /// The display the popover is standing on right now, by its own frame. Nil when it is not shown
-    /// or is standing on no display at all.
-    private func popoverScreenFrame() -> CGRect? {
-        guard popover.isShown, let frame = popoverWindow?.frame else { return nil }
-        return StatusAnchor.screenFrame(containing: frame, among: NSScreen.screens.map(\.frame))
-    }
-
-    /// The display the CONTENT sizes itself to fit (`ScreenFitStack`).
-    ///
-    /// While the popover is up that is the display it is standing on, not the one the anchor is on:
-    /// those are the same display until the system parks the anchor somewhere else, and then a
-    /// surface open on a 2560x1440 display would shrink itself to fit a 2048x1152 one it is nowhere
-    /// near - and the shrink is a resize, which is another placement. Before it is shown there is no
-    /// surface to ask, and the anchor is the best answer available: that is where it is about to
-    /// open.
-    private func contentHostScreen() -> NSScreen? {
-        guard let standing = popoverScreenFrame() else { return menuBarScreen() }
-        return NSScreen.screens.first { $0.frame == standing } ?? menuBarScreen()
-    }
-
-    /// The window AppKit draws the popover in. Meaningful only while it is shown: after a close the
-    /// content view keeps an off-screen window attached (see `popoverContentTopLeft`).
-    var popoverWindow: NSWindow? { popover.contentViewController?.view.window }
-
-    /// The display the popover opens on, which is the one the menu bar is on.
-    ///
-    /// Deliberately not `button.window?.screen`: with "Automatically hide and show the menu bar"
-    /// on, the status item's window sits in the strip just ABOVE its display while the bar is
-    /// hidden, and AppKit then answers either nil (nothing there) or - when another display is
-    /// stacked above this one - THAT display, whose size the surface has no business fitting. The
-    /// popover still hangs off the bar's own screen, so read it off the point it hangs from.
-    private func menuBarScreen() -> NSScreen? {
-        guard let window = statusItem?.button?.window else { return NSScreen.main }
-        let anchor = CGPoint(x: window.frame.midX, y: window.frame.minY - 1)
-        return NSScreen.screens.first { $0.frame.contains(anchor) } ?? window.screen ?? NSScreen.main
+    func openEdgeDetail(providerID: String, accountID: String?, anchor: NSRect, inward: NSRectEdge) {
+        if popover.isShown {
+            guard popoverWindow?.attachedSheet == nil else { return }
+            popover.close()
+        }
+        popoverTab.tab = .usage
+        popoverTab.detailProvider = providerID
+        popoverTab.detailAccount = accountID ?? (SettingsStore.shared.groupByProvider ? nil :
+            UsageStore.shared.orderedAccounts.first { $0.providerID == providerID }?.id)
+        popoverTab.detailRequest = UUID()
+        edgeHostScreen = NSScreen.screens.first { $0.frame.contains(CGPoint(x: anchor.midX, y: anchor.midY)) }
+        guard let view = decoyAnchorViewForShow(rect: anchor) else { return }
+        let capturing = DemoUsage.isActive && WindowSnapshot.directory != nil
+        if !capturing { takeForegroundForPopover() }
+        applyReportedPopoverSize()
+        popover.show(relativeTo: view.bounds, of: view, preferredEdge: inward)
+        guard !capturing else { return }
+        watchOutsidePresses()
+        popoverWindow?.makeKey()
+        popoverWindow?.makeFirstResponder(nil)
     }
 }

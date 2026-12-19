@@ -20,11 +20,17 @@
 # EventsFollow.swift (`tally events --follow`) needs Darwin kqueue only.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export PATH="$PWD/tests/bin:$PATH" # the swiftc shim: rebuilds only the sources that changed
+# SessionMonitoring.swift asks the Rust core (session-send/monitoring.rs) what a registration can be
+# sent, so this closure links the same library and generated bindings the supervisor suite does.
+export PATH="$HOME/.cargo/bin:$PATH"
+export MACOSX_DEPLOYMENT_TARGET=14.0
+cargo build --quiet --locked --manifest-path rust/Cargo.toml -p tally_ffi
 out=$(mktemp -d)/run
-swiftc -o "$out" tests/waitevents/main.swift tests/waitevents/support.swift \
+swiftc -import-objc-header rust/include/tally_uniffi.h -L rust/target/debug -ltally_ffi -o "$out" rust/generated/swift/tally_ffi.swift tests/waitevents/main.swift tests/waitevents/support.swift \
   tests/waitevents/loopbackreceiver.swift tests/waitevents/deliveryhandoffchecks.swift \
-  tests/waitevents/deliverycontractchecks.swift tests/waitevents/followchecks.swift \
-  TallyCLI/SessionWaitEvent.swift TallyCLI/SessionWaitLogic.swift TallyCLI/SessionWaitSpool.swift \
+  tests/waitevents/deliverycontractchecks.swift tests/waitevents/followchecks.swift tests/supervisor/splitsource.swift \
+  TallyCLI/SessionWaitEvent.swift TallyCLI/SessionWaitLogic.swift TallyCLI/SessionWaitSpool.swift TallyCLI/AutomationEvent.swift \
   TallyCLI/EventDelivery.swift TallyCLI/EventsCommand.swift TallyCLI/EventsFollow.swift \
   TallyCLI/SessionState.swift TallyCLI/CodexStartupScreenRecord.swift TallyCLI/UserNotice.swift TallyCLI/ReloadRequest.swift \
   TallyCLI/OpenTurn.swift Tally/Core/SessionMonitoring.swift TallyCLI/EventDeliverySpawn.swift

@@ -107,9 +107,10 @@ func code(of path: String) -> String {
 // lives on next door, so the split is absorbed here: the union is what the assertions read, and
 // each part of it has to be readable or the negatives would pass by having nothing to look at.
 let statusControllerFiles = ["Tally/MenuBar/StatusItemController.swift",
+                             "Tally/MenuBar/StatusItemAnchor.swift",
                              "Tally/MenuBar/StatusItemButton.swift",
                              "Tally/MenuBar/StatusItemCommands.swift"]
-check("all three of the controller's files were found to read (\(statusControllerFiles.count))",
+check("all four of the controller's files were found to read (\(statusControllerFiles.count))",
       statusControllerFiles.allSatisfy { !code(of: $0).isEmpty })
 let statusControllerSource = statusControllerFiles.map { code(of: $0) }.joined(separator: "\n")
 
@@ -455,6 +456,21 @@ check("a surface torn down with its card up takes the card with it",
       code(of: "Tally/Views/PopoverRootView.swift")
           .contains(".onDisappear { ViewOptionsCard.shared.dismiss(host: host) }"))
 
+// P2-101026: View options picked a second time while its card is up has to put the card away. A press
+// on the More button never dismisses the card (it is the one exemption, asserted here against real
+// rectangles), so by the time the menu item runs the flag is still true and the item must flip it.
+let moreButton = CGRect(x: 380, y: 20, width: 28, height: 28)
+check("a press on the More button does not dismiss the card, a press beside it does",
+      !ViewOptionsCardPlacement.dismisses(press: CGPoint(x: 394, y: 34), card: CGRect(x: 100, y: 60, width: 268, height: 200),
+                                          toggle: moreButton)
+          && ViewOptionsCardPlacement.dismisses(press: CGPoint(x: 340, y: 34), card: CGRect(x: 100, y: 60, width: 268, height: 200),
+                                                toggle: moreButton))
+// The menu item toggles; the one remaining plain `= true` is the -TallyViewOptionsOpen capture launch.
+check("…so the View options menu item flips the flag instead of setting it",
+      footerSource.contains("DispatchQueue.main.async { showViewOptions.toggle() }")
+          && footerSource.components(separatedBy: "showViewOptions = true").count - 1 == 1)
+
+try checkWaitReminders()
 checkPopoverAnchor()
 checkPanelSummon()
 checkPaneSwitchOrder()

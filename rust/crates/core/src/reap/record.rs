@@ -47,6 +47,12 @@ pub fn int_object(pairs: &[(String, i64)]) -> String {
     format!("{{{}}}", body.join(", "))
 }
 
+/// An array of strings, encoded the same way.
+pub fn str_array(items: &[String]) -> String {
+    let body: Vec<String> = items.iter().map(|s| quote(s)).collect();
+    format!("[{}]", body.join(", "))
+}
+
 /// Append one line, creating the log's directory first.
 pub fn append_log(path: &str, rec: &Rec) -> std::io::Result<()> {
     if let Some(dir) = std::path::Path::new(path).parent() {

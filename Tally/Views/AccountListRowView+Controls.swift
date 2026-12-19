@@ -2,32 +2,26 @@ import SwiftUI
 
 /// The list row's badge slot and pin toggle, split out of AccountListRowView for file size.
 extension AccountListRowView {
-    /// Always the same width, badge or no badge: the pin circles have to stand in one column, and a
-    /// slot that collapses when the smart pick moves would shuffle every row beside it.
+    /// The launch mode's badge as a bare glyph after the plan pill (its words move to the tooltip):
+    /// the manual pin, or the smart pick. Nothing at all when the row carries neither, so a row
+    /// without a badge keeps that room for its name.
+    @ViewBuilder
     var badgeSlot: some View {
-        ZStack {
-            // Something real has to hold the slot open: a branch that matches nothing resolves to an
-            // EmptyView, which is layout-transparent - a `.frame` on it reserves nothing at all, and
-            // the rows carrying a badge sat a badge's width left of the rest (seen on screen,
-            // 2026-08-04).
-            Color.clear.frame(width: Self.badgeWidth, height: Self.badgeWidth)
-            if facts.launchMode == .manual, facts.isPinnedActive {
-                Image(systemName: "pin.fill")
-                    .font(.system(size: 9))
-                    .foregroundStyle(Color.orange)
-                    .tallyTooltip(L("Manual: every new session uses this account."))
-                    .accessibilityLabel(L("Pinned"))
-            } else if facts.launchMode == .auto, isAutoPick ?? facts.isAutoPick {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 9))
-                    .foregroundStyle(TallyColor.ai)
-                    .tallyTooltip(facts.smartPickTooltip, forced: facts.forcesSmartTooltip)
-                    .accessibilityLabel(L("Smart"))
-            }
+        if facts.launchMode == .manual, facts.isPinnedActive {
+            Image(systemName: "pin.fill")
+                .font(.system(size: 9))
+                .foregroundStyle(Color.orange)
+                .tallyTooltip(L("Manual: every new session uses this account."))
+                .accessibilityLabel(L("Pinned"))
+                .padding(.leading, 4)
+        } else if facts.launchMode == .auto, isAutoPick ?? facts.isAutoPick {
+            Image(systemName: "sparkles")
+                .font(.system(size: 9))
+                .foregroundStyle(TallyColor.ai)
+                .tallyTooltip(facts.smartPickTooltip, forced: facts.forcesSmartTooltip)
+                .accessibilityLabel(L("Smart"))
+                .padding(.leading, 4)
         }
-        .frame(width: Self.badgeWidth)
-        // Air between the last figure and the glyph: without it "61%" and the sparkle touched.
-        .padding(.leading, 3)
     }
 
     var pinToggle: some View {

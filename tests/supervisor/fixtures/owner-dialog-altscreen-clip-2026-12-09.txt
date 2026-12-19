@@ -1,0 +1,8 @@
+────────────────────────────────────────────
+  This session belongs to another account
+  Started as    albert.long.name@example.com
+  Logged in as  a6@example.com.tw
+  ❯ Exit Claude Code
+    Change login
+    Copy to a6@example.com.tw and continue
+  Enter to confirm · Esc to exit

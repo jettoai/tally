@@ -1,0 +1,7 @@
+agent	settings.json
+knock	settings.json
+artifact	settings.json
+notification	settings.json
+prompt	settings.json
+prompt-every	settings.json
+statusline	settings.json	/usr/local/bin/tally statusline claude

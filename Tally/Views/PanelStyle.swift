@@ -34,6 +34,7 @@ enum PanelStyle {
     static func meterBlockWidth(columns: Int, cell: CGFloat) -> CGFloat {
         PanelMetrics.meterBlockWidth(columns: columns, cell: cell)
     }
+    static func cardCellWidth(columns: Int, block: CGFloat) -> CGFloat { PanelMetrics.cardCellWidth(columns: columns, block: block) }
 
     // MARK: Colours
     private static func dynamic(dark: NSColor, light: NSColor) -> Color {
@@ -69,6 +70,11 @@ enum PanelStyle {
     static let text = dynamic(dark: rgb(PanelPalette.dark.text), light: rgb(PanelPalette.light.text))
     static let text2 = dynamic(dark: rgb(PanelPalette.dark.text2), light: rgb(PanelPalette.light.text2))
     static let text3 = dynamic(dark: rgb(PanelPalette.dark.text3), light: rgb(PanelPalette.light.text3))
+    /// The column titles' level (a word somebody reads, so it clears 4.5:1; see `PanelPalette.colHead`).
+    static let colHead = dynamic(dark: rgb(PanelPalette.dark.colHead), light: rgb(PanelPalette.light.colHead))
+    static let glassText2 = dynamic(dark: rgb(PanelPalette.dark.glassText2), light: rgb(PanelPalette.light.glassText2))
+    /// The fill of a bar whose reset is settling (neutral, from the meter palette).
+    static let barNeutral = Color(nsColor: MeterColor.dynamic { $0.neutral })
     /// The panel's own colour laid over the glass, which is what keeps a word's background from
     /// following the desktop (`PanelBackdrop`).
     static let glassTint = dynamic(
@@ -87,12 +93,17 @@ enum PanelStyle {
     static let segEdge = skinTone { $0.segEdge }
     static let segOn = skinTone { $0.segOn }
     static let segOnTop = skinTone { $0.segOnTop }
+    static let segOnTo = skinHex { $0.segOnTo }
+    static let segOnShadow = skinTone { $0.segOnShadow }
     static let segText = skinHex { $0.segText }
     static let segOnText = skinHex { $0.segOnText }
     static let tabDot = skinHex { $0.tabDot }
     /// The round buttons, a figure under 20% left, a card head's off-pace line.
     static let chipFill = skinTone { $0.chip }
     static let chipEdge = skinTone { $0.chipEdge }
+    static let chipTo = skinHex { $0.chipTo }
+    static let chipTop = skinTone { $0.chipTop }
+    static let chipShadow = skinTone { $0.chipShadow }
     static let chipInk = skinHex { $0.chipInk }
     static let lowInk = skinHex { $0.lowInk }
     static let paceWarn = skinHex { $0.paceWarn }
@@ -102,6 +113,7 @@ enum PanelStyle {
     static let cardEdge = skinTone { $0.cardEdge }
     static let cardTop = skinTone { $0.cardTop }
     static let cardShadow = skinTone { $0.cardShadow }
+    static let cardShadowSoft = skinTone { $0.cardShadowSoft }
     static let footerFill = skinTone { $0.footer }
     static let footerEdge = skinTone { $0.footerEdge }
     static let rimOuter = skinTone { $0.rimOuter }
@@ -109,7 +121,7 @@ enum PanelStyle {
     static let rimTop = skinTone { $0.rimTop }
     /// The panel's own opaque colour, under the cards when glass is off.
     static let panelSolid = dynamic(dark: rgb(PanelPalette.dark.panelSolid), light: rgb(PanelPalette.light.panelSolid))
-    static let cardSolid = dynamic(dark: rgb(0x272729), light: rgb(0xEBEBED))
+    static let cardSolid = dynamic(dark: rgb(PanelPalette.dark.skin.cardSolid), light: rgb(PanelPalette.light.skin.cardSolid))
 
     /// The skin's three glass stops, each at the glass opacity (or opaque, for the solid panel).
     static func glassStops(opaque: Bool) -> [Color] {
@@ -143,6 +155,12 @@ enum PanelStyle {
         }
         return Font(NSFont.systemFont(ofSize: size, weight: NSFont.Weight(rawValue: value)) as CTFont)
     }
+
+    /// The panel's figures (a percentage, the ring's number): SF Pro Rounded, to match the rings.
+    /// Tabular digits, so a column of them stays aligned.
+    static func figure(_ size: CGFloat, _ weight: Font.Weight) -> Font {
+        .system(size: size, weight: weight, design: .rounded).monospacedDigit()
+    }
 }
 
 /// Whether a status chip reads as a good, cautioning or bad state.
@@ -168,13 +186,16 @@ struct StatusChip: View {
     }
 }
 
-/// The plan pill beside an account's name, in its provider's colour.
+/// Keep the exact plan spelling and price tier beside the account name.
 struct PlanBadge: View {
     let text: String
     let providerID: String
 
     var body: some View {
-        PanelPill(text: text.uppercased(), tone: .plan(providerID), size: .badge)
+        Text(verbatim: text)
+            .font(PanelStyle.font(11, 500))
+            .foregroundStyle(PanelStyle.text2)
+            .lineLimit(1)
     }
 }
 
@@ -190,18 +211,28 @@ private struct PanelCard: ViewModifier {
             .background(shape.fill(style == .solid ? PanelStyle.cardSolid : PanelStyle.cardGlass))
             .clipShape(shape)
             .overlay(PanelEdge(cornerRadius: PanelStyle.cardRadius, outer: .clear,
-                               inner: PanelStyle.cardEdge, top: PanelStyle.cardTop))
+                               inner: PanelStyle.cardEdge, top: PanelStyle.cardTop, innerWidth: 0.5))
             .background(PanelCardShadow(cornerRadius: PanelStyle.cardRadius))
     }
 }
 
 extension View {
     func panelCard() -> some View { modifier(PanelCard()) }
+
+    /// Separate groups on the common usage surface without nesting another card.
+    func usageSection() -> some View {
+        background(alignment: .top) {
+            PanelHairline().padding(.horizontal, PanelStyle.cardPadH)
+        }
+    }
 }
 
 /// The hairline that separates a card's header, column titles and rows.
 struct PanelHairline: View {
+    @Environment(\.displayScale) private var displayScale
+
+    /// 0.5pt on a 2x screen, one device pixel on any other.
     var body: some View {
-        Rectangle().fill(PanelStyle.line).frame(height: PanelStyle.hairline)
+        Rectangle().fill(PanelStyle.line).frame(height: 1 / displayScale)
     }
 }

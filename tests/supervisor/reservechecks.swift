@@ -140,7 +140,7 @@ func runReserveMoverChecks() {
     // The tick lives in a `while true` inside a process that spawns children, so the source carries
     // these - the technique the steering gate and the rebalance stand-down both use. Read off the
     // CALL rather than the file, because `reserves` is a word that now appears at eight stations.
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     check("the supervisor source is readable from the reserve checks", !loop.isEmpty)
     check("the tick reads the reserves once, beside the policy from the same file",
           loop.contains("let reserves = accountReserves()"))
@@ -192,7 +192,9 @@ func runReserveMoverChecks() {
           position("let reserves = accountReserves()").map { read in
               position("resolveLaunch(provider,").map { read < $0 } ?? false
           } ?? false && launcher.contains("reserves: reserves, quarantined:"))
-    let runLaunch = launcher.components(separatedBy: "func runStatus(").first ?? ""
+    // runLaunch's own body, bounded by its closing brace: runStatus no longer follows it in this file.
+    let runLaunch = (launcher.components(separatedBy: "func runLaunch(").dropFirst().first ?? "")
+        .components(separatedBy: "\n}\n").first ?? ""
     check("…exactly once in the launch path",
           runLaunch.components(separatedBy: "accountReserves()").count == 2)
     // AND AN UPGRADE CARRIES THE FLAG, so a session told to spend the reserve is not held by the
@@ -224,6 +226,11 @@ func runReserveMoverChecks() {
     // typed into it by Tally, at every one of the five writers, and the app's own pin yields.
     check("every Tally writer stands down while a reserve holds the session",
           loop.components(separatedBy: "|| reserveHeld,").count == 7)
+    check("a strict recovery asks the reserve and the quarantine, and refuses rather than falls to another account",
+          launcher.range(of: "strictAccountRefusal(").map { gate in
+              launcher.range(of: "warn(refusal); exit(1)", range: gate.upperBound..<launcher.endIndex) != nil
+                  && launcher.range(of: "spendReserve: intent.spendReserve") != nil
+          } ?? false)
     check("the app's own pin yields once the account it names is under its line",
           loop.contains("pinnedUnderReserve: drought.pinnedUnderReserve && !spendReserve"))
     check("…and the launch that spends one says so before it names the account",

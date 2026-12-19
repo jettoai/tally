@@ -25,20 +25,26 @@
 # own vocabulary, and this is the only suite that can ask it for a value rather than read its text.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export PATH="$PWD/tests/bin:$PATH" # the swiftc shim: rebuilds only the sources that changed
+# SessionMonitoring.swift asks the Rust core (session-send/monitoring.rs) what a registration can be
+# sent, so this closure links the same library and generated bindings the supervisor suite does.
+export PATH="$HOME/.cargo/bin:$PATH"
+export MACOSX_DEPLOYMENT_TARGET=14.0
+cargo build --quiet --locked --manifest-path rust/Cargo.toml -p tally_ffi
 out=$(mktemp -d)/run
-swiftc -o "$out" tests/integrations/main.swift tests/integrations/tallycommandchecks.swift \
+swiftc -import-objc-header rust/include/tally_uniffi.h -L rust/target/debug -ltally_ffi -o "$out" rust/generated/swift/tally_ffi.swift tests/integrations/main.swift tests/integrations/tallycommandchecks.swift \
   tests/integrations/statuslinechecks.swift \
   tests/integrations/agenthookchecks.swift tests/integrations/knockhookchecks.swift tests/integrations/artifacthookchecks.swift tests/integrations/autofollowchecks.swift tests/integrations/notificationhookchecks.swift tests/integrations/switchgroupchecks.swift tests/integrations/selfhealchecks.swift \
   tests/integrations/localizationchecks.swift tests/integrations/renamechecks.swift tests/integrations/mergechecks.swift \
-  tests/integrations/nativepickerchecks.swift tests/integrations/skillversionchecks.swift \
-  tests/integrations/shimscriptchecks.swift tests/integrations/sharedharnesschecks.swift \
-  tests/integrations/completionchecks.swift tests/integrations/clitoolchecks.swift \
+  tests/integrations/nativepickerchecks.swift tests/integrations/skillversionchecks.swift tests/integrations/sendexitlegendchecks.swift \
+  tests/integrations/shimscriptchecks.swift tests/integrations/sharedharnesschecks.swift tests/integrations/inboxexpirychecks.swift \
+  tests/integrations/completionchecks.swift tests/integrations/clitoolchecks.swift tests/integrations/receiptretrychecks.swift \
   tests/integrations/smartbadgechecks.swift tests/integrations/loadbadgechecks.swift tests/integrations/sharedloginbadgechecks.swift \
-  tests/integrations/claudejsonformatchecks.swift tests/integrations/profilechecks.swift Tally/Core/SharedLogin.swift \
+  tests/integrations/claudejsonformatchecks.swift tests/integrations/profilechecks.swift Tally/Core/SharedLogin.swift Tally/Core/LaunchHomes.swift Tally/Core/AccountIdentity.swift \
   tests/integrations/projectstatuslinechecks.swift Tally/Core/ProjectStatusLine.swift \
-  Tally/Core/CodexSessionHooks.swift Tally/Stores/IntegrationsCodexSession.swift \
+  Tally/Core/CodexSessionHooks.swift Tally/Stores/IntegrationsCodexSession.swift Tally/Stores/IntegrationsErrorText.swift \
   Tally/Stores/IntegrationsStore.swift Tally/Core/ClaudeJSONFormat.swift Tally/Stores/IntegrationsShim.swift \
-  Tally/Stores/IntegrationsCLITool.swift Tally/Core/AdminShell.swift \
+  Tally/Stores/IntegrationsCLITool.swift Tally/Stores/IntegrationsCLIElevation.swift Tally/Core/AdminShell.swift \
   Tally/Stores/IntegrationsSharedHarness.swift \
   Tally/Core/ShareExisting.swift Tally/Core/SharedHarness.swift Tally/Core/PathIdentity.swift \
   Tally/Core/AddAccount.swift \
@@ -47,29 +53,29 @@ swiftc -o "$out" tests/integrations/main.swift tests/integrations/tallycommandch
   Tally/Stores/IntegrationsCompletion.swift \
   Tally/Stores/IntegrationsSkill.swift \
   Tally/Core/Harness/*.swift \
-  Tally/Stores/IntegrationsSkillContent.swift Tally/Stores/IntegrationsSkillFolderMove.swift \
+  Tally/Stores/IntegrationsSkillContent.swift Tally/Stores/IntegrationsSkillSessions.swift Tally/Stores/IntegrationsSkillFolderMove.swift \
   Tally/Stores/IntegrationsTallyCommand.swift Tally/Stores/IntegrationsPromptCommand.swift \
   Tally/Stores/IntegrationsPromptHook.swift Tally/Stores/IntegrationsMCPServer.swift \
   Tally/Stores/IntegrationsNotificationHook.swift \
   Tally/Stores/IntegrationsAgentHook.swift \
   Tally/Stores/IntegrationsKnockHook.swift Tally/Stores/IntegrationsAutoFollow.swift \
   Tally/Stores/IntegrationsArtifactHook.swift \
-  Tally/Stores/LaunchPolicyStore.swift Tally/Stores/LaunchPolicyStore+AutoPick.swift Tally/Stores/LaunchPolicyScoring.swift \
+  Tally/Stores/LaunchPolicyStore.swift Tally/Core/AccountRevision.swift Tally/Core/CodexModelFamily.swift Tally/Stores/LaunchPolicyStore+AutoPick.swift Tally/Stores/LaunchPolicyScoring.swift \
   Tally/Views/UsageFormatting.swift Tally/Stores/DisplaySettings.swift \
   Tally/Core/AccountReserve.swift Tally/Core/PersonalAccount.swift \
   TallyCLI/AccountComfort.swift TallyCLI/Quarantine.swift \
-  TallyCLI/QuotaKnockHookContract.swift \
+  TallyCLI/QuotaKnockHookContract.swift TallyCLI/ProviderExecutable.swift \
   TallyCLI/SessionState.swift TallyCLI/CodexStartupScreenRecord.swift TallyCLI/AgentRoster.swift Tally/Core/SessionMonitoring.swift TallyCLI/ReloadRequest.swift \
   Tally/Stores/IntegrationsSelfHeal.swift \
-  Tally/Core/PromptHookInput.swift Tally/Core/CLIRunner.swift Tally/Core/CLISearchPath.swift Tally/Core/ClaudeStableExecutable.swift \
+  Tally/Core/PromptHookInput.swift Tally/Core/CLIRunner.swift Tally/Core/AccountOperationTiming.swift Tally/Core/CLISearchPath.swift Tally/Core/ClaudeStableExecutable.swift \
   Tally/Core/UsageSnapshot.swift \
   Tally/Core/AppLocale.swift Tally/Providers/ProviderModels.swift \
-  Tally/Core/DemoUsage.swift Tally/Core/DemoManyAccounts.swift Tally/Core/LimitReset.swift Tally/Core/BuildVariant.swift Tally/Core/FleetForecast.swift Tally/Core/UsageHistory.swift \
+  Tally/Core/DemoUsage.swift Tally/Core/DemoManyAccounts.swift Tally/Core/LimitReset.swift Tally/Core/LimitResetPhrases.swift Tally/Core/BuildVariant.swift Tally/Core/FleetForecast.swift Tally/Core/UsageHistory.swift \
   Tally/Core/TokenStats/TokenTotals.swift \
   TallyCLI/UsageAdvisor.swift TallyCLI/UsageAdvisorMath.swift \
-  Tally/Providers/Claude/ClaudeAccounts.swift Tally/Core/Keychain/KeychainReader.swift \
+  Tally/Providers/Claude/ClaudeAccounts.swift Tally/Core/RemovedHomes.swift Tally/Core/RemovedHomesRoster.swift Tally/Core/Keychain/KeychainReader.swift \
   Tally/Core/Keychain/ClaudeKeychainService.swift Tally/Core/ClaudeStatePath.swift \
   Tally/Core/AccountDirWatcher.swift Tally/Core/CoalescingGate.swift Tally/Core/AccountHomeListing.swift \
   Tally/Core/ProcessTreeStats.swift Tally/Core/ProcessTreePool.swift Tally/Core/ProcessTreeRates.swift Tally/Core/ProcessTreeLine.swift \
-  Tally/Core/FootprintAlerts.swift Tally/Core/PickContract.swift
+  Tally/Core/FootprintAlerts.swift Tally/Core/PickContract.swift Tally/Core/SendExitLegend.swift
 "$out"

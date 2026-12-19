@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-window-needs-you-notice",
+  "items": [
+    { "id": "rn-window-needs-you-notice", "decision": "列出", "impact": "新功能", "kind": "新功能",
+      "basis": "A window waiting for an answer only showed inside Tally and as a dot in the menu bar, so it could sit unanswered while you worked elsewhere.",
+      "title": "When a Claude window has waited 30 seconds on a permission prompt or a question, or a Codex window on an approval, Tally sends one notification. Click it to jump to that window.",
+      "rejudge": [{ "term": "Claude", "conclusion": "Kept: the change applies to this provider's windows or accounts only, so the reader needs the name to know which ones." }] }
+  ]
+}

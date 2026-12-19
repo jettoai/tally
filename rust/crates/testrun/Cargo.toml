@@ -1,0 +1,19 @@
+[package]
+name = "tally_testrun"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+# Development tool, not part of the app: tests/run-all-tests.sh builds and execs it. std only.
+[lib]
+name = "tally_testrun"
+path = "src/lib.rs"
+
+[[bin]]
+name = "tally-testrun"
+path = "src/main.rs"
+
+# The swiftc the Swift test suites find first in PATH (tests/bin/swiftc).
+[[bin]]
+name = "tally-swiftc"
+path = "src/swiftc.rs"

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-codex-first-prompt",
+  "items": [
+    {
+      "id": "rn-codex-first-prompt",
+      "decision": "併回",
+      "impact": "任務中斷",
+      "mergeInto": "rn-codex-message",
+      "mergeTest": {
+        "audience": true,
+        "task": true,
+        "oneSentence": true
+      },
+      "reason": "Same task for the user as the Codex message entry: handing a Codex window opened through Tally its next prompt.",
+      "basis": "A Codex window opened through Tally dropped the first prompt typed into it, so the user had to type the task again before Codex started."
+    }
+  ]
+}

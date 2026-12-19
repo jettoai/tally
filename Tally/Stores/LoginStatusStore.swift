@@ -6,14 +6,14 @@ import UserNotifications
 /// a refresh. Owns four things and nothing else: the per-account verdict the cards read, the email
 /// the probe named along the way, the remembered answer to "who is this account?" that outlives a
 /// switched-off account and a relaunch (AccountIdentity.swift), and the once-per-outage
-/// notification. Session incidents and refresh deadlines live in `LoginHealthStore`.
+/// notification. Session incidents live in `LoginHealthStore`.
 ///
 /// It keeps no timer: the existing refresh loop drives it, throttled to its own interval because a
 /// credential does not change as often as a quota does.
 ///
 /// Read-only throughout. The probe runs the provider's status subcommand, which reports a local
 /// credential's state; nothing here signs anybody in (that is `RenewLoginStore`, and only from an
-/// explicit click). `LoginHealthStore` separately reads expiry metadata without retaining secrets.
+/// explicit click). Nothing here reads a credential's contents, so a login's expiry date is unknown.
 @MainActor
 @Observable
 final class LoginStatusStore {
@@ -36,7 +36,7 @@ final class LoginStatusStore {
     /// The last address known for each account, across launches (AccountIdentity.swift). Separate
     /// from `emails` above on purpose: that one is THIS run's probe answer and outranks the copy a
     /// provider derived, while this is a memory of last resort that must never outrank a live one.
-    private var identities: AccountIdentityMemory
+    var identities: AccountIdentityMemory // the login claims live beside it (LoginStatusStore+Launch)
 
     /// Homes signed into another home's Claude login this round (SharedLogin.swift, #6). Their
     /// address is that other account's, so it is never written into their memory: the memory is
@@ -103,10 +103,11 @@ final class LoginStatusStore {
     /// One round's worth of "who is this account", and at most one write for the lot: the
     /// overwhelmingly common round says exactly what the last one said (AccountIdentityMemory
     /// answers whether anything actually moved).
-    private func remember(_ named: [(accountID: String, email: String?)]) {
+    private func remember(_ named: [(accountID: String, email: String?)], profiles: [String: LoginClaim] = [:]) {
         var changed = false
         for entry in named where !sharedLoginDuplicates.contains(entry.accountID) {
-            changed = identities.remember(accountID: entry.accountID, email: entry.email) || changed
+            changed = identities.remember(accountID: entry.accountID, email: entry.email,
+                                          profile: profiles[entry.accountID]) || changed
         }
         if changed { persistIdentities() }
     }
@@ -116,7 +117,9 @@ final class LoginStatusStore {
     func adoptIdentity(accountID: String, email: String) {
         emails[accountID] = email
         let released = identities.release(accountID: accountID)
-        guard identities.remember(accountID: accountID, email: email) || released else { return }
+        // The person chose this account for the home, so the claim that kept it unlaunchable ends.
+        let settled = identities.closeClaim(accountID)
+        guard identities.remember(accountID: accountID, email: email) || released || settled else { return }
         persistIdentities()
     }
 
@@ -129,7 +132,8 @@ final class LoginStatusStore {
 
     /// A login matched, so what the home says is the account it was meant for again.
     func releaseIdentity(accountID: String) {
-        guard identities.release(accountID: accountID) else { return }
+        let released = identities.release(accountID: accountID)
+        guard identities.closeClaim(accountID) || released else { return }
         persistIdentities()
     }
 
@@ -148,7 +152,6 @@ final class LoginStatusStore {
     /// about this account is dropped, the verdict and the probe cache along with the memory.
     func forgetIdentity(accountID: String) {
         usageHealth.record(accountID: accountID, authenticated: true)
-        LoginHealthStore.shared.invalidate(accountID)
         emails[accountID] = nil
         verdicts[accountID] = nil
         landings.land([accountID])
@@ -175,7 +178,6 @@ final class LoginStatusStore {
     /// same probe from before it ran, so it is retired here too.
     func loginRenewed(_ accountID: String) {
         usageHealth.record(accountID: accountID, authenticated: true)
-        LoginHealthStore.shared.invalidate(accountID)
         verdicts[accountID] = nil
         landings.land([accountID])
         gate.forced[accountID] = LoginProbeGate.renewed
@@ -206,7 +208,6 @@ final class LoginStatusStore {
         for id in accountIDs {
             usageHealth.record(accountID: id, authenticated: true)
             verdicts[id] = nil
-            LoginHealthStore.shared.invalidate(id)
         }
         landings.land(accountIDs)
     }
@@ -220,7 +221,7 @@ final class LoginStatusStore {
     /// `announce`.
     func evaluate(accounts: [ProviderAccount], known: Set<String>, userInitiated: Bool) async {
         guard !DemoUsage.isActive else { return }
-        await LoginHealthStore.shared.evaluate(accounts: accounts, known: known, userInitiated: userInitiated)
+        await LoginHealthStore.shared.evaluate(accounts: accounts)
         let now = Date()
         switch LoginProbeGate.decide(state: gate, isProbing: isProbing, userInitiated: userInitiated,
                                      lastProbeAt: lastProbeAt, now: now,
@@ -268,6 +269,17 @@ final class LoginStatusStore {
                 output: (output?.stdout ?? "") + "\n" + (output?.stderr ?? ""))
         }
 
+        // Read held homes after the last slow probe, not before a different login could land
+        // during that wait. The generation check below covers these reads as well.
+        var profiles: [String: LoginClaim] = [:]
+        for account in accounts where readings[account.id]?.verdict == .signedIn {
+            guard let home = account.launchHome, identities.heldClaim(account.id) != nil else { continue }
+            profiles[account.id] = await Task.detached(priority: .utility) {
+                let profile = ClaudeAccounts.profile(configDir: home)
+                return LoginClaim(email: profile.email, uuid: profile.accountUUID)
+            }.value
+        }
+
         // Whole readings, not just their verdicts: an account that signed in while this round ran
         // has an email to go with the new credential, and this round read the old one. Dropped here
         // rather than at the three places below, so the chip, the notification and the gate can
@@ -277,7 +289,7 @@ final class LoginStatusStore {
             verdicts[id] = reading.verdict
             if let email = reading.email { emails[id] = email }
         }
-        remember(fresh.map { ($0.key, $0.value.email) })
+        remember(fresh.map { ($0.key, $0.value.email) }, profiles: profiles)
         let roundVerdicts = fresh.mapValues(\.verdict)
         announce(verdicts: roundVerdicts, accounts: accounts, known: known)
 
@@ -432,6 +444,9 @@ final class LoginStatusStore {
     /// Remembered in memory by every build, written down only by the one that owns the state: the
     /// defaults domain belongs to the release bundle id, which a locally built Release shares, and a
     /// round it polled is not a round the installed app made.
+    /// The login claims (LoginStatusStore+Launch) are written down by the same gate.
+    func persistLoginClaims() { persistIdentities() }
+
     private func persistIdentities() {
         guard !BuildVariant.isUnshipped else { return }
         guard let data = try? JSONEncoder().encode(identities) else { return }

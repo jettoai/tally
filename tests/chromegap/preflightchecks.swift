@@ -47,7 +47,8 @@ func runPreflightChecks() {
     let two = "claude:.claude2"
     let s1Head = "Tally: Claude in Chrome is signed in to \"Claude 2\" (set in Tally), not to this"
         + " session's account \"Claude 5\", so this call was not sent."
-    let runLine = "tally chrome run --file /tmp/tally-chrome-task-77123.md"
+    let runLine = "tally chrome run --file "
+        + FileManager.default.temporaryDirectory.appendingPathComponent("tally-chrome-task-77123.md").path
     let moveWords = ["tally account", "moves to", "End this turn"]
 
     do {
@@ -132,6 +133,11 @@ func runPreflightChecks() {
         check("P12 the runner sentence tells the session not to describe an earlier refusal in the task file",
               reason.contains("do not describe an earlier refusal")
                   && reason.contains("work around a denied action"))
+        check("P12 the task file sits in the per-user temporary directory, not shared /tmp",
+              chromeRunTaskFile(supervisor: supervisorPID).hasPrefix(FileManager.default.temporaryDirectory.path)
+                  && !chromeRunTaskFile(supervisor: supervisorPID).hasPrefix("/tmp/"))
+        check("P12 the runner sentence says --file takes any readable path",
+              reason.contains("`--file` reads any readable path"))
         let banned = ["\u{2014}", "manifest", "reinstall", "restart", "mismatch"]
         check("P12 the runner sentence carries no em dash and none of the banned words",
               !banned.contains(where: reason.lowercased().contains))

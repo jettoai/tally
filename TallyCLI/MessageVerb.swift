@@ -15,12 +15,12 @@ import Foundation
 // (`nativeSessionAddress`). Which one was written is decided on the flags alone, before anything is
 // looked up, so one command line means one thing wherever it is run.
 //
-// CODEX IS EXPLICIT-ONLY, and that is a statement about evidence rather than about effort. The
-// roster proves a Claude session's socket and transcript UUID together (SessionInventory.swift
-// guards that pair against a stale socket, a mismatched account sidecar and a transcript stamped by
-// a dead child), and it proves nothing about which home and thread a supervised Codex session is
-// writing to. Guessing it would put somebody's message into whichever conversation that home's
-// thread happens to be.
+// BOTH PROVIDERS TAKE A NAME. The roster proves a Claude session's socket and transcript UUID together
+// (SessionInventory.swift guards that pair against a stale socket, a mismatched account sidecar and a
+// transcript stamped by a dead child). A Codex window's pair is its home and the thread its own hook bound,
+// proved by `codex_route` (CodexRoute.swift) from the binding, the rollout's first record and the launch;
+// it needs no terminal. A window with no such thread is refused with the reason code's own sentence and
+// nothing is typed in its place.
 
 /// What `tally message <provider> …` asks for, when it named a session rather than an address.
 struct MessageAddressRequest: Equatable {
@@ -35,70 +35,32 @@ struct MessageAddressRequest: Equatable {
     var dryRun: Bool
 }
 
-/// The flags that say "this line carries an address already". `--session` is deliberately not among
-/// them: it means a pid in one grammar and a transcript UUID in the other, so it is the one word
-/// that cannot decide which grammar is being written.
-let messageExplicitKeys: Set<String> = ["--socket", "--home", "--thread"]
-
-/// Whether this command line is written in the explicit grammar, decided on the flags alone and
-/// before the roster is asked anything.
-///
-/// STOPS AT `--`, because everything after it is the message rather than a flag: `tally message
-/// claude -- --socket` sends those eight characters to this session, and reading them as an address
-/// would be content mistaken for an instruction.
-func messageVerbIsExplicit(_ args: [String]) -> Bool {
-    for word in args.dropFirst() {
-        if word == "--" { return false }
-        if messageExplicitKeys.contains(word) { return true }
-    }
-    return false
-}
-
 /// What one addressed-form command line asks for, or nil when it asks for something this verb
 /// cannot act on (a usage error rather than a refusal: nothing has been looked up yet).
 ///
-/// THE ADDRESS GRAMMAR IS `tally type`'s, unchanged and through the same type that owns those three
-/// flags (`SessionSendAddress`), so a session named for a message is the session the same words
-/// would have typed into. `--provider` is refused here for the reason it is refused there: the
-/// position has already answered that question, and a second answer is either a repetition or a
-/// contradiction.
+/// THE ADDRESS GRAMMAR IS `tally type`'s, unchanged and from the same Rust scan
+/// (rust/crates/session-send/src/grammar.rs), so a session named for a message is the session the same
+/// words would have typed into. `--provider` is refused there for the reason it is refused for the
+/// typing verb: the position has already answered that question, and a second answer is either a
+/// repetition or a contradiction.
 func messageAddressRequest(_ args: [String]) -> MessageAddressRequest? {
-    guard let provider = args.first, sessionProviderNames.contains(provider) else { return nil }
-    // The two flags this verb adds to that grammar, offered to it as `extra`: everything else about
-    // the line, `--` included, is the typing verb's own rules rather than a second copy of them.
-    var file: String?
-    var dryRun = false
-    let parsed = sessionAddressGrammar(Array(args.dropFirst())) { word, args, index in
-        switch word {
-        case "--dry-run":
-            guard !dryRun else { return false }
-            dryRun = true
-            return true
-        case "--file":
-            guard file == nil, index < args.endIndex else { return false }
-            file = args[index]
-            index += 1
-            return true
-        default:
-            return nil
-        }
-    }
-    guard let address = parsed?.address, address.provider == nil,
-          let body = messageBody(file: file, text: parsed?.word) else { return nil }
+    guard let line = sendGrammarParse(verb: .message, args: args), let provider = line.lead,
+          let body = messageBody(file: line.file, text: line.word) else { return nil }
     // The provider is folded in only where there is a directory for it to narrow, exactly as the
     // typing verb folds it (SessionSendVerb.swift): everywhere else it travels beside the request
     // and is checked once the address has become a session key.
-    var intent = SessionSendIntent(text: "", session: address.session, project: address.project)
+    var intent = SessionSendIntent(text: "", session: line.session, project: line.project,
+                                   target: line.target, json: line.json)
     if intent.project != nil { intent.provider = provider }
-    return MessageAddressRequest(provider: provider, intent: intent, body: body, dryRun: dryRun)
+    return MessageAddressRequest(provider: provider, intent: intent, body: body, dryRun: line.dryRun)
 }
 
 /// The native address a supervised session publishes: the socket Claude Code is listening on,
 /// paired with the transcript UUID of the conversation on it.
 ///
 /// READ OFF THE INVENTORY rather than recomputed. The guards that make that pair honest live in
-/// SessionInventory.swift - a socket that is really there, an account sidecar matching the context
-/// reading, a transcript stamped by the live child - and a second reading of them here would be
+/// SessionInventory.swift - a socket that is really there, an account sidecar, a transcript stamped by
+/// the live child, and a usage reading only when one exists (`claude_route`) - and a second reading of them here would be
 /// free to disagree with the `tally status --json` every caller is told to look at.
 ///
 /// THE GIT IDENTITY IS STUBBED OUT, which is a cost rather than a judgement: resolving it is
@@ -107,51 +69,30 @@ func messageAddressRequest(_ args: [String]) -> MessageAddressRequest? {
 /// A POINT-IN-TIME ADDRESS, as the report's own documentation says: the conversation can end
 /// between this lookup and the write, and the write is bytes on a socket rather than a receipt.
 func nativeSessionAddress(sessionKey: String,
-                          dir: URL = supervisorStateDir) -> (socket: String, session: String)? {
+                          dir: URL = supervisorStateDir) -> FfiNativeObserved {
     let sessions = sessionReadings(identity: { _ in (nil, nil) }).sessions
     // Joined on the CHILD pid, because that is the only pid the report publishes: the session key
     // is the supervisor, and the roster entry is looked up through the same reader every other
     // supervisor-to-child question goes through.
     guard let child = readSupervisorChild(pid: sessionKey, dir: dir),
           let session = sessions.first(where: { $0.pid == child }),
-          let socket = session.messagingSocket,
-          let transcript = session.transcriptSessionID else { return nil }
-    return (socket, transcript)
+          let socket = session.messagingSocket else { return .missing(missing: .socket) }
+    guard let transcript = session.transcriptSessionID else { return .missing(missing: .conversation) }
+    return .address(socket: socket, session: transcript)
 }
-
-/// Why a session that was found cannot be written to this way. Pure, so the wording is assertable,
-/// and worded like every other refusal here: nothing of yours was sent, and here is what to type
-/// instead.
-func nativeAddressMissing(sessionKey: String) -> String {
-    "session \(sessionKey) publishes no native address right now, so nothing was sent. A message "
-        + "needs both the socket Claude Code is listening on and the transcript UUID of the "
-        + "conversation on it, and `tally status --json` publishes that pair under "
-        + "sessions[].messagingSocket and sessions[].transcriptSessionID only while both can be "
-        + "proved. Type into it with `tally type claude` instead, or try again once that session "
-        + "has had a turn"
-}
-
-/// Why a Codex session cannot be named rather than addressed.
-let codexMessageAddressRefusal = """
-`tally message codex` takes an explicit address only, so nothing was sent: \(codexMessageForm)
-
-A Codex home and thread are not published for a supervised session the way a Claude socket and
-transcript UUID are, so there is nothing here to look one up in and naming the session would mean
-guessing which conversation the message lands in. To reach a supervised Codex session without an
-address, type into its terminal instead: `tally type codex <text>`.
-"""
 
 let messageVerbUsage = """
-usage: tally message <claude|codex> [<text> | --file <absolute-file>]
-                     [--project <dir-or-name> | --session <pid>] [--dry-run]
+usage: tally message claude [<text> | --file <absolute-file>]
+                     [--project <dir-or-name> | --session <pid> | --target <address-or-name>] [--dry-run] [--json]
+       tally message codex --home <absolute-home> --thread <UUID> (<text> | --file <absolute-file>) [--dry-run]
        \(claudeMessageForm)
        \(codexMessageForm)
 
 Hands one message to a session's own native transport: it appears in that conversation as a user
 message, and nothing is typed and no key is pressed. `tally type <claude|codex>` is the other
 thing: that one types into the terminal and presses Return, which is what answers a permission
-dialog or runs a slash command. NEITHER IS A RECEIPT - a written frame is bytes on a socket, and a
-queued line is a line behind somebody's turn.
+dialog or runs a slash command. NEITHER IS A RECEIPT BY ITSELF - a written frame is bytes on a socket,
+and a queued line is a line behind somebody's turn. Only a Codex message is read back (below).
 
 The word after `message` is required and says which kind of session is meant; one that turns out to
 be the other kind is refused rather than written to. With neither address flag the target is the
@@ -159,79 +100,218 @@ session this command runs in. --session <pid> names another one by either of its
 takes the directory a session was launched in or a bare PROJECT NAME, matched against the last
 component of each directory on the roster exactly and with its case. The two flags are alternatives,
 and there is no --provider flag here because the position already answered that question.
+--target <address-or-name> is a third alternative: one window's short address (`t7`, the ADDR column
+of `tally session list`), the way out of a --project that matched two windows.
+\(targetNameUsage) --json prints the
+result as one versioned document (target, transport, receipt, completion, error) instead of the
+native metadata line; a native write is always `receipt.state: unconfirmed`.
 
 For Claude the socket and transcript UUID are looked up in the same roster `tally status --json`
-publishes them in, and a session that publishes neither is refused rather than guessed at. CODEX IS
-EXPLICIT-ONLY: nothing publishes which home and thread a supervised Codex session writes to, so it
-takes the address written out in full.
+publishes them in, and a session that publishes neither is refused rather than guessed at. A Codex
+window is reached the same way, by name or short address: its home and thread are the ones its own
+hook bound (`tally status --json` shows them as sessions[].home and sessions[].transcriptSessionID),
+and no terminal is needed. A window with no conversation yet, or whose thread is not its own, is
+refused with the reason (no_thread_yet, root_rejected, binding_stale, child_gone, rollout_missing)
+and nothing is typed instead. Codex's receipt is read back from its own rollout: `received` is true
+(`receiptState: delivered`, with `turnId`) only once Codex has started a turn on exactly this text,
+and `receiptState: pending` while it has not, which is not a failure and is not to be resent.
 
 The message is one argument or --file <absolute-file>, never both: nonempty UTF-8 of at most 65536
 bytes, and Codex rejects NUL bytes. Every message carries a trust prefix marking it as unverified
-agent input rather than anything its recipient was authorised by. --dry-run reports the address and
-writes nothing.
+agent input rather than anything its recipient was authorised by. An addressed dry run writes nothing
+and reports label, address, and isSelf using the same fields as `tally session list --json`. With
+--json, read those fields under `target`.
 
 Exit codes: 0 written or queued (which is not a receipt); 2 usage, or a message this transport
-refused; 3 no session was addressed; 1 the transport failed.
+refused; 3 no session was addressed; 4 the target changed after it was resolved (stale_target); this
+verb checks before it writes, so nothing was written; 8 the directory or name matched more than one window; 1 the transport failed.
 """
 
 /// `tally message <claude|codex> …`: both grammars, one verb.
 func runMessage(args: [String]) -> Int32 {
-    guard let provider = args.first, sessionProviderNames.contains(provider) else {
+    // WHICH GRAMMAR WAS WRITTEN is the Rust grammar's (`message_route`), decided on the raw words before
+    // the roster is asked anything; the order of the refusals after it (usage, then the message body,
+    // then Codex's explicit-only rule) is this function's.
+    let route = sendMessageRoute(args: args)
+    if route == .usage {
         warn(messageVerbUsage)
         return 2
     }
     // The explicit grammar is answered by the half that owns it, unchanged: this is the same
     // command it has always been, now with a way to name a session instead (NativeMessage.swift).
-    if messageVerbIsExplicit(args) { return runNativeMessage(args: args) }
+    if route == .explicit {
+        return runNativeMessage(args: args, rolloutFor: { codexRolloutFile(home: $0, thread: $1) })
+    }
     guard let request = messageAddressRequest(args) else {
-        warn(messageVerbUsage)
-        return 2
+        return reportSendUsage(args, usage: messageVerbUsage, transport: "native_message", verb: .message)
     }
-    guard provider == "claude" else {
-        warn(codexMessageAddressRefusal)
-        return 2
-    }
-    // A DIRECTORY BECOMES A PID HERE, through the one lookup the typing verb uses, so a directory
-    // that names no session or more than one is refused in the same words and nothing is sent.
+    let provider = request.provider
+    // A DIRECTORY OR AN ADDRESS BECOMES A PID HERE, through the one lookup the typing verb uses, so
+    // one that names no session or more than one is refused in the same words and nothing is sent
+    // (ambiguity exits 8, apart from "nobody there", 3).
     var intent = request.intent
-    if intent.project != nil {
-        switch resolveSessionProject(intent, sessions: liveSessionProjectCandidates()) {
-        case .addressed(let addressed):
+    var target: SendTarget?
+    // The roster is read once, so the window the resolver chose and the name a dry run reports for it
+    // come from one list (a row index is only meaningful against the list it was chosen from).
+    var readings: [StatusReport.Session]?
+    func roster() -> [StatusReport.Session] {
+        if readings == nil { readings = sessionReadings().sessions }
+        return readings ?? []
+    }
+    func candidates() -> [SessionProjectCandidate] {
+        roster().map { sessionProjectCandidate($0, dir: supervisorStateDir) }
+    }
+    if intent.project != nil || intent.target != nil {
+        switch resolveSessionTarget(intent, sessions: candidates(),
+                                    requiredProvider: provider, surface: .message) {
+        case .addressed(let addressed, let found):
             intent = addressed
-        case .refused(let why):
-            warn(why)
-            return 3
+            target = found
+        case .refused(let refusal):
+            return reportSendRefusal(refusal, json: intent.json, transport: "native_message")
+        }
+    } else {
+        switch resolveSessionWindow(intent, marker: .trusted(liveSessionMarker()),
+                                    sessions: candidates(), requiredProvider: provider,
+                                    surface: .message) {
+        case .addressed(let addressed, let found):
+            intent = addressed
+            target = found
+        case .refused(let refusal):
+            return reportSendRefusal(refusal, json: intent.json, transport: "native_message")
         }
     }
+    // AN ADDRESSED DRY RUN SAYS WHICH WINDOW IT WOULD WRITE TO, in the words and values `tally session list
+    // --json` gives that window (`windows[].label`, `.address`, `.isSelf`), read off the resolved row.
+    var listed: SendTarget?
+    if request.dryRun, let window = intent.window?.handle {
+        let me = markedWindow(roster(), marker: liveSessionMarker())
+        listed = window.listedTarget(candidates: candidates().map(\.ffi),
+                                     selfSupervisor: sessionSelf(me, caller: getpid(), provider: me?.provider ?? ""))
+        target = listed
+    }
+    guard intent.json else { return deliverAddressedMessage(request, intent: intent, provider: provider, listed: listed) }
+    // A Codex message is `received` only when its own rollout read back this very text.
+    var promptSeen = false
+    return runNativeMessageAsJson(target: target, provider: provider, requestId: intent.pin?.requestId,
+                                  promptSeen: { promptSeen }) {
+        deliverAddressedMessage(request, intent: intent, provider: provider, trace: $0, listed: listed,
+                                delivered: { promptSeen = $0 })
+    }
+}
+
+/// `tally message claude --json`: the native write as the document. A write that ended non-zero after a byte
+/// was accepted is reported as sent and unconfirmed, in the word a typed line in that state gets, never as a
+/// send that never left; the exit code is the write's own.
+func runNativeMessageAsJson(target: SendTarget?, provider: String, requestId: String? = nil,
+                            promptSeen: () -> Bool = { false }, run: (NativeWriteTrace) -> Int32) -> Int32 {
+    let trace = NativeWriteTrace()
+    let sent = sendDocument(transport: "native_message", target: target, requestId: requestId, trace: trace,
+                            provider: { provider },
+                            nativePromptSeen: promptSeen, run: { run(trace) })
+    print(sent.document)
+    return sent.rc
+}
+
+/// A refusal said through `warn`: its sentence, its kind to a `--json` run, its exit code back.
+private func warnRefusal(_ refusal: FfiSendRefusal, trace: SessionLineTrace?) -> Int32 {
+    refuseLine(trace, refusal)
+}
+
+/// The rest of `tally message claude` once the address is a supervisor pid: the roster lookup of its
+/// native socket and the one write.
+func deliverAddressedMessage(_ request: MessageAddressRequest, intent: SessionSendIntent,
+                             provider: String, trace: NativeWriteTrace? = nil,
+                             listed: SendTarget? = nil, dir: URL = supervisorStateDir,
+                             delivered: ((Bool) -> Void)? = nil) -> Int32 {
     let marker = SessionMarkerTrust.trusted(liveSessionMarker())
     let sessionKey: String
-    switch addressedSessionKey(intent, marker: marker) {
+    switch addressedSessionKey(intent, marker: marker, stateDir: dir) {
     case .session(let key):
         sessionKey = key
     case .monitoringOnly(let key):
-        // A monitored Codex supervisor reached by `tally message claude`: the provider check is the
-        // answer it deserves, rather than the terminal-input refusal, because nothing was going to
-        // be typed either way.
-        warn(sessionProviderMismatch(wanted: provider, found: "codex", sessionKey: key,
-                                     verb: "message")
-            ?? codexMessageAddressRefusal)
-        return 3
+        // A monitored Codex supervisor with no verified terminal: a message needs its thread, not its
+        // terminal, so `tally message codex` goes on to the route. Reached by `tally message claude`,
+        // the provider check below is the answer it deserves, in the same sentence and kind
+        // (provider_mismatch) as for a window named by its short address.
+        sessionKey = key
+    case .asleep(let why):
+        return refuseLine(trace, .asleep, why)
     case .refused(let why):
-        warn(why)
-        return 3
+        return refuseLine(trace, .targetUnavailable, why)
     }
     // WHICH KIND OF SESSION THIS TURNED OUT TO BE, asked where all three ways of naming one have
     // become the same key, and before anything is written.
-    if let mismatch = sessionProviderMismatch(
-        wanted: provider, found: sessionProviderName(sessionKey: sessionKey, dir: supervisorStateDir),
+    if let mismatch = sessionProviderMismatchRefusal(
+        wanted: provider, found: sessionProviderName(sessionKey: sessionKey, dir: dir),
         sessionKey: sessionKey, verb: "message") {
-        warn(mismatch)
-        return 3
+        return warnRefusal(mismatch, trace: trace)
     }
-    guard let address = nativeSessionAddress(sessionKey: sessionKey) else {
-        warn(nativeAddressMissing(sessionKey: sessionKey))
-        return 3
+    if provider == "codex" {
+        return deliverCodexToChosenWindow(pin: intent.pin, sessionKey: sessionKey, body: request.body,
+                                          dryRun: request.dryRun, trace: trace, listed: listed, dir: dir,
+                                          delivered: delivered)
     }
-    return deliverClaudeNativeMessage(socket: address.socket, session: address.session,
-                                      body: request.body, dryRun: request.dryRun)
+    return deliverNativeToChosenWindow(
+        pin: intent.pin, conversation: intent.window?.handle.conversationId(), sessionKey: sessionKey,
+        body: request.body, dryRun: request.dryRun, trace: trace, listed: listed)
+}
+
+/// The native queue of `tally message codex` to a window the resolver chose: the pin is checked first (the
+/// window is still the one that was named), then the window's own route decides the home and thread, and a
+/// route that is not ready ends here with its reason, nothing sent and nothing typed.
+func deliverCodexToChosenWindow(pin: SessionInputPin?, sessionKey: String, body: MessageBody, dryRun: Bool,
+                                trace: NativeWriteTrace? = nil, listed: SendTarget? = nil,
+                                dir: URL = supervisorStateDir,
+                                stale: (SessionInputPin) -> String? = { exactPinStale($0) },
+                                route: (String) -> FfiCodexRoute = { codexRoute(pid: $0) },
+                                rollout: (String) -> URL? = { codexRolloutFile(pid: $0) },
+                                receiptWait: TimeInterval = codexReceiptWaitSeconds,
+                                receiptRest: () -> Void = { usleep(500_000) },
+                                executable: () -> String = { resolveProviderExecutable("codex") },
+                                delivered: ((Bool) -> Void)? = nil) -> Int32 {
+    if let pin, let refusal = sendNativePinStale(why: stale(pin)) { return warnRefusal(refusal, trace: trace) }
+    switch route(sessionKey) {
+    case .notReady(_, let note):
+        return refuseLine(trace, .targetUnavailable, note)
+    case .ready(let home, let thread):
+        return deliverCodexNativeMessage(home: home, thread: thread, body: body, dryRun: dryRun,
+                                         rollout: rollout(sessionKey), trace: trace, listed: listed,
+                                         receiptWait: receiptWait, receiptRest: receiptRest,
+                                         executable: executable, delivered: delivered)
+    }
+}
+
+/// The native write of `tally message claude` to a window the resolver chose.
+///
+/// THE FRAME NAMES THE CONVERSATION THE WINDOW HELD WHEN IT WAS CHOSEN (`conversation`, off the same
+/// handle as the pin), never the one a second inventory happens to say now: a `/clear` keeps the child
+/// pid and its start time, so the only thing that tells the old conversation from the new one is that
+/// UUID. The inventory supplies the socket, and its UUID is only ever compared, before the connection
+/// and again on the connected socket (with the peer's pid and start). Any difference ends with
+/// nothing written (exit 4).
+func deliverNativeToChosenWindow(pin: SessionInputPin?, conversation: String?, sessionKey: String,
+                                 body: MessageBody, dryRun: Bool, trace: NativeWriteTrace? = nil,
+                                 listed: SendTarget? = nil,
+                                 address lookup: @escaping (String) -> FfiNativeObserved = {
+                                     nativeSessionAddress(sessionKey: $0)
+                                 },
+                                 stale: @escaping (SessionInputPin) -> String? = { exactPinStale($0) },
+                                 start: @escaping (pid_t) -> String? = sendAddressStart) -> Int32 {
+    if let pin, let refusal = sendNativePinStale(why: stale(pin)) { return warnRefusal(refusal, trace: trace) }
+    switch sendNativeConversation(sessionKey: sessionKey, pin: pin?.ffi, chosen: conversation,
+                                  observed: lookup(sessionKey)) {
+    case .refused(let refusal):
+        return warnRefusal(refusal, trace: trace)
+    case .named(let socket, let session):
+        return deliverClaudeNativeMessage(
+            socket: socket, session: session, body: body, dryRun: dryRun, listed: listed,
+            peerAccepted: pin.map { nativePinnedPeerAccepted($0, conversation: session,
+                                                             currentConversation: {
+                                                                 if case .address(_, let session) = lookup(sessionKey) { return session }
+                                                                 return nil
+                                                             },
+                                                             start: start, stale: stale) },
+            trace: trace)
+    }
 }

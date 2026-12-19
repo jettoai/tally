@@ -24,6 +24,9 @@ import Foundation
 /// The suffix separating an agent roster from the presence/drift file of the same pid.
 let sessionAgentsSuffix = ".agents"
 
+/// The suffix of the append-only hook event log beside it (HookEventLog.swift).
+let hookEventLogSuffix = ".hookevents"
+
 /// What a session's Claude Code has told us about its subagents.
 ///
 /// EVERY FIELD OPTIONAL-BY-DEFAULT ON THE ADDITIVE RULE this whole track is under: a record written

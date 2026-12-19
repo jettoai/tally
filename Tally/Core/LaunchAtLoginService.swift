@@ -10,7 +10,8 @@ import ServiceManagement
 enum LaunchAtLoginService {
     /// What macOS says right now. Always asked, never remembered: consent for a login item is
     /// withdrawn in System Settings and the app is never told, so a stored answer rots in silence.
-    static var current: LaunchAtLoginState { state(for: SMAppService.mainApp.status) }
+    /// Nonisolated: the read is one synchronous XPC call to macOS, so a background task may make it.
+    nonisolated static var current: LaunchAtLoginState { state(for: SMAppService.mainApp.status) }
 
     /// The status mapping on its own, so it can be asserted without a login item existing
     /// (tests/run-launchatlogin-tests.sh).

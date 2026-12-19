@@ -56,12 +56,13 @@ extension PopoverRootView {
                     Text(version).font(.caption2).foregroundStyle(PanelStyle.text3)
                 }
                 }
-                overlayHeaderBadge
                 // The dev variant tags every surface (menu bar strip + panel header), so a test
                 // instance can never be mistaken for the installed app. Demo mode included: a demo
                 // launched from a Debug build is still a test instance, and README shots come from
-                // the Release build, where this is false anyway.
-                if BuildVariant.isDev {
+                // the Release build, where this is false anyway. -TallyHideDevTag YES (Debug only,
+                // read after isDev) drops it from this header so a screenshot can show the width
+                // the panel has without it.
+                if BuildVariant.isDev, !UserDefaults.standard.bool(forKey: "TallyHideDevTag") {
                     TallyDevTagView()
                 }
                 }
@@ -72,9 +73,9 @@ extension PopoverRootView {
                          + (host == .window ? PanelGeometry.windowControlsWidth : 0))
                 .frame(maxHeight: .infinity)
                 .windowDragSurface()
-                // Docker-style nudge, two states: detected (accent ↑, click walks the install
-                // flow) and downloaded (green ↻, the Ghostty semantic - the payload is on disk,
-                // a click just restarts into the new version).
+                // Docker-style nudge, two states on one action blue (TallyColor.update): detected
+                // (↑, click walks the install flow) and downloaded (↻, the Ghostty semantic - the
+                // payload is on disk, a click just restarts into the new version).
                 if let version = UpdateAvailability.shared.version {
                     let ready = UpdateAvailability.shared.isDownloaded
                     let busy = UpdateAvailability.shared.busy
@@ -104,7 +105,7 @@ extension PopoverRootView {
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(Capsule().fill(ready ? TallyColor.normal : Color(red: 0.30, green: 0.30, blue: 0.32)))
+                        .background(Capsule().fill(TallyColor.update))
                     }
                     .buttonStyle(.plain)
                     // Nothing a second press could ask for that the first is not already doing,
@@ -421,7 +422,7 @@ extension PopoverRootView {
             }
             if let counter { Text(counter) }
         }
-        .font(PanelStyle.font(12).monospacedDigit()).foregroundStyle(PanelStyle.text2)
+        .font(PanelStyle.font(12).monospacedDigit()).foregroundStyle(PanelStyle.glassText2)
     }
 }
 

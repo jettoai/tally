@@ -296,8 +296,7 @@ func sweepUnmanagedLaunches(dir: URL = unmanagedLaunchDir,
 /// somebody else's flag rather than an id. `isTranscriptSessionID` alone would not catch that - a
 /// flag is letters and dashes.
 func resumedConversationID(_ args: [String]) -> String? {
-    let value = flagValue(args, "--resume") ?? flagValue(args, "-r")
-    guard let value, !value.hasPrefix("-"), isTranscriptSessionID(value) else { return nil }
+    guard let value = typedResumeValue(args), isTranscriptSessionID(value) else { return nil }
     return value
 }
 
@@ -334,9 +333,12 @@ func publishConversationIdentity(sessionID: String?, cwd: String?,
                                  claudeCode: ProcessStamp? = claudeCodeThatRanUs(),
                                  marker: String? = liveSessionMarker(),
                                  dir: URL = supervisorStateDir,
-                                 unmanagedDir: URL = unmanagedLaunchDir) {
+                                 unmanagedDir: URL = unmanagedLaunchDir,
+                                 transcriptPath: String? = nil,
+                                 modelID: String? = nil) {
     guard !reportTranscriptIdentity(sessionID: sessionID, cwd: cwd, claudeCode: claudeCode,
-                                    marker: marker, dir: dir)
+                                    marker: marker, dir: dir, transcriptPath: transcriptPath,
+                                    modelID: modelID)
     else { return }
     adoptUnmanagedConversation(sessionID: sessionID, cwd: cwd, claudeCode: claudeCode,
                                dir: unmanagedDir)

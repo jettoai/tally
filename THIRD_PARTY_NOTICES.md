@@ -1,8 +1,20 @@
 # Third-Party Notices
 
-Tally contains no vendored third-party source code and has zero package dependencies. Several
-techniques and patterns were, however, adapted from open-source projects we studied — credited here
-both because their licenses ask for it where code was adapted, and because they earned it.
+Tally vendors one third-party data set, the herdr agent detection manifests listed first below.
+Several techniques and patterns were also adapted from open-source projects we studied, credited
+here both because their licenses ask for it where code was adapted, and because they earned it.
+
+## herdr: Apache License 2.0
+
+<https://github.com/herdrdev/herdr>, tag `v0.9.5`, commit `2ecf19a92fc3a7fff75b6ce3655ef04f4625ec01`.
+
+Vendored without modification: the 22 agent detection manifests (`src/detect/manifests/*.toml`),
+kept in `rust/crates/session-provider/manifests/herdr-v0.9.5/`. The manifest schema, region
+selection and rule matching in `rust/crates/session-provider/` are a Rust port of herdr's
+`src/detect/manifest.rs` at the same commit, with one change: a screen that matches no rule is
+reported as unknown instead of idle. The full license text, the file list with SHA-256 digests and
+the provenance notes are in `LICENSE` and `UPSTREAM.md` in that directory; both also ship in the
+app under `Contents/Resources`. The upstream tree carries no separate NOTICE file at this commit.
 
 ## OpenUsage — MIT License, Copyright (c) 2026 Robin Ebers
 

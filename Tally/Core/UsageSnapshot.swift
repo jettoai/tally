@@ -84,6 +84,21 @@ struct UsageSnapshot: Codable {
         /// `lastRefreshFailed == true`, since a successful usage read clears both. False is
         /// written out; nil is an older app.
         var usageLoginRejected: Bool?
+        /// True on a Claude account signed in with no plan (`AccountUsage.noSubscription`): it has
+        /// no numbers and is never launched on, so `launchHome` is nil on the same row. Written only
+        /// when true; nil is every other row and every older app (the schema only gains fields).
+        var noSubscription: Bool?
+        /// Who this account's home was meant for while a sign-in for it is open, as sha256 hex of
+        /// the uuid and of the lowercased address (never the values: this file is read into
+        /// conversations). The `tally` CLI compares it with the home's own state file at the moment
+        /// of use and treats a home that now says somebody else as not launchable. Written only on
+        /// the row of an account with an open claim; nil is every other row and every older app.
+        var loginClaim: LoginClaim?
+
+        struct LoginClaim: Codable, Equatable {
+            var uuid: String?
+            var email: String?
+        }
     }
 
     var version = 2
@@ -146,6 +161,23 @@ struct UsageSnapshot: Codable {
     /// untouched. Added in 0.38.7 (optional; older CLIs decode fine and keep snapshot order - the
     /// schema only ever gains fields).
     var accountOrder: [String]?
+    /// Accounts the app has taken out of the launchable set, named with the reason (`Eligibility`,
+    /// rust/crates/core/src/accounts/eligibility.rs): removing, disabled, signedOut, noSubscription.
+    /// Beside `accounts`, not inside it, because a switched-off or leaving account has no usage row
+    /// to carry a reason; the CLI refuses a pin, a name or a path that lands on one of these.
+    /// Always written (empty when nothing is withdrawn), added under the only-gains-fields rule.
+    var withdrawn: [Withdrawn]?
+    /// The write of the published account state this file belongs to (`AccountRevision`); the policy
+    /// file carries the same number. nil in documents built without one.
+    var revision: UInt64?
+
+    struct Withdrawn: Codable, Equatable {
+        var id: String
+        var provider: String
+        var label: String
+        var home: String?
+        var reason: String
+    }
 
     static let directory = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".tally", isDirectory: true)
@@ -158,7 +190,9 @@ struct UsageSnapshot: Codable {
                      fleet: [String: Fleet]? = nil, fleetPools: [String: [Fleet]]? = nil,
                      fleetWeighted: [String: Weighted]? = nil,
                      accountOrder: [String]? = nil, resetStates: [String: String] = [:],
-                     loginRejected: Set<String> = [], now: Date = Date()) -> UsageSnapshot {
+                     loginRejected: Set<String> = [], loginClaims: [String: Account.LoginClaim] = [:],
+                     withdrawn: [Withdrawn]? = nil, revision: UInt64? = nil,
+                     now: Date = Date()) -> UsageSnapshot {
         UsageSnapshot(
             generatedAt: now,
             accounts: accounts.map { usage in
@@ -167,7 +201,7 @@ struct UsageSnapshot: Codable {
                     provider: usage.providerID,
                     label: usage.accountLabel,
                     plan: usage.planName,
-                    launchHome: launchHomes[usage.id],
+                    launchHome: usage.noSubscription ? nil : launchHomes[usage.id],
                     sessionRemaining: usage.metrics.first { $0.kind == .session }?.remainingPercent,
                     weeklyRemaining: usage.metrics.first { $0.kind == .weeklyAll }?.remainingPercent,
                     modelRemaining: usage.headline.flatMap { $0.isModelScoped ? $0.remainingPercent : nil },
@@ -186,7 +220,9 @@ struct UsageSnapshot: Codable {
                     resetState: resetStates[usage.id],
                     sameAccountAs: usage.sameAccountAs,
                     pollsKeepFailing: usage.pollsKeepFailing,
-                    usageLoginRejected: loginRejected.contains(usage.id)
+                    usageLoginRejected: loginRejected.contains(usage.id),
+                    noSubscription: usage.noSubscription ? true : nil,
+                    loginClaim: loginClaims[usage.id]
                 )
             },
             statuslineFullQuota: statuslineFullQuota,
@@ -194,7 +230,9 @@ struct UsageSnapshot: Codable {
             fleet: fleet,
             fleetPools: fleetPools,
             fleetWeighted: fleetWeighted,
-            accountOrder: accountOrder
+            accountOrder: accountOrder,
+            withdrawn: withdrawn,
+            revision: revision
         )
     }
 
@@ -214,7 +252,11 @@ struct UsageSnapshot: Codable {
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             guard let data = try? encoder.encode(snapshot) else { return }
             try? FileManager.default.createDirectory(at: Self.directory, withIntermediateDirectories: true)
-            try? data.write(to: Self.fileURL, options: .atomic)
+            // What a screen may call "synced" is this write landing, not this write being asked for.
+            let landed = (try? data.write(to: Self.fileURL, options: .atomic)) != nil
+            if let revision = snapshot.revision {
+                AccountRevision.noteWritten(.snapshot, revision: revision, ok: landed)
+            }
         }
     }
 }

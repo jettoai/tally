@@ -8,9 +8,7 @@ func L(_ key: String) -> String { key }
 @MainActor
 final class LoginHealthStore {
     static let shared = LoginHealthStore()
-    var invalidated: [String] = []
-    func invalidate(_ accountID: String) { invalidated.append(accountID) }
-    func evaluate(accounts: [ProviderAccount], known: Set<String>, userInitiated: Bool) async {}
+    func evaluate(accounts: [ProviderAccount]) async {}
 }
 
 @MainActor

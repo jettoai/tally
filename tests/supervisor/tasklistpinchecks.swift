@@ -214,8 +214,7 @@ func runTaskListPinChecks() {
                                      cleared: nil) == nil
               && resumedConversation(launchArgs: [], cleared: "y1") == "y1"
               && resumedConversation(launchArgs: ["--", "--resume", "x1"], cleared: nil) == nil)
-    let supervisorSource = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift",
-                                        encoding: .utf8)) ?? ""
+    let supervisorSource = supervisorAllFiles()
     check("the supervisor takes its list from that conversation",
           supervisorSource.contains(
               "let resumedID = resumedConversation(launchArgs: launchArgs, cleared: clearedConversation)")

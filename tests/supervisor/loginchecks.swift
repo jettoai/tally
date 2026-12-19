@@ -22,8 +22,9 @@ func runLoginSignalChecks() {
     var permissionWriter = SessionStateWriter()
     let permissionTick = syncSessionState(&permissionWriter, pid: "auth-permission",
         project: PickProject(name: "test", path: "/test"), accountID: "claude:test",
-        childPid: nil, model: nil, supervisorVersion: "test", watcher: &watcher,
-        keyboardBurstAt: nil, dir: dir)
+        childPid: 70001, model: nil, supervisorVersion: "test", watcher: &watcher,
+        keyboardBurstAt: nil, dir: dir,
+        configHome: testRegistryHome("waiting", waitingFor: "permission prompt"))
     check("authentication failure does not erase a real permission dialog",
           watcher.loginRequiredAt != nil && permissionTick.state == .blocked && permissionTick.waitingOnPerson
             && !sessionInputDraftGuard(dialog: permissionTick.waitingOnPerson, suspected: true).stash)
@@ -118,7 +119,7 @@ func runLoginSignalChecks() {
           watcherAfterScanning([error, success]).loginRequiredAt != nil)
 
     let cap = #"{"isApiErrorMessage":true,"timestamp":"\#(stamp(30))","message":{"content":"You've hit your session limit"}}"#
-    let capThenLogin = watcherAfterScanning([cap, error])
+    let capThenLogin = watcherAfterScanning([cap, error], witnessed: true)
     check("a cap earlier in the same chunk does not swallow the login error",
           capThenLogin.capHitAt != nil && capThenLogin.loginRequiredAt != nil)
 
@@ -144,7 +145,7 @@ func runLoginSignalChecks() {
     var moved = watcherAfterScanning([error])
     let other = moved.projectDir.appendingPathComponent("next.jsonl")
     try! "{}".write(to: other, atomically: true, encoding: .utf8)
-    moved.moveTo(other)
+    moved.moveTo(other, evidence: "fork")
     check("adopting another transcript drops the old login failure", moved.loginRequiredAt == nil)
     var truncated = watcherAfterScanning([error])
     try! "{}".write(to: truncated.file!, atomically: true, encoding: .utf8)
@@ -202,14 +203,14 @@ func runLoginSignalChecks() {
     renewTick()
     let firstSession = renewSession()!
     check("the first failure raises one session alert",
-          healthAlerts.advance(sessions: [firstSession], deadlines: [:], known: [], now: launch).count == 1)
+          healthAlerts.advance(sessions: [firstSession]).count == 1)
     appendToRenewTranscript(event(authFields, at: 80))
     renewTick()
     healthAlerts.retire("claude:test", at: launch.addingTimeInterval(90))
     check("a failure repeated before the renewal stays retired",
           healthAlerts.isRetired(renewSession()!))
     check("retiring clears the old episode key so the next failure can alert",
-          healthAlerts.advance(sessions: [], deadlines: [:], known: [], now: launch).isEmpty)
+          healthAlerts.advance(sessions: []).isEmpty)
     appendToRenewTranscript(event(authFields, at: 120))
     renewTick()
     let again = renewSession()!
@@ -219,15 +220,37 @@ func runLoginSignalChecks() {
           !healthAlerts.isRetired(again) && again.failedAt == launch.addingTimeInterval(60)
             && again.lastFailedAt == launch.addingTimeInterval(120) && again.episode == firstSession.episode)
     check("that failure raises exactly one new alert",
-          healthAlerts.advance(sessions: [again], deadlines: [:], known: [], now: launch).count == 1)
+          healthAlerts.advance(sessions: [again]).count == 1)
     appendToRenewTranscript(event(authFields, at: 150))
     renewTick()
     check("further failures in the same episode raise no more alerts",
-          healthAlerts.advance(sessions: [renewSession()!], deadlines: [:], known: [], now: launch).isEmpty)
+          healthAlerts.advance(sessions: [renewSession()!]).isEmpty)
     appendToRenewTranscript(event(service, at: 160))
     renewTick()
     check("a response after the failures leaves nothing for the app to show",
           renewSession() == nil && readSessionState(pid: "renewal", dir: dir)?.loginLastFailedAt == nil)
+
+    // P2-1874: the same flow with no empty refresh between the renewal and the next failure.
+    func episodeSession(lastFailed: TimeInterval) -> LoginHealthSession {
+        LoginHealthSession(id: "direct", accountID: "claude:test", childPid: nil, directory: nil,
+                           failedAt: launch.addingTimeInterval(60), lastFailedAt: launch.addingTimeInterval(lastFailed))
+    }
+    var direct = LoginHealthAlerts()
+    check("direct: the first failure raises one alert",
+          direct.advance(sessions: [episodeSession(lastFailed: 60)]).count == 1)
+    direct.retire("claude:test", at: launch.addingTimeInterval(90), live: [episodeSession(lastFailed: 60)])
+    check("direct: a new failure of the same episode alerts at the very next advance, exactly once",
+          direct.advance(sessions: [episodeSession(lastFailed: 120)]).count == 1
+            && direct.advance(sessions: [episodeSession(lastFailed: 130)]).isEmpty)
+    var unretired = LoginHealthAlerts()
+    _ = unretired.advance(sessions: [episodeSession(lastFailed: 120)])
+    unretired.retire("claude:test", at: launch.addingTimeInterval(90), live: [episodeSession(lastFailed: 120)])
+    check("direct: a failure newer than the renewal keeps its key and does not alert twice",
+          unretired.advance(sessions: [episodeSession(lastFailed: 120)]).isEmpty)
+
+    let healthStore = (try? String(contentsOfFile: "Tally/Stores/LoginHealthStore.swift", encoding: .utf8)) ?? ""
+    check("direct: the store hands its live sessions to the renewal",
+          healthStore.contains("alerts.retire(accountID, at: at, live: sessions)"))
 
     // A repeat failure moves lastFailedAt only; the app must hear about it at once.
     var repeatNotes: [String] = []
@@ -242,4 +265,123 @@ func runLoginSignalChecks() {
     publishFailure(0)
     publishFailure(30)
     check("a repeated failure notifies the app and an identical tick does not", repeatNotes == ["repeat", "repeat"])
+}
+
+// B-4530: a renewed login closes the failure episode in the supervisor, for the session's own
+// `/login` (its `auth_success` hook) and for Tally's renewal of the account.
+func runLoginRenewalChecks() {
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("tally-login-renewal-\(UUID().uuidString)")
+    let accounts = dir.appendingPathComponent("accounts")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    func failure(_ offset: TimeInterval) -> String {
+        #"{"type":"assistant","isSidechain":false,"isApiErrorMessage":true,"error":"authentication_failed","timestamp":"\#(stamp(offset))","message":{"model":"<synthetic>","content":[{"type":"text","text":"Not logged in"}]}}"#
+    }
+    func tick(_ pid: String, _ watcher: inout TranscriptWatcher, account: String = "claude:renew") -> SessionTick {
+        _ = watcher.sawCapHit()
+        var writer = SessionStateWriter()
+        return syncSessionState(&writer, pid: pid, project: PickProject(name: "test", path: "/test"),
+                                accountID: account, childPid: nil, model: nil, supervisorVersion: "test",
+                                watcher: &watcher, keyboardBurstAt: nil, dir: dir, loginRenewedRoot: accounts)
+    }
+    func reason(_ pid: String) -> String? { readSessionState(pid: pid, dir: dir)?.reason }
+    let signIn = "Sign in again in this session (/login)."
+
+    // (a) the stamp is later than the failure: the card is not blocked and no longer says sign in.
+    var a = watcherAfterScanning([failure(60)])
+    let blockedFirst = tick("rn-a", &a)
+    check("before any renewal the failure blocks with the sign-in reason",
+          blockedFirst.state == .blocked && reason("rn-a") == signIn)
+    writeLoginRenewed(pid: "rn-a", at: launch.addingTimeInterval(70), dir: dir)
+    let afterA = tick("rn-a", &a)
+    check("a later session stamp clears the login mark, the state and the reason",
+          a.loginRequiredAt == nil && afterA.state != .blocked && reason("rn-a") != signIn
+            && readSessionState(pid: "rn-a", dir: dir)?.loginRequiredAt == nil)
+
+    // (b) failure, renewal, failure again: the second failure is a new episode.
+    var b = watcherAfterScanning([failure(60)])
+    writeLoginRenewed(pid: "rn-b", at: launch.addingTimeInterval(70), dir: dir)
+    _ = tick("rn-b", &b)
+    let handle = try! FileHandle(forWritingTo: b.file!)
+    try! handle.seekToEnd()
+    try! handle.write(contentsOf: Data(("\n" + failure(100) + "\n").utf8))
+    try! handle.close()
+    let afterB = tick("rn-b", &b)
+    check("a failure after the renewal opens a new episode from its own time",
+          b.loginRequiredAt == launch.addingTimeInterval(100) && afterB.state == .blocked
+            && readSessionState(pid: "rn-b", dir: dir)?.loginRequiredAt == launch.addingTimeInterval(100))
+    // The same two failures read in one scan (a restarted supervisor) land on the same answer.
+    var b2 = watcherAfterScanning([failure(60), failure(100)])
+    writeLoginRenewed(pid: "rn-b2", at: launch.addingTimeInterval(70), dir: dir)
+    check("…also when the renewal falls between two failures read in one scan",
+          tick("rn-b2", &b2).state == .blocked && b2.loginRequiredAt == launch.addingTimeInterval(100))
+
+    // (c) the boundary: strictly earlier does nothing, strictly later clears, equal still fails.
+    func after(stamp at: TimeInterval, failures: [TimeInterval], pid: String) -> (SessionTick, TranscriptWatcher) {
+        var watcher = watcherAfterScanning(failures.map(failure))
+        writeLoginRenewed(pid: pid, at: launch.addingTimeInterval(at), dir: dir)
+        let result = tick(pid, &watcher)
+        return (result, watcher)
+    }
+    let c1 = after(stamp: 50, failures: [60], pid: "rn-c1")
+    check("a stamp earlier than the failure leaves it blocked", c1.0.state == .blocked && c1.1.loginRequiredAt != nil)
+    let c2 = after(stamp: 70, failures: [60], pid: "rn-c2")
+    check("a stamp later than the failure clears it", c2.0.state != .blocked && c2.1.loginRequiredAt == nil)
+    let c3 = after(stamp: 70, failures: [60, 80], pid: "rn-c3")
+    check("a stamp inside one episode leaves the later failure standing",
+          c3.0.state == .blocked && c3.1.loginLastFailedAt == launch.addingTimeInterval(80))
+    let c4 = after(stamp: 60, failures: [60], pid: "rn-c4")
+    check("a stamp in the same instant as the failure still counts as failing",
+          c4.0.state == .blocked && c4.1.loginRequiredAt == launch.addingTimeInterval(60))
+
+    // (d) the account stamp clears this account's sessions and nobody else's.
+    writeAccountLoginRenewed(accountID: "claude:acct-a", at: launch.addingTimeInterval(70), root: accounts)
+    var own = watcherAfterScanning([failure(60)])
+    check("the account's own renewal clears its session",
+          tick("rn-d1", &own, account: "claude:acct-a").state != .blocked && own.loginRequiredAt == nil)
+    var foreign = watcherAfterScanning([failure(60)])
+    check("another account's renewal does not clear it",
+          tick("rn-d2", &foreign, account: "claude:acct-b").state == .blocked && foreign.loginRequiredAt != nil)
+    check("accounts whose ids differ only by punctuation never share a stamp file",
+          accountLoginRenewedFile("claude:.a", root: accounts) != accountLoginRenewedFile("claude_.a", root: accounts)
+            && accountLoginRenewedFile("claude:.a", root: accounts) != accountLoginRenewedFile("claude:_a", root: accounts))
+    check("an account stamp reads back to the instant it was written",
+          readAccountLoginRenewed(accountID: "claude:acct-a", root: accounts) == launch.addingTimeInterval(70)
+            && readAccountLoginRenewed(accountID: "claude:none", root: accounts) == nil)
+
+    // (e) a restarted supervisor rescans the old failure from the start; the stamp file clears it again.
+    let projectDir = a.projectDir
+    var restarted = TranscriptWatcher(projectDir: projectDir, file: a.file, since: launch)
+    let afterRestart = tick("rn-a", &restarted)
+    check("a rebuilt watcher that rescans the failure is cleared by the stamp still on disk",
+          afterRestart.state != .blocked && restarted.loginRequiredAt == nil)
+
+    // (f) the hook: auth_success writes the stamp, and only for this session's own conversation.
+    let conversation = "11111111-2222-3333-4444-555555555555"
+    var context = SupervisedSession(accountID: "claude:renew", contextTokens: 1, updatedAt: launch)
+    context.transcriptSessionID = conversation
+    writeSessionContext(context, pid: "rn-f", dir: dir)
+    let now = launch.addingTimeInterval(500)
+    check("the hook answers 0 for auth_success",
+          recordNotificationEvent(["notification_type": "auth_success", "session_id": conversation],
+                                  supervisor: "rn-f", now: now, dir: dir) == 0)
+    check("auth_success writes the login-renewed stamp and no wait notice",
+          readLoginRenewed(pid: "rn-f", dir: dir) == now && readUserNotice(pid: "rn-f", dir: dir) == nil)
+    context.transcriptSessionID = conversation
+    writeSessionContext(context, pid: "rn-g", dir: dir)
+    _ = recordNotificationEvent(["notification_type": "auth_success",
+                                 "session_id": "99999999-2222-3333-4444-555555555555"],
+                                supervisor: "rn-g", now: now, dir: dir)
+    check("a nested session's auth_success writes nothing for its parent",
+          readLoginRenewed(pid: "rn-g", dir: dir) == nil && readUserNotice(pid: "rn-g", dir: dir) == nil)
+    _ = recordNotificationEvent(["notification_type": "permission_prompt", "message": "ok?"],
+                                supervisor: "rn-h", now: now, dir: dir)
+    check("a real wait still records its notice and no stamp",
+          readUserNotice(pid: "rn-h", dir: dir)?.type == "permission_prompt"
+            && readLoginRenewed(pid: "rn-h", dir: dir) == nil)
+    _ = recordNotificationEvent(["notification_type": "agent_completed"], supervisor: "rn-i", now: now, dir: dir)
+    check("other settled types still write nothing",
+          readUserNotice(pid: "rn-i", dir: dir) == nil && readLoginRenewed(pid: "rn-i", dir: dir) == nil)
+
+    // The existing guarantee stays: words in the transcript are not a renewal (loginchecks above).
 }

@@ -64,7 +64,11 @@ struct ModelRequest: Equatable {
     /// What the session is pinned to once this request is served. Empty for a release, which is what
     /// "follow the project profile and the fleet default again" is stored as.
     var pin: SessionModelPin {
-        isRelease ? SessionModelPin() : SessionModelPin(model: model, effort: effort)
+        if isRelease { return SessionModelPin() }
+        let setAt = Double(epoch) / 1000
+        return SessionModelPin(model: model, effort: effort, modelSource: .explicit,
+                               effortSource: effort == nil ? nil : .explicit, modelSetAt: setAt,
+                               effortSetAt: effort == nil ? nil : setAt)
     }
 }
 

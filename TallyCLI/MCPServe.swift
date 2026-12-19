@@ -109,6 +109,9 @@ final class StdioLineReader {
 /// gets told what it asked for, which is what every reference server does.
 let mcpProtocolVersion = "2025-11-25"
 
+/// Not a prompt hook, so not in PromptHookTool.
+let mcpSessionsTool = "sessions"
+
 /// The tools `tools/list` publishes.
 ///
 /// The input schema names the hook's own fields (PromptHookInputField, shared with the app that
@@ -151,6 +154,17 @@ func mcpToolDescriptors() -> [[String: Any]] {
              + "when the current turn ends. From inside a conversation, run "
              + "`tally model <model> [effort]` instead.",
          "inputSchema": schema],
+        ["name": mcpSessionsTool,
+         "title": "List Tally windows",
+         "description": "Lists every window Tally supervises on this machine: its name "
+             + "(<checkout>/<provider>), short address, state, the ways a send can reach it and the "
+             + "selector to send with. Returns the same JSON document as `tally session list --json` "
+             + "(version 1). With all set to true it also lists the coding agents Tally does not "
+             + "supervise, which cannot be sent to (the same as --all). Read-only: it changes nothing.",
+         "inputSchema": ["type": "object",
+                         "properties": ["all": ["type": "boolean",
+                                                "description": "Also list the coding agents Tally does not supervise (the same as --all). Defaults to false."]],
+                         "additionalProperties": false]],
     ]
 }
 
@@ -175,12 +189,17 @@ final class MCPServer {
     /// driven without an app to answer it (NativePick.swift).
     private let pick: NativePickChannel
 
+    /// The `sessions` tool's document for `all`, injected so the dispatch can be driven without a live roster.
+    private let sessions: (Bool) -> String
+
     init(connection: MCPConnection, world: MCPPickerWorld = MCPPickerWorld(),
-         claudeCodePID: pid_t? = getppid(), pick: NativePickChannel = .live) {
+         claudeCodePID: pid_t? = getppid(), pick: NativePickChannel = .live,
+         sessions: @escaping (Bool) -> String = { sessionListText(format: .json, all: $0) }) {
         self.connection = connection
         self.world = world
         self.claudeCodePID = claudeCodePID
         self.pick = pick
+        self.sessions = sessions
     }
 
     /// Read until end of input. Returning IS the shutdown: the client closing the pipe is how an
@@ -257,6 +276,11 @@ final class MCPServer {
     /// prompt is answered rather than falling through to a model turn.
     private func call(_ message: [String: Any]) {
         let params = message["params"] as? [String: Any] ?? [:]
+        if params["name"] as? String == mcpSessionsTool {
+            let all = (params["arguments"] as? [String: Any])?["all"] as? Bool ?? false
+            reply(to: message["id"], result: ["content": [["type": "text", "text": sessions(all)]], "isError": false])
+            return
+        }
         let input = MCPHookInput(arguments: params["arguments"] as? [String: Any] ?? [:],
                                  claudeCodePID: claudeCodePID)
         let text: String

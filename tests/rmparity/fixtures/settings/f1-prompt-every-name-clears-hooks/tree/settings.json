@@ -1,0 +1,35 @@
+{
+  "model": "opus",
+  "env": {
+    "A": "1",
+    "B": "a/b"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(ls:*)"
+    ],
+    "deny": []
+  },
+  "hooks": {
+    "UserPromptExpansion": [
+      {
+        "matcher": "tally-model",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"/x/tally\" hook-model --backstop"
+          }
+        ]
+      },
+      {
+        "matcher": "tally",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"/Applications/Tally.app/Contents/MacOS/tally\" hook-tally --backstop"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -135,7 +135,7 @@ func runSelfUpdateBackgroundChecks() {
                                             now: secondAt.addingTimeInterval(30 * 60)))
 
     // B7. Wired into the idle self-update, and nowhere else.
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     let gateEnd = loop.range(of: "reason: \"self-update\"")?.lowerBound ?? loop.startIndex
     let gate = String(loop[..<gateEnd].suffix(400))
     check("background: the idle self-update asks the gate before planning",

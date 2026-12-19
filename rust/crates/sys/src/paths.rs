@@ -13,6 +13,20 @@ pub fn swift_cli(entry: &Path) -> Option<PathBuf> {
     Some(entry.parent()?.join(SWIFT_CLI_DIR).join("tally"))
 }
 
+/// The `tally` link the app installs on the user's PATH.
+pub const CLI_SYMLINK: &str = "/usr/local/bin/tally";
+
+/// Tally's own state directory under `home`. Takes `home` as a parameter: callers decide where
+/// home is, so a test can never reach the real one by accident.
+pub fn tally_dir(home: &Path) -> PathBuf {
+    home.join(".tally")
+}
+
+/// The user's zsh startup file, where the shim block lives.
+pub fn zshenv(home: &Path) -> PathBuf {
+    home.join(".zshenv")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -22,5 +36,13 @@ mod tests {
         let entry = Path::new("/Applications/Tally.app/Contents/Helpers/tally");
         assert_eq!(swift_cli(entry).unwrap(),
                    Path::new("/Applications/Tally.app/Contents/Helpers/swift/tally"));
+    }
+
+    #[test]
+    fn state_paths_hang_off_the_given_home() {
+        let home = Path::new("/h");
+        assert_eq!(tally_dir(home), Path::new("/h/.tally"));
+        assert_eq!(zshenv(home), Path::new("/h/.zshenv"));
+        assert_eq!(CLI_SYMLINK, "/usr/local/bin/tally");
     }
 }

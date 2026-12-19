@@ -90,6 +90,7 @@ struct StagedModelEffortRow: View {
     let subtitle: String
     let info: String
     let modelOptions: [String]
+    var familyOptions: [String] = []
     let effortLevels: [String]
 
     @State private var stagedModel: String?
@@ -100,11 +101,28 @@ struct StagedModelEffortRow: View {
     private var committedEffort: String? { LaunchPolicyStore.shared.policy(providerID).effort }
     private var dirty: Bool { stagedModel != committedModel || stagedEffort != committedEffort }
 
+    private func captionText(_ caption: CodexModelCaption) -> String {
+        switch caption {
+        case .resolved(let family, let slug):
+            return String(format: L("Newest %@ in Codex's model list: %@"), codexFamilyDisplayName(family), slug)
+        case .unavailable:
+            return L("Codex's model list could not be read; Codex will choose its default model.")
+        case .noUsableFamily(let family):
+            return String(format: L("Codex's model list has no usable %@ model; Codex will choose its default model."),
+                          codexFamilyDisplayName(family))
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ModelEffortRow(title: title, subtitle: subtitle, icon: "sparkles", info: info,
-                           modelOptions: modelOptions, effortLevels: effortLevels,
-                           model: $stagedModel, effort: $stagedEffort)
+                           modelOptions: modelOptions, familyOptions: familyOptions,
+                           effortLevels: effortLevels, model: $stagedModel, effort: $stagedEffort)
+            if providerID == "codex", let catalog = ModelCatalog.codexCatalog(),
+               let caption = codexModelCaption(model: stagedModel, catalog: catalog) {
+                SettingsDivider()
+                SettingsSubRow(title: captionText(caption)) { EmptyView() }
+            }
             if dirty {
                 SettingsDivider()
                 // The next step is the user's, so it is a line of its own, not a hover.
@@ -113,6 +131,9 @@ struct StagedModelEffortRow: View {
                     Button(L("Apply")) {
                         LaunchPolicyStore.shared.setLaunchPair(providerID, model: stagedModel,
                                                               effort: stagedEffort)
+                        // The store trims and normalizes (`Sol` -> `sol`); show what it kept, or the row stays dirty.
+                        stagedModel = committedModel
+                        stagedEffort = committedEffort
                     }
                     .buttonStyle(InlineButtonStyle())
                 }
@@ -137,6 +158,8 @@ struct ModelEffortRow: View {
     var icon: String?
     var info: String?
     let modelOptions: [String]
+    /// Family words (Codex), listed above the versions; stored lowercase, shown capitalized.
+    var familyOptions: [String] = []
     let effortLevels: [String]
     @Binding var model: String?
     @Binding var effort: String?
@@ -146,7 +169,7 @@ struct ModelEffortRow: View {
     private var selection: String {
         if customMode { return "custom" }
         guard let model else { return "" }
-        return modelOptions.contains(model) ? model : "custom"
+        return modelOptions.contains(model) || familyOptions.contains(model) ? model : "custom"
     }
 
     var body: some View {
@@ -180,6 +203,8 @@ struct ModelEffortRow: View {
             }
         )) {
             Text(L("Default")).tag("")
+            ForEach(familyOptions, id: \.self) { Text(verbatim: codexFamilyDisplayName($0)).tag($0) }
+            if !familyOptions.isEmpty, !modelOptions.isEmpty { Divider() }
             ForEach(modelOptions, id: \.self) { Text(verbatim: $0).tag($0) }
             Divider()
             Text(L("Custom…")).tag("custom")

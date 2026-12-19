@@ -35,9 +35,12 @@ func runNotificationHookChecks(tmp: URL) throws {
     // exact list rather than as a pattern, so a type left out of it never fires the hook at all.
     check("…asking only for the notifications that are waits",
           entries().first?["matcher"] as? String == notificationHookMatcher)
-    check("…which is every waiting type and none of the settled four",
-          waitingNotificationTypes.allSatisfy { notificationHookMatcher.contains($0) }
-              && !settledNotificationTypes.contains { notificationHookMatcher.contains($0) })
+    check("…which is every waiting type and none of the settled four except the heard auth_success",
+          ["permission_prompt", "worker_permission_prompt", "idle_prompt", "agent_needs_input",
+           "elicitation_dialog", "elicitation_url_dialog", "auth_success"]
+              .allSatisfy { notificationHookMatcher.contains($0) }
+              && !["agent_completed", "elicitation_complete", "elicitation_response"]
+                  .contains { notificationHookMatcher.contains($0) })
     check("re-installing changes nothing",
           try IntegrationsStore.upsertNotificationHook(in: settings, command: ours) == false)
     check("…and detection sees it", IntegrationsStore.settingsCarryNotificationHook(settings))

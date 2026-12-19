@@ -12,8 +12,33 @@ enum CodexSessionHooks {
         var paths: [String]
     }
 
+    /// What went wrong, as a kind rather than a sentence: the CLI prints `message` in English, and the
+    /// app translates by switching over `Kind` (IntegrationsErrorText.swift), so a new kind cannot
+    /// reach the screen untranslated.
     struct Failure: LocalizedError {
-        let message: String
+        enum Kind: CaseIterable {
+            case invalidDocument, invalidHooksObject, previousInstallPresent, noHomes, invalidEvent
+            case unownedMatch, changedDuringInstall, invalidEventRemovalPending, cannotLock
+        }
+
+        let kind: Kind
+        init(_ kind: Kind) { self.kind = kind }
+
+        var message: String {
+            switch kind {
+            case .invalidDocument: return "Invalid Codex hooks document."
+            case .invalidHooksObject: return "Invalid Codex hooks object."
+            case .previousInstallPresent:
+                return "Remove the previous Codex session status installation before reinstalling."
+            case .noHomes: return "No Codex account homes were found."
+            case .invalidEvent: return "Invalid Codex hook event."
+            case .unownedMatch: return "A matching hook exists without a Tally ownership receipt."
+            case .changedDuringInstall: return "Codex hooks changed during installation. Remove and retry."
+            case .invalidEventRemovalPending: return "Invalid Codex hook event; removal remains pending."
+            case .cannotLock: return "Cannot lock Codex session status installation."
+            }
+        }
+
         var errorDescription: String? { message }
     }
 
@@ -35,9 +60,9 @@ enum CodexSessionHooks {
     static func document(path: String) throws -> [String: Any] {
         guard FileManager.default.fileExists(atPath: path) else { return [:] }
         guard let object = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: path)))
-            as? [String: Any] else { throw Failure(message: "Invalid Codex hooks document.") }
+            as? [String: Any] else { throw Failure(.invalidDocument) }
         guard object["hooks"] == nil || object["hooks"] is [String: Any] else {
-            throw Failure(message: "Invalid Codex hooks object.")
+            throw Failure(.invalidHooksObject)
         }
         return object
     }
@@ -51,7 +76,9 @@ enum CodexSessionHooks {
     }
 
     static func installed(homes: [String], root: URL) throws -> Bool {
-        guard let receipt = try receipt(root: root), receipt.paths == paths(homes: homes) else { return false }
+        // The entry the registrations run must be able to start (Rust: sys/src/hook_entry.rs).
+        guard let receipt = try receipt(root: root), receipt.paths == paths(homes: homes),
+              hookEntryRunnable(command: receipt.command) else { return false }
         return try receipt.paths.allSatisfy { path in
             let hooks = try document(path: path)["hooks"] as? [String: Any] ?? [:]
             return events.allSatisfy { event in
@@ -63,7 +90,7 @@ enum CodexSessionHooks {
     /// Check just the selected account without requiring it to be the only installed home.
     static func installed(home: String, root: URL) -> Bool {
         guard let receipt = try? receipt(root: root), let path = paths(homes: [home]).first,
-              receipt.paths.contains(path),
+              receipt.paths.contains(path), hookEntryRunnable(command: receipt.command),
               let hooks = try? document(path: path)["hooks"] as? [String: Any] else { return false }
         return events.allSatisfy { event in
             (hooks[event] as? [[String: Any]] ?? []).filter { same($0, group(command: receipt.command)) }.count == 1
@@ -74,10 +101,10 @@ enum CodexSessionHooks {
         try locked(root: root) {
             if try receipt(root: root) != nil {
                 if try installed(homes: homes, root: root) { return }
-                throw Failure(message: "Remove the previous Codex session status installation before reinstalling.")
+                throw Failure(.previousInstallPresent)
             }
             let targets = paths(homes: homes)
-            guard !targets.isEmpty else { throw Failure(message: "No Codex account homes were found.") }
+            guard !targets.isEmpty else { throw Failure(.noHomes) }
             var writes: [(String, Data?, Data)] = []
             for path in targets {
                 let url = URL(fileURLWithPath: path)
@@ -86,12 +113,12 @@ enum CodexSessionHooks {
                 var hooks = object["hooks"] as? [String: Any] ?? [:]
                 for event in events {
                     guard hooks[event] == nil || hooks[event] is [[String: Any]] else {
-                        throw Failure(message: "Invalid Codex hook event.")
+                        throw Failure(.invalidEvent)
                     }
                     var entries = hooks[event] as? [[String: Any]] ?? []
                     let entry = group(command: command)
                     guard !entries.contains(where: { same($0, entry) }) else {
-                        throw Failure(message: "A matching hook exists without a Tally ownership receipt.")
+                        throw Failure(.unownedMatch)
                     }
                     entries.append(entry)
                     hooks[event] = entries
@@ -106,7 +133,7 @@ enum CodexSessionHooks {
             for (path, before, after) in writes {
                 let url = URL(fileURLWithPath: path)
                 guard (try? Data(contentsOf: url)) == before else {
-                    throw Failure(message: "Codex hooks changed during installation. Remove and retry.")
+                    throw Failure(.changedDuringInstall)
                 }
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try after.write(to: url, options: .atomic)
@@ -123,7 +150,7 @@ enum CodexSessionHooks {
                 var hooks = object["hooks"] as? [String: Any] ?? [:]
                 for event in events {
                     guard hooks[event] == nil || hooks[event] is [[String: Any]] else {
-                        throw Failure(message: "Invalid Codex hook event; removal remains pending.")
+                        throw Failure(.invalidEventRemovalPending)
                     }
                     if let entries = hooks[event] as? [[String: Any]] {
                         let remaining = entries.filter { !same($0, group(command: receipt.command)) }
@@ -142,9 +169,9 @@ enum CodexSessionHooks {
     private static func locked(root: URL, action: () throws -> Void) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let fd = open(root.appendingPathComponent("codex-session-hooks.lock").path, O_CREAT | O_RDWR, 0o600)
-        guard fd >= 0 else { throw Failure(message: "Cannot lock Codex session status installation.") }
+        guard fd >= 0 else { throw Failure(.cannotLock) }
         defer { close(fd) }
-        guard flock(fd, LOCK_EX) == 0 else { throw Failure(message: "Cannot lock Codex session status installation.") }
+        guard flock(fd, LOCK_EX) == 0 else { throw Failure(.cannotLock) }
         defer { flock(fd, LOCK_UN) }
         try action()
     }

@@ -1,0 +1,7 @@
+{
+  "numStartups": 12,
+  "installMethod": "native",
+  "oauthAccount": {"emailAddress": "someone@example.com"},
+  "projects": {"/Users/x/proj": {"allowedTools": [], "lastCost": 0.1234567, "lastDuration": 1.5e3, "url": "https://a.example/b"}},
+  "mcpServers": {"tally": {"type":"stdio","command":"/Applications/Tally.app/Contents/MacOS/tally","args":["mcp-serve"],"env":{}}}
+}

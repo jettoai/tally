@@ -1,0 +1,3 @@
+#!/bin/bash
+# my own wrapper around claude
+exec real-claude --verbose "$@"

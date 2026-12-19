@@ -56,7 +56,7 @@ if let redeem = position("RedeemAction.present"),
 } else {
     expect(false, "R1 the router branches and its redeem default were all found")
 }
-expect(router.contains("UpdateLagNotifier.category,") && router.contains("ClearanceIdleNotifier.category]"),
+expect(router.contains("UpdateLagNotifier.category,") && router.contains("ClearanceIdleNotifier.category,"),
        "R1 both categories are registered")
 
 if failures > 0 {

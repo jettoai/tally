@@ -44,11 +44,9 @@ extension UsageStore {
         let kept = SharedLogin.duplicates(profiles.map { account, profile in
             SharedLogin.Home(id: account.id, identity: profile.accountUUID,
                              rememberedEmail: identities.rememberedEmail(account.id),
-                             currentEmail: profile.email)
+                             currentEmail: profile.email, path: account.launchHome,
+                             claim: identities.identities.claim(account.id))
         })
-        // A duplicate's email is the kept account's: written into its memory, the next round would
-        // read both homes as unchanged and could hand the kept side to the re-signed home.
-        identities.sharedLoginDuplicates = Set(kept.keys)
         var round = SharedLoginRound(kept: kept)
         round.homes = profiles.filter { kept[$0.0.id] != nil }.map { ($0.0, $0.1.plan, $0.1.email) }
         round.labels = Dictionary(active.map { ($0.id, $0.label) }, uniquingKeysWith: { a, _ in a })

@@ -272,7 +272,7 @@ func runSteeringOffChecks() {
 
     // The tick lives in a `while true` inside a process that spawns children, so the source carries
     // these - the technique the rebalance, the follow dead end and the self-update fold all use.
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     check("the supervisor source is readable from the steering checks", !loop.isEmpty)
     check("the tick reads the gate from the APP's policy, before either overlay",
           loop.contains("let appPolicy = launchPolicy(provider.id)")

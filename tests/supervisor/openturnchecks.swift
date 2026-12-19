@@ -368,8 +368,7 @@ func runOpenTurnChecks() {
     } else {
         check("the isQuiet body was found", false)
     }
-    let supervisorSource = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift",
-                                        encoding: .utf8)) ?? ""
+    let supervisorSource = supervisorAllFiles()
     if let start = supervisorSource.range(of: "// Cap handoff / wait:"),
        let end = supervisorSource.range(of: "// The session's ACTUAL model",
                                         range: start.upperBound ..< supervisorSource.endIndex) {

@@ -36,7 +36,7 @@ extension PopoverRootView {
         if let mode = policy.permissionMode, mode != .standard {
             chips.append(mode.displayName(descriptor.id))
         }
-        if let model = policy.model { chips.append(model) }
+        if let model = policy.model { chips.append(launchModelText(descriptor.id, model)) }
         if let effort = policy.effort { chips.append(effort) }
         // Fallback is a conditional path, so it enriches the tooltip only - a chip here
         // would read as "the next launch uses opus", which it doesn't.
@@ -44,6 +44,12 @@ extension PopoverRootView {
             ([model] + [policy.fallbackEffort].compactMap { $0 }).joined(separator: " ")
         }
         return chips.isEmpty ? nil : (descriptor.id, chips, fallback)
+    }
+
+    /// A stored Codex family word reads as `Sol (<newest slug>)`, resolved from Codex's model list.
+    private func launchModelText(_ providerID: String, _ model: String) -> String {
+        providerID == "codex"
+            ? codexModelChipLabel(model, catalog: ModelCatalog.codexCatalog() ?? .unavailable(.notFound)) : model
     }
 
     /// Whether this provider has a launch chip to show (its section heading needs one to exist).
@@ -69,7 +75,7 @@ extension PopoverRootView {
     func launchChip(_ providerID: String) -> some View {
         if let item = headingLaunchItems.first(where: { $0.0 == providerID }) {
             let policy = LaunchPolicyStore.shared.policy(providerID)
-            let shown = [policy.model, policy.effort].compactMap { $0 }
+            let shown = [policy.model.map { launchModelText(providerID, $0) }, policy.effort].compactMap { $0 }
             Button {
                 StatusItemController.openSettingsWindow()
             } label: {

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-window-list-and-names",
+  "items": [
+    { "id": "rn-window-list-and-names", "decision": "列出", "impact": "新功能", "kind": "新功能",
+      "basis": "Two windows open in the same project could only be told apart by process number.",
+      "title": "`tally session list` shows every Claude and Codex window opened through Tally, what each one is doing, and a name such as `shop/claude` that other Tally commands accept to reach it.",
+      "rejudge": [{ "term": "Claude", "conclusion": "Kept: the list covers this provider and Codex, and the reader needs both names to know which windows appear." },
+        { "term": "claude", "conclusion": "Kept: it is part of the window name exactly as the command prints it." }] }
+  ]
+}

@@ -58,22 +58,28 @@ let baseline: [(String, [(String, Int)])] = [
     ("Tally/Views/PopoverDetailedLayout.swift", [(".contentShape(", 1)]),
     ("Tally/Views/PopoverRootView.swift", [(".tallyTooltip", 1), (".highPriorityGesture(", 1), (".animation(", 2), (".transition(", 3)]),
     ("Tally/Views/PopoverCardGrid.swift", [(".contentShape(", 1), ("DragGesture(", 1), ("withAnimation(", 1)]),
-    ("Tally/Views/AccountListRowView.swift", [(".onHover", 1), (".contextMenu", 1), (".tallyTooltip", 7), (".contentShape(", 3), ("Button(", 2), ("Button {", 2), (".accessibilityLabel(", 5), (".allowsHitTesting(false)", 1)]),
+    // B-5647 adds the Claude reset mark: one more tooltip and one more accessibility label.
+    ("Tally/Views/AccountListRowView.swift", [(".onHover", 1), (".contextMenu", 1), (".tallyTooltip", 8), (".contentShape(", 3), ("Button(", 2), ("Button {", 2), (".accessibilityLabel(", 6), (".allowsHitTesting(false)", 1)]),
     ("Tally/Views/AccountListRowView+Meters.swift", [(".tallyTooltip", 1), (".accessibilityLabel(", 1)]),
     ("Tally/Views/AccountListRowView+Controls.swift", [(".tallyTooltip", 3), ("Button {", 1), (".accessibilityLabel(", 3)]),
-    ("Tally/Views/AccountListRowView+Tails.swift", [(".tallyTooltip", 2), ("Button(", 1)]),
+    // The signed-out row gained its way back in ("Sign in again") beside Retry, both in AccountErrorAction.
+    ("Tally/Views/AccountListRowView+Tails.swift", [(".tallyTooltip", 3), ("Button(", 2)]),
     ("Tally/Views/ResetCaption.swift", [(".tallyTooltip", 1), ("TimelineView(", 2)]),
     ("Tally/Views/PopoverHeaderView.swift", [(".windowDragSurface()", 4), (".tallyTooltip", 2), (".contentShape(", 1), ("Button {", 2), (".accessibilityLabel(", 1), ("TimelineView(", 1)]),
     ("Tally/Views/NeutralSegmentedPicker.swift", [(".windowDragOrTap(", 1), (".onHover", 1), (".contentShape(", 1), ("Button {", 1), (".accessibilityLabel(", 1), (".accessibilityAddTraits(", 1), ("DragOrTapArea", 1)]),
     ("Tally/Views/PanelGrip.swift", [(".windowDragSurface()", 1), (".contentShape(", 1)]),
-    ("Tally/Views/PopoverFooterView.swift", [(".tallyTooltip", 10), (".contentShape(", 6), (".popover(", 2), ("Button {", 6), (".allowsHitTesting(false)", 1)]),
+    ("Tally/Views/PopoverFooterView.swift", [(".tallyTooltip", 7), (".contentShape(", 3), (".popover(", 2), ("Button {", 6), (".allowsHitTesting(false)", 1)]),
     // B-4640: the labeled strip gained a hover close button (`PinnedCloseButton`, whose name is the one `Button(` hit,
     // and an accessibility label and trait), and the rings-only strip is a new file with the same wiring shape.
-    ("Tally/Views/PinnedCompactView.swift", [(".windowDragSurface()", 5), (".animation(", 1), (".transition(", 1), (".onHover", 2), (".help(", 2), ("Button(", 1), (".accessibilityLabel(", 1), (".accessibilityAddTraits(", 1), (".allowsHitTesting(false)", 2), ("TimelineView(", 1)]),
-    ("Tally/Views/PinnedRingStrip.swift", [(".windowDragSurface()", 2), (".onHover", 2), (".help(", 1), (".allowsHitTesting(false)", 1), ("TimelineView(", 1)]),
+    // B-5341: the close button's hit area grew to a 20 point square (one `.contentShape(`) with a nearly clear fill
+    // under the strip's rounded corner (one more `.allowsHitTesting(false)`); the cells read the pointer with
+    // `onContinuousHover`, so the rings-only strip keeps one `.onHover` (the strip's).
+    ("Tally/Views/PinnedCompactView.swift", [(".windowDragSurface()", 5), (".animation(", 1), (".transition(", 1), (".onHover", 2), (".help(", 2), ("Button(", 1), (".contentShape(", 1), (".accessibilityLabel(", 1), (".accessibilityAddTraits(", 1), (".allowsHitTesting(false)", 3), ("TimelineView(", 1)]),
+    ("Tally/Views/PinnedRingStrip.swift", [(".windowDragSurface()", 2), (".onHover", 1), (".help(", 1), (".allowsHitTesting(false)", 1), ("TimelineView(", 1)]),
     ("Tally/Views/PoolRingView.swift", [(".accessibilityLabel(", 1)]),
     ("Tally/Views/PanelStyle.swift", []),
-    ("Tally/Views/AdvisorCard.swift", []),
+    // The advice lines are one line each and carry their whole sentence as a hover.
+    ("Tally/Views/AdvisorCard.swift", [(".tallyTooltip", 1)]),
     ("Tally/MenuBar/PinnedPanelController.swift", [("DragOrTapArea", 5), ("PointerIntent", 2)]),
     ("Tally/MenuBar/StatusItemController.swift", [("Button(", 3)]),
     ("Tally/MenuBar/MainWindowController.swift", [])

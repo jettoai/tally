@@ -46,6 +46,7 @@ enum EventsFollowResult: Equatable {
 
 let eventsFollowSafetyInterval: TimeInterval = 60
 
+@inline(never)   // a resident loop: kept a symbol of its own so tests/supervisor-stackgate can name it
 func followSessionWaitEvents(since: Int, dir: URL = tallyEventsDir, outputFD: Int32,
                              stopSignals: [Int32],
                              safetyInterval: TimeInterval = eventsFollowSafetyInterval,

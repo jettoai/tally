@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-smaller-visible-changes",
+  "items": [
+    { "id": "rn-smaller-visible-changes", "decision": "不列", "impact": "操作改善",
+      "reason": "Smaller changes to sign-in, the welcome window, settings, reset marks, terminal commands and the Codex default model, left out to keep the list short." }
+  ]
+}

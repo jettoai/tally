@@ -37,6 +37,9 @@ final class TmuxPriorityMonitor {
             for reading in tracker.fold(readings) {
                 let line = tmuxPriorityLogLine(reading, now: now)
                 await Task.detached(priority: .utility) { HostHealthMonitor.append(line) }.value
+                // Check at delivery, as `HostHealthMonitor.post` does: the switch can go off while
+                // the scan above runs. The log line is written either way.
+                guard HostHealthLogic.alertsEnabled(.standard), !DemoUsage.isActive else { continue }
                 // A refused banner is not retried: the log line is written and the next server
                 // (or the restart that fixes this one) re-arms the guard.
                 _ = await SystemAlert.post(title: tmuxPriorityAlertTitle(localized: L),

@@ -7,7 +7,8 @@ import Foundation
 // `--purge-transcripts` asks for them to go.
 //
 // Ordering is the safety design (mirrors docs/specs/current/worktree-teardown.md): merged-check ->
-// busy gate -> kill processes -> git cleanup -> transcript cleanup. Every step that finds its
+// local-changes check -> busy gate -> kill processes -> local-changes check again -> git cleanup ->
+// transcript cleanup. Every step that finds its
 // target already gone prints a note and continues, so a rerun is safe. All output goes to stderr
 // (via `warn`) or /dev/tty (the menu); stdout carries nothing because this command execs nothing.
 //
@@ -54,43 +55,26 @@ struct RemovalTarget {
 
 // MARK: - Pure decisions (unit-tested without root or real processes)
 
-/// Whether a process should be signalled: its name must be in the allowlist AND its cwd must be the
-/// worktree itself or nested under it. The nested check appends a trailing "/" so a sibling whose
-/// path merely shares a prefix (e.g. cwd `/a/bc` against worktree `/a/b`) is never a false positive.
-/// Shells (zsh/bash) are absent from the allowlist on purpose: killing one would close a user's
-/// terminal tab, and a tab left in a removed directory is harmless.
-func shouldKill(name: String, cwd: String, worktreePath: String) -> Bool {
-    let allowlist: Set<String> = ["claude", "tally", "fswatch"]
-    guard allowlist.contains(name) else { return false }
-    return cwd == worktreePath || cwd.hasPrefix(worktreePath + "/")
-}
-
 /// The processes a scan hands to the killer, and the same selection the list report counts as live
-/// agents. Shared by both callers so an injected scan can exercise it: `shouldKill` was never the
+/// agents (agent binary, cwd in or under the worktree; worktree_guard.rs::removal_processes).
+/// Shared by every caller so an injected scan can exercise it: the selection was never the
 /// failure, the scan feeding it was (see `defaultListProcesses`).
 func worktreeProcessesToKill(_ processes: [ProcInfo], worktreePath: String) -> [ProcInfo] {
-    processes.filter { shouldKill(name: $0.name, cwd: $0.cwd, worktreePath: worktreePath) }
+    gitWorktreeProcesses(procsScanned: processes.map { FfiWorktreeProc(name: $0.name, cwd: $0.cwd) },
+                         worktree: worktreePath).map { processes[Int($0)] }
 }
 
-// The busy gate itself lives in WorktreeActivity.swift (`worktreeRemovalAllowed`), with the
+// The busy gate itself is worktree_guard.rs::activity_gate, fed by WorktreeActivity.swift with the
 // activity signal it reads: the merged check alone does not protect a running session, because a
 // session that stopped at a clean intermediate commit (which the worktree protocol encourages)
 // leaves a branch the main repo happily merges. Only --force waives the gate; the transcript flags
 // never do, in either direction: they decide what happens to a conversation, not to a process.
 
-/// Whether teardown may delete the worktree directory itself. Only true once git has let go of the
-/// path, so the normal path (where `git worktree remove` deletes the files) never reaches it.
-/// Refuses the main repo and any ancestor of it: deleting one would take the repository along.
-func worktreeDirRemovalAllowed(path: String, mainRepo: String, registered: Bool) -> Bool {
-    guard !registered, path.hasPrefix("/"), path != "/", path != mainRepo else { return false }
-    return !mainRepo.hasPrefix(path + "/")
-}
-
-/// The transcript-directory slug for a worktree: "/" and "." become "-" on the already-resolved
-/// path. Matches `projectSlug` applied to the same realpath, but stays a pure string op so it works
-/// even after the worktree directory has been removed.
+/// The transcript-directory slug for a worktree, from the already-resolved path: the same rule as
+/// `projectSlug` applied to that realpath, but a pure string op so it works even after the worktree
+/// directory has been removed.
 func worktreeTranscriptSlug(forResolvedPath path: String) -> String {
-    path.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ".", with: "-")
+    claudeProjectDirName(path)
 }
 
 /// Guard before deleting a transcript directory: the target must sit strictly under this account
@@ -113,27 +97,22 @@ func resolveWorktreeForRemoval(name providedName: String?) -> RemovalTarget {
         warn("not inside a git repository")
         exit(1)
     }
-    let others = linkedWorktrees(entries).filter { $0.branch != nil }
+    let name = providedName ?? pickWorktreeToRemove(removableWorktrees(entries))
 
-    let name = providedName ?? pickWorktreeToRemove(others)
-
-    guard let entry = entries.first(where: { $0.branch == name }) else {
-        let available = others.compactMap { $0.branch }.joined(separator: ", ")
-        warn("no worktree for branch \(name)" + (available.isEmpty ? "" : " - available: \(available)"))
-        exit(1)
-    }
-    // Refuse the main checkout by identity (the first porcelain block), not by comparing its path:
-    // a repo whose git dir is not colocated with its checkout reports that block as the git dir.
-    if entries.first?.path == entry.path {
+    // Which worktree that is, and the refusal of the main checkout (by position, not by path), is
+    // the Rust core's call (worktree_actions.rs::remove_target).
+    let picked = gitWorktreeRemoveTarget(entries: ffiEntries(entries), branch: name)
+    switch picked.kind {
+    case "":
+        return RemovalTarget(mainRepo: mainRepo, recordedPath: picked.path,
+                             realPath: realpathString(picked.path), branch: name)
+    case "main_checkout":
         warn("branch \(name) is the main checkout, not a worktree")
-        exit(1)
+    default:
+        let available = picked.available.joined(separator: ", ")
+        warn("no worktree for branch \(name)" + (available.isEmpty ? "" : " - available: \(available)"))
     }
-    guard let branch = entry.branch else {
-        warn("worktree \(name) has no branch to remove")
-        exit(1)
-    }
-    return RemovalTarget(mainRepo: mainRepo, recordedPath: entry.path,
-                         realPath: realpathString(entry.path), branch: branch)
+    exit(1)
 }
 
 /// Bare `tally worktree remove`: present the same menu as launch, minus the create affordance.
@@ -169,95 +148,113 @@ func performWorktreeRemove(name: String?, force: Bool, purgeTranscripts: Bool,
                           originsFile: URL = WorktreeOrigins.fileURL(),
                           listProcesses: (String) -> [ProcInfo] = defaultListProcesses) -> Int32 {
     let target = resolveWorktreeForRemoval(name: name)
+    let slug = worktreeTranscriptSlug(forResolvedPath: target.realPath)
 
-    // 0. Never saw off the branch we are sitting on: a caller whose own cwd is inside the target
-    // worktree (a session run from the worktree by mistake) would otherwise be left in a deleted
-    // directory with its transcripts removed mid-session; git itself does not refuse because the
-    // git subprocess runs with mainRepo as its cwd. Refuse cleanly before anything is torn down.
-    let callerCwd = realpathString(FileManager.default.currentDirectoryPath)
-    if callerCwd == target.realPath || callerCwd.hasPrefix(target.realPath + "/") {
-        warn("refusing: the current directory is inside worktree \(target.branch); "
-            + "run this from the main repo")
-        return 1
-    }
-
-    // 1. Merged check: refuse an unmerged branch unless forced, naming the unmerged commit count.
-    // refs/heads/ is spelled out because a tag with the branch's name would otherwise shadow it in
-    // rev-parse (gitrevisions resolves tags before heads) and could waive the merged gate.
-    let head = runGit(["rev-parse", "refs/heads/\(target.branch)"], cwd: target.mainRepo)
-    let sha = head.out
-    if !force {
-        let merged = runGit(["merge-base", "--is-ancestor", sha, "HEAD"], cwd: target.mainRepo).code == 0
-        if !merged {
-            let count = runGit(["rev-list", "--count", "HEAD..\(sha)"], cwd: target.mainRepo).out
-            let plural = count == "1" ? "" : "s"
-            warn("branch \(target.branch) is not merged into HEAD (\(count) commit\(plural) ahead) - "
+    // Steps 0 to 2b are the Rust core's call (worktree_guard.rs::next_removal_step): caller cwd,
+    // merged check, local changes, process selection, busy gate, stop, then Git asked again. Each
+    // answer names the next fact it needs; this loop reads that fact, prints, signals, and asks
+    // again. Nothing is stopped until Rust says so, and Git is read again after the agents are gone.
+    var request = FfiRemovalRequest(
+        removeCode: 0, removeErr: "", retried: false,
+        mainRepo: target.mainRepo, recordedPath: target.recordedPath, realPath: target.realPath,
+        branch: target.branch, force: force, stage: "gate",
+        callerCwd: realpathString(FileManager.default.currentDirectoryPath), procs: [], transcripts: [])
+    var scanned: [ProcInfo] = []
+    var homes: [String] = []
+    var killed = 0
+    stepping: while true {
+        let step = gitWorktreeNextStep(r: request)
+        let tail = step.stopped ? "The agents were already stopped; nothing else was removed."
+                                : "No agents were stopped."
+        switch step.kind {
+        case "refuse_cwd":
+            warn("refusing: the current directory is inside worktree \(target.branch); "
+                + "run this from the main repo")
+            return 1
+        case "refuse_unmerged":
+            let plural = step.detail == "1" ? "" : "s"
+            warn("branch \(target.branch) is not merged into HEAD (\(step.detail) commit\(plural) ahead) - "
                 + "merge first or pass --force")
             return 1
+        case "refuse_dirty":
+            warn("Worktree \(target.branch) has local changes. \(tail)\n"
+                + step.files.map { "  \($0)" }.joined(separator: "\n") + "\n"
+                + "Commit or move these files, or pass --force to discard them.")
+            return 1
+        case "refuse_unvouched":
+            warn("cannot remove worktree \(target.branch): \(step.detail). \(tail)")
+            return 1
+        case "need_procs":
+            if !step.files.isEmpty {
+                warn("discarding \(step.files.count) changed file\(step.files.count == 1 ? "" : "s") "
+                    + "in worktree \(target.branch):\n" + step.files.map { "  \($0)" }.joined(separator: "\n"))
+            }
+            homes = transcriptHomes ?? sharedMemoryHomes(loadSnapshot().0)
+            scanned = listProcesses(target.realPath)
+            request.procs = scanned.map { FfiWorktreeProc(name: $0.name, cwd: $0.cwd) }
+            request.stage = "procs"
+        case "need_activity":
+            request.transcripts = worktreeActivityObservations(slug: slug, homes: homes)
+            request.stage = "activity"
+        case "refuse_busy", "refuse_unknown":
+            warn(worktreeRemovalRefusal(branch: target.branch, liveAgents: Int(step.count),
+                                        activity: step.kind == "refuse_busy" ? .busy : .unknown))
+            return 1
+        case "stop":
+            if step.idleNote {
+                warn(worktreeIdleNote(branch: target.branch, liveAgents: step.doomed.count,
+                                      purgeTranscripts: purgeTranscripts))
+            }
+            // The rescan is the same selection over a fresh scan: a supervisor that got a relaunch in
+            // before it died leaves a process no earlier list can name (see WorktreeKill.swift).
+            killed = killWorktreeProcesses(step.doomed.map { scanned[Int($0)] }, mainRepo: target.mainRepo,
+                                           rescan: {
+                worktreeProcessesToKill(listProcesses(target.realPath), worktreePath: target.realPath)
+            })
+            request.stage = "stopped"
+        case "remove":
+            break stepping
+        default:   // a step this loop does not know is a refusal, never a go-ahead
+            warn("cannot remove worktree \(target.branch): "
+                + (step.detail.isEmpty ? "unexpected step \(step.kind)" : step.detail) + ". \(tail)")
+            return 1
         }
-    }
-
-    // 2. The gate, then kill the agent processes rooted in the worktree before the directory
-    // disappears. The agent count is the same selection `tally worktree list` reports in its live
-    // agent column, so the report and the refusal can never disagree; whether those agents are
-    // WORKING is read from their transcripts (WorktreeActivity.swift). Refusing returns before
-    // anything is touched: no kill, no worktree removal, no branch or transcript deletion, all of
-    // which are irreversible for a session still in flight. Idle agents are closed with a note
-    // instead, which is the ordinary end of a finished worktree.
-    let slug = worktreeTranscriptSlug(forResolvedPath: target.realPath)
-    let homes = transcriptHomes ?? sharedMemoryHomes(loadSnapshot().0)
-    let doomed = worktreeProcessesToKill(listProcesses(target.realPath),
-                                         worktreePath: target.realPath)
-    let activity = doomed.isEmpty ? .idle : worktreeActivity(slug: slug, homes: homes)
-    guard worktreeRemovalAllowed(liveAgents: doomed.count, activity: activity, force: force) else {
-        warn(worktreeRemovalRefusal(branch: target.branch, liveAgents: doomed.count,
-                                    activity: activity))
-        return 1
-    }
-    if !doomed.isEmpty, !force {
-        warn(worktreeIdleNote(branch: target.branch, liveAgents: doomed.count,
-                              purgeTranscripts: purgeTranscripts))
     }
     // (Where this worktree came from is written down at the END of the teardown, once the directory
     // is actually gone: step 4b. Nothing here depends on the `.git` file still being readable - the
     // paths and the repository were resolved when the target was, before anything was touched.)
 
-    // The rescan is the same selection over a fresh scan: a supervisor that got a relaunch in
-    // before it died leaves a process no earlier list can name (see WorktreeKill.swift).
-    let killed = killWorktreeProcesses(doomed, mainRepo: target.mainRepo, rescan: {
-        worktreeProcessesToKill(listProcesses(target.realPath), worktreePath: target.realPath)
-    })
-
     // 3. git cleanup: remove the worktree, then delete its branch. Idempotent: an already-gone
-    // target just notes and continues.
-    let removed = worktreeRemoveGit(mainRepo: target.mainRepo, path: target.recordedPath, force: force)
-    if removed.code != 0 {
-        // A registration whose checkout no longer validates (its .git file gone, which git reports
-        // as "prunable") fails remove while leaving the directory behind. Prune, then ask again:
-        // pruning only drops entries git already considers broken, so a healthy worktree that
-        // refused removal for a real reason (uncommitted work) still stops the teardown here.
-        _ = runGit(["worktree", "prune"], cwd: target.mainRepo)
-        if worktreeStillRegistered(target) {
-            warn(removed.err.isEmpty ? "git worktree remove failed" : removed.err)
-            return 1
+    // target just notes and continues. What Git's answers mean (retry after an empty-directory
+    // rmdir, still registered, branch gone or kept) is the Rust core's call.
+    var removed = worktreeRemoveGit(mainRepo: target.mainRepo, path: target.recordedPath, force: force)
+    request.stage = "removed"
+    request.removeCode = removed.code
+    request.removeErr = removed.err
+    var done = gitWorktreeNextStep(r: request)
+    if done.kind == "retry_after_rmdir" {
+        if rmdir(target.realPath) == 0 {
+            removed = worktreeRemoveGit(mainRepo: target.mainRepo, path: target.recordedPath, force: force)
         }
-        warn("worktree already removed")
+        request.retried = true
+        request.removeCode = removed.code
+        request.removeErr = removed.err
+        done = gitWorktreeNextStep(r: request)
     }
-
-    // 3b. The directory outlives the registration whenever git stopped owning the path without
-    // deleting the files (the half-removed state seen 2026-07-26: every step reported success and
-    // a directory shell stayed on disk with nobody responsible for it).
-    removeOrphanedWorktreeDirectory(target)
-
-    let deleteArgs = force ? ["branch", "-D", target.branch] : ["branch", "-d", target.branch]
-    let branchDelete = runGit(deleteArgs, cwd: target.mainRepo)
-    let branchDeleted = runGit(["show-ref", "--verify", "--quiet", "refs/heads/\(target.branch)"],
-                               cwd: target.mainRepo).code != 0
-    if !branchDeleted {
-        warn(branchDelete.err.isEmpty ? "could not delete branch \(target.branch)" : branchDelete.err)
-    } else if branchDelete.code != 0 {
-        warn("branch \(target.branch) already deleted")
+    guard done.kind == "done" else {   // remove_failed, or any refusal Rust answers instead
+        warn(done.detail.isEmpty ? "unexpected step \(done.kind)" : done.detail)
+        return 1
     }
+    if done.alreadyGone { warn("worktree already removed") }
+    if done.dirKept {
+        warn("worktree directory kept (git no longer lists it, but it is not empty): \(target.realPath)")
+    }
+    switch done.branch {
+    case "kept": warn(done.detail)
+    case "already_gone": warn("branch \(target.branch) already deleted")
+    default: break
+    }
+    let branchDeleted = done.branch != "kept"
 
     // 4. Transcript cleanup, which happens only when it was asked for. Keeping them is the default
     // because the app credits a worktree's usage to the repository it was cut from (the Tokens page
@@ -267,7 +264,7 @@ func performWorktreeRemove(name: String?, force: Bool, purgeTranscripts: Bool,
     // way to say the conversation is not worth keeping.
     var transcriptsRemoved = false
     if purgeTranscripts {
-        transcriptsRemoved = removeTranscriptDirs(slug: slug, homes: homes)
+        transcriptsRemoved = removeTranscriptDirs(slug: slug, owner: target.realPath, homes: homes)
     } else {
         warn("transcripts kept")
     }
@@ -309,32 +306,6 @@ func performWorktreeRemove(name: String?, force: Bool, purgeTranscripts: Bool,
     return 0
 }
 
-/// Whether git still lists the target path among this repo's worktrees. Asked again after a failed
-/// removal (and before deleting anything ourselves) since a prune in between can change the answer.
-private func worktreeStillRegistered(_ target: RemovalTarget) -> Bool {
-    parseWorktreePorcelain(runGit(["worktree", "list", "--porcelain"], cwd: target.mainRepo).out)
-        .contains { realpathString($0.path) == target.realPath }
-}
-
-/// Delete the worktree directory git left behind, guarded by `worktreeDirRemovalAllowed`. A removal
-/// that failed the guard, or the deletion itself failing, only warns: the remaining teardown steps
-/// (branch, transcripts) are still worth running.
-private func removeOrphanedWorktreeDirectory(_ target: RemovalTarget) {
-    guard FileManager.default.fileExists(atPath: target.realPath) else { return }
-    guard worktreeDirRemovalAllowed(path: target.realPath, mainRepo: target.mainRepo,
-                                    registered: worktreeStillRegistered(target)) else {
-        warn("worktree directory kept (path guard): \(target.realPath)")
-        return
-    }
-    do {
-        try FileManager.default.removeItem(atPath: target.realPath)
-        warn("worktree directory removed: \(target.realPath)")
-    } catch {
-        warn("could not remove worktree directory (\(target.realPath)): "
-            + error.localizedDescription)
-    }
-}
-
 /// Delete `<home>/projects/<slug>` in each account home. The launch side (`ensureSharedMemory`)
 /// seeds this dir in every home `sharedMemoryHomes` returns (default ~/.claude plus each account's
 /// launch home), so teardown must sweep the same set or leave orphan dirs and dangling memory
@@ -343,8 +314,10 @@ private func removeOrphanedWorktreeDirectory(_ target: RemovalTarget) {
 /// already gone (removed via a shared tree, or never created) prints a note and continues. Each
 /// removal is guarded so nothing outside that home's transcript tree is ever touched, and the memory
 /// symlink inside the dir is never followed (removeItem unlinks the link, leaving the project's
-/// memory intact). Returns whether at least one directory was removed.
-func removeTranscriptDirs(slug: String, homes: [String]) -> Bool {
+/// memory intact). Claude Code's folder name is lossy, so only a folder that is wholly `owner`'s (the
+/// worktree's resolved path) goes (`transcriptFolderIsPurgeable`); any other is kept whole.
+/// Returns whether at least one directory was removed.
+func removeTranscriptDirs(slug: String, owner: String, homes: [String]) -> Bool {
     guard !slug.isEmpty else {
         warn("transcripts kept (empty slug)")
         return false
@@ -363,6 +336,10 @@ func removeTranscriptDirs(slug: String, homes: [String]) -> Bool {
             warn("transcripts already gone: \(target)")
             continue
         }
+        guard transcriptFolderIsPurgeable(target, owner: owner) else {
+            warn("transcripts kept (another directory's, a memory folder, or unreadable): \(target)")
+            continue
+        }
         do {
             try FileManager.default.removeItem(atPath: target)
             warn("transcripts removed: \(target)")
@@ -372,6 +349,29 @@ func removeTranscriptDirs(slug: String, homes: [String]) -> Bool {
         }
     }
     return removedAny
+}
+
+/// Whether all of `target` may go with `owner`: every transcript at any depth was written there or
+/// under it, no real `memory` folder holds anything (whose it is cannot be told), and every folder
+/// could be listed. A link is not read: the walk does not follow it, and the removal only unlinks it.
+private func transcriptFolderIsPurgeable(_ target: String, owner: String) -> Bool {
+    var unlisted = false
+    guard let walk = FileManager.default.enumerator(
+        at: URL(fileURLWithPath: target), includingPropertiesForKeys: [.isSymbolicLinkKey],
+        errorHandler: { _, _ in unlisted = true; return false }) else { return false }
+    for case let url as URL in walk {
+        // Anything listed under `memory` means it is real and not empty.
+        if walk.level == 2, url.deletingLastPathComponent().lastPathComponent == "memory" {
+            return false
+        }
+        // `continue`, never `skipDescendants()`: asked of a link, it skips the NEXT folder instead.
+        if (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true {
+            continue
+        }
+        if url.lastPathComponent.hasSuffix(".jsonl"),
+           !transcriptIsDeletable(url, owner: owner, includingNested: true) { return false }
+    }
+    return !unlisted
 }
 
 // MARK: - Remove flags

@@ -406,4 +406,101 @@ func runCompletionChecks(tmp: URL) throws {
     check("a completion somebody else wrote survives our uninstall",
           try IntegrationsStore.removeCompletionFile(at: file) == false
               && (try String(contentsOf: file, encoding: .utf8)) == theirs)
+
+    // MARK: A removal that fails stays on the receipt, so the next Remove can retry it.
+
+    /// Makes `dir` refuse deletions inside it (0555) or lets it through again (0755).
+    func lock(_ dir: URL, _ locked: Bool) throws {
+        try fm.setAttributes([.posixPermissions: locked ? 0o555 : 0o755], ofItemAtPath: dir.path)
+    }
+    let stuckDir = tmp.appendingPathComponent("stuck-completion", isDirectory: true)
+    try fm.createDirectory(at: stuckDir, withIntermediateDirectories: true)
+    let stuck = stuckDir.appendingPathComponent("_tally")
+    try script.write(to: stuck, atomically: true, encoding: .utf8)
+    try lock(stuckDir, true)
+    let failed = IntegrationsStore.removeCompletionFiles([stuck.path])
+    check("a completion that will not delete stays on the receipt, with its error",
+          failed.remembered == [stuck.path] && failed.failure != nil && fm.fileExists(atPath: stuck.path))
+    try lock(stuckDir, false)
+    let retried = IntegrationsStore.removeCompletionFiles(failed.remembered ?? [])
+    check("the retry removes it and the receipt empties",
+          retried.remembered == nil && retried.failure == nil && !fm.fileExists(atPath: stuck.path))
+
+    // The same pass is what the prompt command, its hook and the MCP server receipts use: only the
+    // path that failed stays, whatever else went in the same pass.
+    let mixed = IntegrationsStore.removalPass(["/a", "/b", "/c"], owes: { $0 == "/b" }) {
+        if $0 == "/b" { throw CocoaError(.fileWriteNoPermission) }
+    }
+    check("a pass keeps just the path that failed", mixed.remembered == ["/b"] && mixed.failure != nil)
+    let clean = IntegrationsStore.removalPass(["/a"], owes: { _ in false }) { _ in }
+    check("…and an all-clear pass drops the component", clean.remembered == nil && clean.failure == nil)
+    // The receipt is decided by what is still owed, not by whether the remover threw.
+    let quiet = IntegrationsStore.removalPass(["/a", "/b"], owes: { $0 == "/b" }) { _ in }
+    check("a remover that does nothing and does not throw still leaves the owed path, with an error",
+          quiet.remembered == ["/b"] && quiet.failure != nil)
+    let threwButGone = IntegrationsStore.removalPass(["/a"], owes: { _ in false }) { _ in
+        throw CocoaError(.fileWriteNoPermission)
+    }
+    check("…and a path that threw yet owes nothing leaves, its error still reported",
+          threwButGone.remembered == nil && threwButGone.failure != nil)
+
+    // A real prompt command file under a locked folder, through the code removePromptCommands runs.
+    let command = IntegrationsStore.promptCommands[0]
+    let home = tmp.appendingPathComponent("stuck-home", isDirectory: true)
+    let commandFile = IntegrationsStore.promptCommandFile(inHome: home, command: command)
+    try fm.createDirectory(at: commandFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try command.markdown.write(to: commandFile, atomically: true, encoding: .utf8)
+    try lock(commandFile.deletingLastPathComponent(), true)
+    let commandPass = IntegrationsStore.removalPass([commandFile.path], owes: {
+        IntegrationsStore.promptCommandPathOutstanding($0, command: command)
+    }) {
+        try IntegrationsStore.removePromptCommandEveryName(in: URL(fileURLWithPath: $0), command: command)
+    }
+    check("a prompt command that will not delete stays on its receipt",
+          commandPass.remembered == [commandFile.path] && fm.fileExists(atPath: commandFile.path))
+    try lock(commandFile.deletingLastPathComponent(), false)
+
+    // The shim script: an absent one is a removed one, a stuck one throws instead of vanishing.
+    let shimDir = tmp.appendingPathComponent("stuck-shim", isDirectory: true)
+    try fm.createDirectory(at: shimDir, withIntermediateDirectories: true)
+    let shimFile = shimDir.appendingPathComponent("claude")
+    try IntegrationsStore.shimScript(.claude).write(to: shimFile, atomically: true, encoding: .utf8)
+    try lock(shimDir, true)
+    var shimThrew = false
+    do { try IntegrationsStore.removeShimScript(at: shimFile) } catch { shimThrew = true }
+    check("a shim script that will not delete throws and stays", shimThrew && fm.fileExists(atPath: shimFile.path))
+    try lock(shimDir, false)
+    try IntegrationsStore.removeShimScript(at: shimFile)
+    check("…and goes once it can", !fm.fileExists(atPath: shimFile.path))
+    check("an absent shim script is not an error", (try? IntegrationsStore.removeShimScript(at: shimFile)) != nil)
+
+    // The receipt writer itself, aimed at a temporary file.
+    let receipt = tmp.appendingPathComponent("receipts/manifest.json")
+    let stamp = Date(timeIntervalSince1970: 0)
+    IntegrationsStore.writeManifest("claudeCompletion", paths: [stuck.path], to: receipt, now: stamp, version: "9.9")
+    check("the receipt writer records paths, stamp and version",
+          IntegrationsStore.manifestPaths("claudeCompletion", manifest: receipt) == [stuck.path]
+              && ((IntegrationsStore.manifestDocument(receipt)["claudeCompletion"] as? [String: Any])?["appVersion"]
+                  as? String) == "9.9")
+    IntegrationsStore.writeManifest("claudeCompletion", paths: nil, to: receipt, now: stamp, version: "9.9")
+    check("paths nil drops the component",
+          IntegrationsStore.manifestDocument(receipt)["claudeCompletion"] == nil)
+
+    // The three callers, pinned as text: the instance methods write the real receipt, which no
+    // check here may touch, so what they hand `recordManifest` is read off the source.
+    func storeSource(_ name: String) -> String {
+        (try? String(contentsOfFile: "Tally/Stores/\(name)", encoding: .utf8)) ?? ""
+    }
+    let shimText = storeSource("IntegrationsShim.swift")
+    let promptText = storeSource("IntegrationsPromptCommand.swift")
+    check("Remove keeps the completion receipt for what would not delete",
+          installer.contains("recordManifest(Self.completionManifest, paths: pass.remembered)"))
+    check("…and the shim leaves its receipt alone when the script would not delete",
+          shimText.contains("try Self.removeShimScript(at: shim.scriptURL)")
+              && shimText.contains("recordManifest(shim.manifestKey, paths: nil)"))
+    check("…and the three prompt receipts each keep only their failures",
+          promptText.contains("recordManifest(command.commandManifest, paths: commandPass.remembered)")
+              && promptText.contains("recordManifest(command.hookManifest, paths: hookPass.remembered)")
+              && promptText.contains("recordManifest(Self.mcpServerManifest, paths: serverPass.remembered)")
+              && !promptText.contains("paths: nil)\n        // Nothing left to watch"))
 }

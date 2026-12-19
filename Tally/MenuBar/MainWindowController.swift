@@ -48,6 +48,9 @@ final class MainWindowController {
 
     var isWindowVisible: Bool { window?.isVisible == true }
 
+    /// The window itself, for the confirmation probe (`ConfirmProbe`).
+    var hostWindow: NSWindow? { window }
+
     /// Reopen the window at launch if it was up when the app last quit (see `restoreKey`).
     ///
     /// `activating` is the launch's one answer about taking the foreground, passed in rather than
@@ -85,7 +88,21 @@ final class MainWindowController {
         return window.contentTopLeft
     }
 
+    /// Open the dashboard and hand `attach` its window once it is on screen, for a sheet that has
+    /// no window of its own to hang on (a notification's action). A window revealed a turn late
+    /// waits for the reveal, so the sheet never sits on a transparent window.
+    func presentSheet(activating: Bool = true, _ attach: @escaping (NSWindow) -> Void) {
+        show(activating: activating)
+        guard let window else { return }
+        if window.alphaValue < 1, let sizer {
+            sizer.whenSized { attach($0) }
+        } else {
+            attach(window)
+        }
+    }
+
     func close() {
+        CentredAlert.cancel(on: window)
         window?.orderOut(nil)
         UserDefaults.standard.set(false, forKey: Self.restoreKey)
         ActivationPolicy.refresh()
@@ -117,15 +134,21 @@ final class MainWindowController {
         // it the answers to both questions.
         let fromPanel = PinnedPanelController.shared.visibleContentTopLeft
         if let page = PinnedPanelController.shared.visiblePage { surfaceTab.page = page }
-        StatusItemController.unpin()
+        // The narrow edge strip is a companion to the dashboard, not another copy of it.
+        if SettingsStore.shared.pinnedStyle != .edge || !SettingsStore.shared.isUsagePanelPinned {
+            StatusItemController.unpin()
+        }
         if window == nil {
             // Built without a contentViewController: what goes in a window under this contract is
             // a hosting VIEW with no sizing constraints, and that is `SurfaceSizer`'s job for both
             // surfaces. A contentViewController would also size the window from its view's fitting
             // size, which is the second authority all over again.
-            let window = NSWindow(contentRect: .zero,
-                                  styleMask: [.titled, .closable, .miniaturizable],
-                                  backing: .buffered, defer: false)
+            let window = TitleBarDragWindow(contentRect: .zero,
+                                            styleMask: [.titled, .closable, .miniaturizable],
+                                            backing: .buffered, defer: false)
+            // The header row holds the tabs, refresh and update controls, so only its marked
+            // drag areas grab (see `TitleBarDragWindow`); everything else keeps its click.
+            window.grabsOnlyMarkedAreas = true
             window.title = BuildVariant.isDev ? "Tally Dev" : "Tally"   // Mission Control / Window menu name
             window.titleVisibility = .hidden
             // No titlebar strip of its own (B-1253): the content runs up to the window's top edge
@@ -163,16 +186,9 @@ final class MainWindowController {
                     .background(PanelBackdrop(settings: .shared, cornerRadius: nil, skin: true))
             }
             ActivationPolicy.track(window)
-            // A title-bar drag is a carry like the pinned panel's: without this, every frame of it
-            // re-read the height cap and resized the window under the hand (B-1245). Only with the
-            // left button down, so a programmatic move is never mistaken for one.
-            NotificationCenter.default.addObserver(
-                forName: NSWindow.willMoveNotification, object: window, queue: .main
-            ) { _ in
-                MainActor.assumeIsolated {
-                    if NSEvent.pressedMouseButtons & 1 != 0 { PanelDrag.begin() }
-                }
-            }
+            // A title-bar drag is a carry like the pinned panel's (B-1245): `TitleBarDragWindow`
+            // announces it through `PanelDrag.begin()` when the move starts, so the height cap is
+            // not re-read under the hand.
             NotificationCenter.default.addObserver(
                 forName: NSWindow.willCloseNotification, object: window, queue: .main
             ) { _ in

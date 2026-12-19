@@ -22,11 +22,13 @@ private enum LedgerMetrics {
     static func spanWidth(_ bar: CGFloat) -> CGFloat { bar * 3 + gap * 2 }
 }
 
-/// The ink of a printed tightest-window number: the text colour when healthy, the severity colour
-/// otherwise, with amber darkened on a light background (the bar's amber reads weakly as text there).
+/// The ink of a printed tightest-window number: the text colour when healthy, the quiet secondary
+/// when spent, the severity colour otherwise, with amber darkened on a light background (the bar's
+/// amber reads weakly as text there).
 func layoutNumberInk(_ severity: MetricSeverity) -> Color {
     switch severity {
     case .normal: return .primary
+    case .exhausted: return .secondary
     case .warning: return TallyColor.warningInk
     default: return severity.color
     }
@@ -131,13 +133,13 @@ extension PopoverRootView {
             let now = Date()
             // No combined figure (plans with an unpublished multiple, B-4685): an empty bar and a dash.
             let average = pool.combinedAverage
-            let tint = (average.map { MetricSeverity.fromUsedPercent(100 - $0) } ?? .unknown).color
+            let poolSeverity = average.map { MetricSeverity.fromUsedPercent(100 - $0) } ?? .unknown
             HStack(spacing: 6) {
                 Text(UsageLayout.windowName(pool.kind)).foregroundStyle(.secondary).fixedSize()
-                RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(LayoutTint.track)
+                RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(poolSeverity.groove)
                     .frame(width: LedgerMetrics.poolBarWidth(bar), height: LedgerMetrics.barHeight)
                     .overlay(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(tint)
+                        RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(poolSeverity.color)
                             .frame(width: max(1, LedgerMetrics.poolBarWidth(bar) * (average ?? 0) / 100))
                     }
                 Text(verbatim: average.map { "\(Int($0.rounded()))%" } ?? "—").monospacedDigit()
@@ -176,11 +178,11 @@ struct LedgerAccountRow: View {
                 .tallyTooltip(facts.markOwner, detail: facts.identityDetail)
             if present.count == 1, let only = present.first?.metric {
                 LayoutBar(metric: only, length: LedgerMetrics.spanWidth(barWidth),
-                          thickness: LedgerMetrics.barHeight, calmWhenHealthy: true)
+                          thickness: LedgerMetrics.barHeight)
             } else {
                 ForEach(Array(windows.all.enumerated()), id: \.offset) { _, window in
                     LayoutBar(metric: window.metric, length: barWidth,
-                              thickness: LedgerMetrics.barHeight, calmWhenHealthy: true)
+                              thickness: LedgerMetrics.barHeight)
                 }
             }
             number(binding, severity: facts.bindingSeverity)

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/sys", "crates/ffi", "crates/cli", "crates/uniffi-bindgen"]
+members = ["crates/core", "crates/sys", "crates/ffi", "crates/cli", "crates/uniffi-bindgen", "crates/testrun", "crates/integrations", "crates/claude-state", "crates/session-send", "crates/terminal-host", "crates/agent-census", "crates/session-provider", "crates/owner-dialog", "crates/ptycheck", "crates/stackgate", "crates/harness-checks"]
 
 [workspace.package]
 version = "0.1.0"

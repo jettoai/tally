@@ -243,6 +243,76 @@ typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureRes
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_PEER_FACTS_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_PEER_FACTS_METHOD0
+typedef void (*UniffiCallbackInterfaceFfiPeerFactsMethod0)(uint64_t, uint32_t, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_PEER_FACTS_METHOD1
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_PEER_FACTS_METHOD1
+typedef void (*UniffiCallbackInterfaceFfiPeerFactsMethod1)(uint64_t, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_PEER_FACTS_METHOD2
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_PEER_FACTS_METHOD2
+typedef void (*UniffiCallbackInterfaceFfiPeerFactsMethod2)(uint64_t, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_CODEX_CLEARS_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_CODEX_CLEARS_METHOD0
+typedef void (*UniffiCallbackInterfaceFfiCodexClearsMethod0)(uint64_t, int8_t* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_TURN_AROUND_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_TURN_AROUND_METHOD0
+typedef void (*UniffiCallbackInterfaceFfiTurnAroundMethod0)(uint64_t, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_TURN_AROUND_METHOD1
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_TURN_AROUND_METHOD1
+typedef void (*UniffiCallbackInterfaceFfiTurnAroundMethod1)(uint64_t, int8_t* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_TURN_AROUND_METHOD2
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_TURN_AROUND_METHOD2
+typedef void (*UniffiCallbackInterfaceFfiTurnAroundMethod2)(uint64_t, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_WRITE_SINK_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_WRITE_SINK_METHOD0
+typedef void (*UniffiCallbackInterfaceFfiWriteSinkMethod0)(uint64_t, uint64_t, int8_t* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_WRITE_SINK_METHOD1
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_WRITE_SINK_METHOD1
+typedef void (*UniffiCallbackInterfaceFfiWriteSinkMethod1)(uint64_t, RustBuffer, int64_t* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_WRITE_SINK_METHOD2
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_FFI_WRITE_SINK_METHOD2
+typedef void (*UniffiCallbackInterfaceFfiWriteSinkMethod2)(uint64_t, int64_t, int8_t* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_TOKEN_STATS_HOST_METHOD0
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_TOKEN_STATS_HOST_METHOD0
 typedef void (*UniffiCallbackInterfaceTokenStatsHostMethod0)(uint64_t, int64_t, int32_t* _Nonnull, 
@@ -264,6 +334,48 @@ typedef void (*UniffiCallbackInterfaceTokenStatsHostMethod2)(uint64_t, RustBuffe
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_FFI_PEER_FACTS
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_FFI_PEER_FACTS
+typedef struct UniffiVTableCallbackInterfaceFfiPeerFacts {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfaceFfiPeerFactsMethod0 _Nonnull start;
+    UniffiCallbackInterfaceFfiPeerFactsMethod1 _Nonnull conversation;
+    UniffiCallbackInterfaceFfiPeerFactsMethod2 _Nonnull stale;
+} UniffiVTableCallbackInterfaceFfiPeerFacts;
+
+#endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_FFI_CODEX_CLEARS
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_FFI_CODEX_CLEARS
+typedef struct UniffiVTableCallbackInterfaceFfiCodexClears {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfaceFfiCodexClearsMethod0 _Nonnull codexClears;
+} UniffiVTableCallbackInterfaceFfiCodexClears;
+
+#endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_FFI_TURN_AROUND
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_FFI_TURN_AROUND
+typedef struct UniffiVTableCallbackInterfaceFfiTurnAround {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfaceFfiTurnAroundMethod0 _Nonnull window;
+    UniffiCallbackInterfaceFfiTurnAroundMethod1 _Nonnull abandoned;
+    UniffiCallbackInterfaceFfiTurnAroundMethod2 _Nonnull sleep;
+} UniffiVTableCallbackInterfaceFfiTurnAround;
+
+#endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_FFI_WRITE_SINK
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_FFI_WRITE_SINK
+typedef struct UniffiVTableCallbackInterfaceFfiWriteSink {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfaceFfiWriteSinkMethod0 _Nonnull bound;
+    UniffiCallbackInterfaceFfiWriteSinkMethod1 _Nonnull write;
+    UniffiCallbackInterfaceFfiWriteSinkMethod2 _Nonnull waitWritable;
+} UniffiVTableCallbackInterfaceFfiWriteSink;
+
+#endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_TOKEN_STATS_HOST
 #define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_TOKEN_STATS_HOST
 typedef struct UniffiVTableCallbackInterfaceTokenStatsHost {
@@ -274,6 +386,675 @@ typedef struct UniffiVTableCallbackInterfaceTokenStatsHost {
     UniffiCallbackInterfaceTokenStatsHostMethod2 _Nonnull recordLiveWorktrees;
 } UniffiVTableCallbackInterfaceTokenStatsHost;
 
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFIACCOUNTLEDGER
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFIACCOUNTLEDGER
+uint64_t uniffi_tally_ffi_fn_clone_ffiaccountledger(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFIACCOUNTLEDGER
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFIACCOUNTLEDGER
+void uniffi_tally_ffi_fn_free_ffiaccountledger(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CONSTRUCTOR_FFIACCOUNTLEDGER_NEW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CONSTRUCTOR_FFIACCOUNTLEDGER_NEW
+uint64_t uniffi_tally_ffi_fn_constructor_ffiaccountledger_new(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIACCOUNTLEDGER_ACCEPTS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIACCOUNTLEDGER_ACCEPTS
+int8_t uniffi_tally_ffi_fn_method_ffiaccountledger_accepts(uint64_t ptr, RustBuffer account_id, uint64_t observed, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIACCOUNTLEDGER_FINISH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIACCOUNTLEDGER_FINISH
+int8_t uniffi_tally_ffi_fn_method_ffiaccountledger_finish(uint64_t ptr, RustBuffer account_id, uint64_t observed, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIACCOUNTLEDGER_INVALIDATE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIACCOUNTLEDGER_INVALIDATE
+uint64_t uniffi_tally_ffi_fn_method_ffiaccountledger_invalidate(uint64_t ptr, RustBuffer account_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIACCOUNTLEDGER_RETRY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIACCOUNTLEDGER_RETRY
+RustBuffer uniffi_tally_ffi_fn_method_ffiaccountledger_retry(uint64_t ptr, RustBuffer account_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIACCOUNTLEDGER_SNAPSHOT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIACCOUNTLEDGER_SNAPSHOT
+RustBuffer uniffi_tally_ffi_fn_method_ffiaccountledger_snapshot(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFILAUNCHIDENTITY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFILAUNCHIDENTITY
+uint64_t uniffi_tally_ffi_fn_clone_ffilaunchidentity(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFILAUNCHIDENTITY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFILAUNCHIDENTITY
+void uniffi_tally_ffi_fn_free_ffilaunchidentity(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_ATTACH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_ATTACH
+int8_t uniffi_tally_ffi_fn_method_ffilaunchidentity_attach(uint64_t ptr, uint32_t child_pid, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_BLOCKED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_BLOCKED
+int8_t uniffi_tally_ffi_fn_method_ffilaunchidentity_blocked(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_CLOSE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_CLOSE
+void uniffi_tally_ffi_fn_method_ffilaunchidentity_close(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_LEAVE_CONVERSATION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_LEAVE_CONVERSATION
+RustBuffer uniffi_tally_ffi_fn_method_ffilaunchidentity_leave_conversation(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_NOTE_REQUEST
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_NOTE_REQUEST
+void uniffi_tally_ffi_fn_method_ffilaunchidentity_note_request(uint64_t ptr, RustBuffer switch_epoch, RustBuffer model_epoch, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_POLL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_POLL
+RustBuffer uniffi_tally_ffi_fn_method_ffilaunchidentity_poll(uint64_t ptr, RustBuffer statusline_now, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_PUBLISH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_PUBLISH
+int8_t uniffi_tally_ffi_fn_method_ffilaunchidentity_publish(uint64_t ptr, RustBuffer dir, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_RECHECK
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_RECHECK
+RustBuffer uniffi_tally_ffi_fn_method_ffilaunchidentity_recheck(uint64_t ptr, RustBuffer statusline_now, RustBuffer planned, uint64_t latest_token, int8_t cap_active, RustBuffer switch_epoch, RustBuffer model_epoch, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_TAKE_VOIDED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_TAKE_VOIDED
+RustBuffer uniffi_tally_ffi_fn_method_ffilaunchidentity_take_voided(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_CLAUDEWINDOW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_CLAUDEWINDOW
+uint64_t uniffi_tally_ffi_fn_clone_claudewindow(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_CLAUDEWINDOW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_CLAUDEWINDOW
+void uniffi_tally_ffi_fn_free_claudewindow(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CONSTRUCTOR_CLAUDEWINDOW_NEW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CONSTRUCTOR_CLAUDEWINDOW_NEW
+uint64_t uniffi_tally_ffi_fn_constructor_claudewindow_new(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CLAUDEWINDOW_OBSERVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CLAUDEWINDOW_OBSERVE
+RustBuffer uniffi_tally_ffi_fn_method_claudewindow_observe(uint64_t ptr, RustBuffer input, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CLAUDEWINDOW_IDLE_SLEEP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CLAUDEWINDOW_IDLE_SLEEP
+RustBuffer uniffi_tally_ffi_fn_method_claudewindow_idle_sleep(uint64_t ptr, RustBuffer input, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_CODEXIMAGEWATCH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_CODEXIMAGEWATCH
+uint64_t uniffi_tally_ffi_fn_clone_codeximagewatch(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_CODEXIMAGEWATCH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_CODEXIMAGEWATCH
+void uniffi_tally_ffi_fn_free_codeximagewatch(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXIMAGEWATCH_ATTEMPT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXIMAGEWATCH_ATTEMPT
+RustBuffer uniffi_tally_ffi_fn_method_codeximagewatch_attempt(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXIMAGEWATCH_OBSERVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXIMAGEWATCH_OBSERVE
+void uniffi_tally_ffi_fn_method_codeximagewatch_observe(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXIMAGEWATCH_REPLACED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXIMAGEWATCH_REPLACED
+RustBuffer uniffi_tally_ffi_fn_method_codeximagewatch_replaced(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_CODEXWINDOW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_CODEXWINDOW
+uint64_t uniffi_tally_ffi_fn_clone_codexwindow(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_CODEXWINDOW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_CODEXWINDOW
+void uniffi_tally_ffi_fn_free_codexwindow(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CONSTRUCTOR_CODEXWINDOW_NEW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CONSTRUCTOR_CODEXWINDOW_NEW
+uint64_t uniffi_tally_ffi_fn_constructor_codexwindow_new(double launched_at, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_COMMIT_TURN_ENDS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_COMMIT_TURN_ENDS
+int8_t uniffi_tally_ffi_fn_method_codexwindow_commit_turn_ends(uint64_t ptr, RustBuffer input, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_FEED_OUTPUT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_FEED_OUTPUT
+void uniffi_tally_ffi_fn_method_codexwindow_feed_output(uint64_t ptr, uint32_t child_pid, RustBuffer child_start, RustBuffer bytes, int64_t observed_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_FEED_ROLLOUT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_FEED_ROLLOUT
+void uniffi_tally_ffi_fn_method_codexwindow_feed_rollout(uint64_t ptr, uint32_t child_pid, RustBuffer child_start, RustBuffer bytes, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_FRESH_IDLE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_FRESH_IDLE
+int8_t uniffi_tally_ffi_fn_method_codexwindow_fresh_idle(uint64_t ptr, int8_t fresh_launch, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_OBSERVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_OBSERVE
+RustBuffer uniffi_tally_ffi_fn_method_codexwindow_observe(uint64_t ptr, RustBuffer input, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_OSC_AT_BOUNDARY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_OSC_AT_BOUNDARY
+int8_t uniffi_tally_ffi_fn_method_codexwindow_osc_at_boundary(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_RESET_ROLLOUT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_RESET_ROLLOUT
+void uniffi_tally_ffi_fn_method_codexwindow_reset_rollout(uint64_t ptr, uint32_t child_pid, RustBuffer child_start, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_SET_INITIALIZATION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_SET_INITIALIZATION
+void uniffi_tally_ffi_fn_method_codexwindow_set_initialization(uint64_t ptr, RustBuffer prompt, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_TAKE_APPROVALS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_TAKE_APPROVALS
+RustBuffer uniffi_tally_ffi_fn_method_codexwindow_take_approvals(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_CONVERSATIONCLOCK
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_CONVERSATIONCLOCK
+uint64_t uniffi_tally_ffi_fn_clone_conversationclock(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_CONVERSATIONCLOCK
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_CONVERSATIONCLOCK
+void uniffi_tally_ffi_fn_free_conversationclock(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CONSTRUCTOR_CONVERSATIONCLOCK_NEW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CONSTRUCTOR_CONVERSATIONCLOCK_NEW
+uint64_t uniffi_tally_ffi_fn_constructor_conversationclock_new(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CONVERSATIONCLOCK_FEED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CONVERSATIONCLOCK_FEED
+void uniffi_tally_ffi_fn_method_conversationclock_feed(uint64_t ptr, RustBuffer lines, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CONVERSATIONCLOCK_LAST_AT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CONVERSATIONCLOCK_LAST_AT
+RustBuffer uniffi_tally_ffi_fn_method_conversationclock_last_at(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFIINTERRUPTREPORT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFIINTERRUPTREPORT
+uint64_t uniffi_tally_ffi_fn_clone_ffiinterruptreport(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFIINTERRUPTREPORT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFIINTERRUPTREPORT
+void uniffi_tally_ffi_fn_free_ffiinterruptreport(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIINTERRUPTREPORT_EXIT_CODE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIINTERRUPTREPORT_EXIT_CODE
+int32_t uniffi_tally_ffi_fn_method_ffiinterruptreport_exit_code(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIINTERRUPTREPORT_JSON
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIINTERRUPTREPORT_JSON
+RustBuffer uniffi_tally_ffi_fn_method_ffiinterruptreport_json(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIINTERRUPTREPORT_SENTENCE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIINTERRUPTREPORT_SENTENCE
+RustBuffer uniffi_tally_ffi_fn_method_ffiinterruptreport_sentence(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFIINTERRUPTRUN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFIINTERRUPTRUN
+uint64_t uniffi_tally_ffi_fn_clone_ffiinterruptrun(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFIINTERRUPTRUN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFIINTERRUPTRUN
+void uniffi_tally_ffi_fn_free_ffiinterruptrun(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIINTERRUPTRUN_POLL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIINTERRUPTRUN_POLL
+RustBuffer uniffi_tally_ffi_fn_method_ffiinterruptrun_poll(uint64_t ptr, int8_t alive, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_SESSIONWAITNOTIFIER
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_SESSIONWAITNOTIFIER
+uint64_t uniffi_tally_ffi_fn_clone_sessionwaitnotifier(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_SESSIONWAITNOTIFIER
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_SESSIONWAITNOTIFIER
+void uniffi_tally_ffi_fn_free_sessionwaitnotifier(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CONSTRUCTOR_SESSIONWAITNOTIFIER_NEW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CONSTRUCTOR_SESSIONWAITNOTIFIER_NEW
+uint64_t uniffi_tally_ffi_fn_constructor_sessionwaitnotifier_new(int64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_SESSIONWAITNOTIFIER_POLL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_SESSIONWAITNOTIFIER_POLL
+RustBuffer uniffi_tally_ffi_fn_method_sessionwaitnotifier_poll(uint64_t ptr, RustBuffer spool_path, int64_t now_ms, int64_t hold_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFIPENDINGREMOVALS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFIPENDINGREMOVALS
+uint64_t uniffi_tally_ffi_fn_clone_ffipendingremovals(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFIPENDINGREMOVALS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFIPENDINGREMOVALS
+void uniffi_tally_ffi_fn_free_ffipendingremovals(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CONSTRUCTOR_FFIPENDINGREMOVALS_NEW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CONSTRUCTOR_FFIPENDINGREMOVALS_NEW
+uint64_t uniffi_tally_ffi_fn_constructor_ffipendingremovals_new(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPENDINGREMOVALS_ACCEPT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPENDINGREMOVALS_ACCEPT
+RustBuffer uniffi_tally_ffi_fn_method_ffipendingremovals_accept(uint64_t ptr, RustBuffer account_id, uint64_t now_ms, uint64_t window_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPENDINGREMOVALS_DUE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPENDINGREMOVALS_DUE
+RustBuffer uniffi_tally_ffi_fn_method_ffipendingremovals_due(uint64_t ptr, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPENDINGREMOVALS_EXPIRE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPENDINGREMOVALS_EXPIRE
+int8_t uniffi_tally_ffi_fn_method_ffipendingremovals_expire(uint64_t ptr, uint64_t ticket, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPENDINGREMOVALS_FINISH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPENDINGREMOVALS_FINISH
+RustBuffer uniffi_tally_ffi_fn_method_ffipendingremovals_finish(uint64_t ptr, uint64_t ticket, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPENDINGREMOVALS_FLUSH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPENDINGREMOVALS_FLUSH
+RustBuffer uniffi_tally_ffi_fn_method_ffipendingremovals_flush(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPENDINGREMOVALS_IS_HIDDEN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPENDINGREMOVALS_IS_HIDDEN
+int8_t uniffi_tally_ffi_fn_method_ffipendingremovals_is_hidden(uint64_t ptr, RustBuffer account_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPENDINGREMOVALS_REMAINING_MS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPENDINGREMOVALS_REMAINING_MS
+RustBuffer uniffi_tally_ffi_fn_method_ffipendingremovals_remaining_ms(uint64_t ptr, uint64_t ticket, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPENDINGREMOVALS_UNDO
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPENDINGREMOVALS_UNDO
+int8_t uniffi_tally_ffi_fn_method_ffipendingremovals_undo(uint64_t ptr, uint64_t ticket, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFIPEERFACTS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFIPEERFACTS
+uint64_t uniffi_tally_ffi_fn_clone_ffipeerfacts(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFIPEERFACTS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFIPEERFACTS
+void uniffi_tally_ffi_fn_free_ffipeerfacts(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_INIT_CALLBACK_VTABLE_FFIPEERFACTS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_INIT_CALLBACK_VTABLE_FFIPEERFACTS
+void uniffi_tally_ffi_fn_init_callback_vtable_ffipeerfacts(const UniffiVTableCallbackInterfaceFfiPeerFacts* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPEERFACTS_START
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPEERFACTS_START
+RustBuffer uniffi_tally_ffi_fn_method_ffipeerfacts_start(uint64_t ptr, uint32_t pid, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPEERFACTS_CONVERSATION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPEERFACTS_CONVERSATION
+RustBuffer uniffi_tally_ffi_fn_method_ffipeerfacts_conversation(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPEERFACTS_STALE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIPEERFACTS_STALE
+RustBuffer uniffi_tally_ffi_fn_method_ffipeerfacts_stale(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFICODEXCLEARS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFICODEXCLEARS
+uint64_t uniffi_tally_ffi_fn_clone_fficodexclears(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFICODEXCLEARS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFICODEXCLEARS
+void uniffi_tally_ffi_fn_free_fficodexclears(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_INIT_CALLBACK_VTABLE_FFICODEXCLEARS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_INIT_CALLBACK_VTABLE_FFICODEXCLEARS
+void uniffi_tally_ffi_fn_init_callback_vtable_fficodexclears(const UniffiVTableCallbackInterfaceFfiCodexClears* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFICODEXCLEARS_CODEX_CLEARS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFICODEXCLEARS_CODEX_CLEARS
+int8_t uniffi_tally_ffi_fn_method_fficodexclears_codex_clears(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFISENDWAIT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFISENDWAIT
+uint64_t uniffi_tally_ffi_fn_clone_ffisendwait(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFISENDWAIT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFISENDWAIT
+void uniffi_tally_ffi_fn_free_ffisendwait(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISENDWAIT_AWAIT_TYPED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISENDWAIT_AWAIT_TYPED
+uint64_t uniffi_tally_ffi_fn_method_ffisendwait_await_typed(uint64_t ptr, RustBuffer pin, RustBuffer receipt, uint64_t around, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISENDWAIT_DEADLINE_MS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISENDWAIT_DEADLINE_MS
+int64_t uniffi_tally_ffi_fn_method_ffisendwait_deadline_ms(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISENDWAIT_LINE_END
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISENDWAIT_LINE_END
+uint64_t uniffi_tally_ffi_fn_method_ffisendwait_line_end(uint64_t ptr, RustBuffer end, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISENDWAIT_WANT_RESULT_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISENDWAIT_WANT_RESULT_TEXT
+void uniffi_tally_ffi_fn_method_ffisendwait_want_result_text(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFITURNAROUND
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFITURNAROUND
+uint64_t uniffi_tally_ffi_fn_clone_ffiturnaround(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFITURNAROUND
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFITURNAROUND
+void uniffi_tally_ffi_fn_free_ffiturnaround(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_INIT_CALLBACK_VTABLE_FFITURNAROUND
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_INIT_CALLBACK_VTABLE_FFITURNAROUND
+void uniffi_tally_ffi_fn_init_callback_vtable_ffiturnaround(const UniffiVTableCallbackInterfaceFfiTurnAround* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFITURNAROUND_WINDOW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFITURNAROUND_WINDOW
+RustBuffer uniffi_tally_ffi_fn_method_ffiturnaround_window(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFITURNAROUND_ABANDONED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFITURNAROUND_ABANDONED
+int8_t uniffi_tally_ffi_fn_method_ffiturnaround_abandoned(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFITURNAROUND_SLEEP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFITURNAROUND_SLEEP
+void uniffi_tally_ffi_fn_method_ffiturnaround_sleep(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFIWAITSLOT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFIWAITSLOT
+uint64_t uniffi_tally_ffi_fn_clone_ffiwaitslot(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFIWAITSLOT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFIWAITSLOT
+void uniffi_tally_ffi_fn_free_ffiwaitslot(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFIRESOLVEDWINDOW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFIRESOLVEDWINDOW
+uint64_t uniffi_tally_ffi_fn_clone_ffiresolvedwindow(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFIRESOLVEDWINDOW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFIRESOLVEDWINDOW
+void uniffi_tally_ffi_fn_free_ffiresolvedwindow(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIRESOLVEDWINDOW_CONVERSATION_ID
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIRESOLVEDWINDOW_CONVERSATION_ID
+RustBuffer uniffi_tally_ffi_fn_method_ffiresolvedwindow_conversation_id(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIRESOLVEDWINDOW_LISTED_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIRESOLVEDWINDOW_LISTED_TARGET
+RustBuffer uniffi_tally_ffi_fn_method_ffiresolvedwindow_listed_target(uint64_t ptr, RustBuffer candidates, RustBuffer self_supervisor, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIRESOLVEDWINDOW_PIN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIRESOLVEDWINDOW_PIN
+RustBuffer uniffi_tally_ffi_fn_method_ffiresolvedwindow_pin(uint64_t ptr, int64_t now_ms, int64_t life_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIRESOLVEDWINDOW_SUPERVISOR_PID
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIRESOLVEDWINDOW_SUPERVISOR_PID
+uint32_t uniffi_tally_ffi_fn_method_ffiresolvedwindow_supervisor_pid(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIRESOLVEDWINDOW_SUPERVISOR_START
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIRESOLVEDWINDOW_SUPERVISOR_START
+RustBuffer uniffi_tally_ffi_fn_method_ffiresolvedwindow_supervisor_start(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIRESOLVEDWINDOW_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIRESOLVEDWINDOW_TARGET
+RustBuffer uniffi_tally_ffi_fn_method_ffiresolvedwindow_target(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFISENDCOMPLETION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFISENDCOMPLETION
+uint64_t uniffi_tally_ffi_fn_clone_ffisendcompletion(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFISENDCOMPLETION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFISENDCOMPLETION
+void uniffi_tally_ffi_fn_free_ffisendcompletion(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISENDCOMPLETION_EXIT_CODE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISENDCOMPLETION_EXIT_CODE
+int32_t uniffi_tally_ffi_fn_method_ffisendcompletion_exit_code(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISENDCOMPLETION_MARK_CONSUMED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISENDCOMPLETION_MARK_CONSUMED
+int8_t uniffi_tally_ffi_fn_method_ffisendcompletion_mark_consumed(uint64_t ptr, RustBuffer state_dir, uint32_t supervisor_pid, RustBuffer supervisor_start, RustBuffer conversation_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISENDCOMPLETION_SENTENCE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISENDCOMPLETION_SENTENCE
+RustBuffer uniffi_tally_ffi_fn_method_ffisendcompletion_sentence(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISENDCOMPLETION_STATE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISENDCOMPLETION_STATE
+RustBuffer uniffi_tally_ffi_fn_method_ffisendcompletion_state(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFISLOTCLAIM
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFISLOTCLAIM
+uint64_t uniffi_tally_ffi_fn_clone_ffislotclaim(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFISLOTCLAIM
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFISLOTCLAIM
+void uniffi_tally_ffi_fn_free_ffislotclaim(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISLOTCLAIM_ABORT_WRITE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISLOTCLAIM_ABORT_WRITE
+void uniffi_tally_ffi_fn_method_ffislotclaim_abort_write(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISLOTCLAIM_BEGIN_WRITE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISLOTCLAIM_BEGIN_WRITE
+RustBuffer uniffi_tally_ffi_fn_method_ffislotclaim_begin_write(uint64_t ptr, int64_t deadline_ms, int64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISLOTCLAIM_BYTES
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISLOTCLAIM_BYTES
+RustBuffer uniffi_tally_ffi_fn_method_ffislotclaim_bytes(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISLOTCLAIM_REPORT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFISLOTCLAIM_REPORT
+RustBuffer uniffi_tally_ffi_fn_method_ffislotclaim_report(uint64_t ptr, RustBuffer answer, int8_t wrote, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFITESTCLOCK
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFITESTCLOCK
+uint64_t uniffi_tally_ffi_fn_clone_ffitestclock(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFITESTCLOCK
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFITESTCLOCK
+void uniffi_tally_ffi_fn_free_ffitestclock(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFITESTCLOCK_NOW_MS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFITESTCLOCK_NOW_MS
+int64_t uniffi_tally_ffi_fn_method_ffitestclock_now_ms(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFITESTCLOCK_PERMIT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFITESTCLOCK_PERMIT
+uint64_t uniffi_tally_ffi_fn_method_ffitestclock_permit(uint64_t ptr, int64_t window_ms, uint32_t expire_at_gate, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFITESTCLOCK_SET_MS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFITESTCLOCK_SET_MS
+void uniffi_tally_ffi_fn_method_ffitestclock_set_ms(uint64_t ptr, int64_t ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFIWRITEPERMIT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFIWRITEPERMIT
+uint64_t uniffi_tally_ffi_fn_clone_ffiwritepermit(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFIWRITEPERMIT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFIWRITEPERMIT
+void uniffi_tally_ffi_fn_free_ffiwritepermit(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIWRITEPERMIT_BYTES_OUT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIWRITEPERMIT_BYTES_OUT
+uint64_t uniffi_tally_ffi_fn_method_ffiwritepermit_bytes_out(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIWRITEPERMIT_CHECK
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIWRITEPERMIT_CHECK
+int8_t uniffi_tally_ffi_fn_method_ffiwritepermit_check(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIWRITEPERMIT_PASTED_WHOLE_NOT_RETURNED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIWRITEPERMIT_PASTED_WHOLE_NOT_RETURNED
+int8_t uniffi_tally_ffi_fn_method_ffiwritepermit_pasted_whole_not_returned(uint64_t ptr, uint64_t payload, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIWRITEPERMIT_REMAINING_MS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIWRITEPERMIT_REMAINING_MS
+int64_t uniffi_tally_ffi_fn_method_ffiwritepermit_remaining_ms(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIWRITEPERMIT_RETURN_AT_MS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIWRITEPERMIT_RETURN_AT_MS
+RustBuffer uniffi_tally_ffi_fn_method_ffiwritepermit_return_at_ms(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIWRITEPERMIT_STATE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIWRITEPERMIT_STATE
+RustBuffer uniffi_tally_ffi_fn_method_ffiwritepermit_state(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIWRITEPERMIT_WRITE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIWRITEPERMIT_WRITE
+RustBuffer uniffi_tally_ffi_fn_method_ffiwritepermit_write(uint64_t ptr, RustBuffer op, RustBuffer bytes, uint64_t sink, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFIWRITESINK
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFIWRITESINK
+uint64_t uniffi_tally_ffi_fn_clone_ffiwritesink(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFIWRITESINK
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFIWRITESINK
+void uniffi_tally_ffi_fn_free_ffiwritesink(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_INIT_CALLBACK_VTABLE_FFIWRITESINK
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_INIT_CALLBACK_VTABLE_FFIWRITESINK
+void uniffi_tally_ffi_fn_init_callback_vtable_ffiwritesink(const UniffiVTableCallbackInterfaceFfiWriteSink* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIWRITESINK_BOUND
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIWRITESINK_BOUND
+int8_t uniffi_tally_ffi_fn_method_ffiwritesink_bound(uint64_t ptr, uint64_t written, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIWRITESINK_WRITE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIWRITESINK_WRITE
+int64_t uniffi_tally_ffi_fn_method_ffiwritesink_write(uint64_t ptr, RustBuffer bytes, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIWRITESINK_WAIT_WRITABLE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIWRITESINK_WAIT_WRITABLE
+int8_t uniffi_tally_ffi_fn_method_ffiwritesink_wait_writable(uint64_t ptr, int64_t max_ms, RustCallStatus *_Nonnull out_status
+);
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_TOKENPROJECTMAPCORE
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_TOKENPROJECTMAPCORE
@@ -346,6 +1127,545 @@ RustBuffer uniffi_tally_ffi_fn_method_tokenstatshost_load_worktree_origins(uint6
 void uniffi_tally_ffi_fn_method_tokenstatshost_record_live_worktrees(uint64_t ptr, RustBuffer folds, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_FIRST_READS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_FIRST_READS
+RustBuffer uniffi_tally_ffi_fn_func_account_first_reads(RustBuffer before, RustBuffer after, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_ID_FOR_HOME
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_ID_FOR_HOME
+RustBuffer uniffi_tally_ffi_fn_func_account_id_for_home(RustBuffer provider_id, RustBuffer home_name, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_LABEL_ARCHIVE_ON_REMOVAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_LABEL_ARCHIVE_ON_REMOVAL
+RustBuffer uniffi_tally_ffi_fn_func_account_label_archive_on_removal(RustBuffer archive, RustBuffer provider_id, RustBuffer home, RustBuffer label, RustBuffer default_label, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_LABEL_RESTORE_ON_DISCOVERY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_LABEL_RESTORE_ON_DISCOVERY
+RustBuffer uniffi_tally_ffi_fn_func_account_label_restore_on_discovery(RustBuffer archive, RustBuffer provider_id, RustBuffer home, RustBuffer current, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_LANDING
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_LANDING
+RustBuffer uniffi_tally_ffi_fn_func_account_landing(RustBuffer provider_id, RustBuffer target_path_key, RustBuffer roster, int8_t duplicate, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_PUBLISH_MEMORY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_PUBLISH_MEMORY
+int8_t uniffi_tally_ffi_fn_func_account_publish_memory(int8_t had_accounts, uint64_t listed, uint64_t dropped_by_ledger, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_READ_APPLY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_READ_APPLY
+RustBuffer uniffi_tally_ffi_fn_func_account_read_apply(RustBuffer phase, RustBuffer event, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_READ_AVAILABILITY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_READ_AVAILABILITY
+RustBuffer uniffi_tally_ffi_fn_func_account_read_availability(RustBuffer facts, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_RENEWAL_APPLY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_RENEWAL_APPLY
+RustBuffer uniffi_tally_ffi_fn_func_account_renewal_apply(RustBuffer state, RustBuffer event, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_RENEWAL_AVAILABILITY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_RENEWAL_AVAILABILITY
+RustBuffer uniffi_tally_ffi_fn_func_account_renewal_availability(RustBuffer state, RustBuffer facts, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_RENEWAL_INITIAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_RENEWAL_INITIAL
+RustBuffer uniffi_tally_ffi_fn_func_account_renewal_initial(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_ROW_PHASE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_ROW_PHASE
+RustBuffer uniffi_tally_ffi_fn_func_account_row_phase(RustBuffer facts, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_SETTINGS_SLOTS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_SETTINGS_SLOTS
+RustBuffer uniffi_tally_ffi_fn_func_account_settings_slots(RustBuffer accounts, RustBuffer pending_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_SNAPSHOT_MAY_PUBLISH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_SNAPSHOT_MAY_PUBLISH
+int8_t uniffi_tally_ffi_fn_func_account_snapshot_may_publish(int8_t unshipped_build, int8_t demo, int8_t had_accounts, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_TRANSITIONS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_TRANSITIONS
+RustBuffer uniffi_tally_ffi_fn_func_account_transitions(RustBuffer before, RustBuffer after, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_NO_SUBSCRIPTION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_NO_SUBSCRIPTION
+int8_t uniffi_tally_ffi_fn_func_claude_no_subscription(RustBuffer billing_type, int8_t exited_cleanly, uint32_t window_count, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_AGENT_CENSUS_RUN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_AGENT_CENSUS_RUN
+RustBuffer uniffi_tally_ffi_fn_func_agent_census_run(RustBuffer supervisors, RustBuffer account_ids, RustBuffer home, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_DIRECT_SELF
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_DIRECT_SELF
+RustBuffer uniffi_tally_ffi_fn_func_session_direct_self(uint32_t caller_pid, RustBuffer provider, RustBuffer supervisor_pid, RustBuffer child_pid, RustBuffer home, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_START_PLAN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_START_PLAN
+RustBuffer uniffi_tally_ffi_fn_func_start_plan(RustBuffer path_var, RustBuffer args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_AUTOMATION_DELIVER
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_AUTOMATION_DELIVER
+int8_t uniffi_tally_ffi_fn_func_automation_deliver(RustBuffer home, RustBuffer kind, RustBuffer fields, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_CURRENT_READ
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_CURRENT_READ
+RustBuffer uniffi_tally_ffi_fn_func_claude_current_read(RustBuffer dir, uint32_t supervisor_pid, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_LAUNCH_PREPARE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_LAUNCH_PREPARE
+RustBuffer uniffi_tally_ffi_fn_func_claude_launch_prepare(RustBuffer exe, RustBuffer base, RustBuffer cwd, RustBuffer config_home, uint32_t max_between, RustBuffer args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_SESSION_HOOK_REPORT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_SESSION_HOOK_REPORT
+RustBuffer uniffi_tally_ffi_fn_func_claude_session_hook_report(RustBuffer input, RustBuffer nonce, RustBuffer socket, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_COMPOSER_DRAFT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_COMPOSER_DRAFT
+RustBuffer uniffi_tally_ffi_fn_func_claude_composer_draft(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_COMPOSER_FRAME
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_COMPOSER_FRAME
+RustBuffer uniffi_tally_ffi_fn_func_claude_composer_frame(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_COMPOSER_READ
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_COMPOSER_READ
+RustBuffer uniffi_tally_ffi_fn_func_claude_composer_read(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_TURN_PROGRESS_COMMIT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_TURN_PROGRESS_COMMIT
+int8_t uniffi_tally_ffi_fn_func_claude_turn_progress_commit(RustBuffer state_dir, uint32_t supervisor_pid, RustBuffer supervisor_start, RustBuffer ends, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_WALL_OFFER
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_WALL_OFFER
+RustBuffer uniffi_tally_ffi_fn_func_claude_wall_offer(double at, RustBuffer dialog_at, RustBuffer pending_at, RustBuffer bound, int32_t child, RustBuffer answered_at, double now, double life, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_TASKS_PUBLISH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_TASKS_PUBLISH
+int8_t uniffi_tally_ffi_fn_func_claude_tasks_publish(RustBuffer state_dir, uint32_t supervisor_pid, RustBuffer supervisor_start, uint64_t window, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_LINEAGE_CLAIM_PARENT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_LINEAGE_CLAIM_PARENT
+RustBuffer uniffi_tally_ffi_fn_func_lineage_claim_parent(RustBuffer state_dir, uint32_t supervisor_pid, RustBuffer owner, RustBuffer env_pid, RustBuffer env_start, RustBuffer env_pid_live_start, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_IMAGE_WATCH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_IMAGE_WATCH
+RustBuffer uniffi_tally_ffi_fn_func_codex_image_watch(RustBuffer entry, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_KEYMAP_STATE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_KEYMAP_STATE
+RustBuffer uniffi_tally_ffi_fn_func_codex_keymap_state(RustBuffer argv, RustBuffer home, RustBuffer directories, RustBuffer system_files, RustBuffer managed_markers, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_LAUNCH_ARGS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_LAUNCH_ARGS
+RustBuffer uniffi_tally_ffi_fn_func_codex_launch_args(RustBuffer args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_PROGRESS_RETAINED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_PROGRESS_RETAINED
+int8_t uniffi_tally_ffi_fn_func_codex_progress_retained(int8_t image_start, int8_t handoff, int8_t update, RustBuffer reopen, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_RESTART_ARGS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_RESTART_ARGS
+RustBuffer uniffi_tally_ffi_fn_func_codex_restart_args(RustBuffer args, RustBuffer thread, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_RESTART_ARGS_WITHOUT_UPDATE_CHECK
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_RESTART_ARGS_WITHOUT_UPDATE_CHECK
+RustBuffer uniffi_tally_ffi_fn_func_codex_restart_args_without_update_check(RustBuffer args, RustBuffer thread, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_RUNNING_VERSION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_RUNNING_VERSION
+RustBuffer uniffi_tally_ffi_fn_func_codex_running_version(RustBuffer output, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_RUNNING_VERSION_PERMITS_INTERRUPT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_RUNNING_VERSION_PERMITS_INTERRUPT
+int8_t uniffi_tally_ffi_fn_func_codex_running_version_permits_interrupt(RustBuffer version, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_SELF_UPDATE_QUIET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_SELF_UPDATE_QUIET
+int8_t uniffi_tally_ffi_fn_func_codex_self_update_quiet(int8_t idle_ready, int8_t first_idle, int8_t osc_at_boundary, int8_t gate_open, int8_t bound, int8_t fresh_composer, int8_t saw_human_input, double idle_for, double keyboard_quiet_for, double bar, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_PROGRESS_CLEAR_ON_EXIT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_PROGRESS_CLEAR_ON_EXIT
+void uniffi_tally_ffi_fn_func_progress_clear_on_exit(RustBuffer state_dir, uint32_t supervisor_pid, RustBuffer reopen, RustBuffer provider, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_PIN_CLEAR
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_PIN_CLEAR
+RustBuffer uniffi_tally_ffi_fn_func_conversation_pin_clear(RustBuffer dir, RustBuffer provider, RustBuffer cwd, RustBuffer conversation, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_PIN_HAS_REQUEST
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_PIN_HAS_REQUEST
+int8_t uniffi_tally_ffi_fn_func_conversation_pin_has_request(RustBuffer dir, RustBuffer provider, RustBuffer cwd, RustBuffer request, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_PIN_JUDGE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_PIN_JUDGE
+RustBuffer uniffi_tally_ffi_fn_func_conversation_pin_judge(RustBuffer dir, RustBuffer provider, RustBuffer cwd, RustBuffer conversation, int8_t in_snapshot, int8_t home_on_disk, int8_t signed_out, RustBuffer state_file, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_PIN_LOAD
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_PIN_LOAD
+RustBuffer uniffi_tally_ffi_fn_func_conversation_pin_load(RustBuffer dir, RustBuffer provider, RustBuffer cwd, RustBuffer conversation, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_PIN_SAVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_PIN_SAVE
+RustBuffer uniffi_tally_ffi_fn_func_conversation_pin_save(RustBuffer dir, RustBuffer provider, RustBuffer cwd, RustBuffer conversation, RustBuffer account, RustBuffer state_file, RustBuffer request, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_PIN_SAVE_FOR_HANDOFF
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_PIN_SAVE_FOR_HANDOFF
+RustBuffer uniffi_tally_ffi_fn_func_conversation_pin_save_for_handoff(RustBuffer dir, RustBuffer provider, RustBuffer cwd, RustBuffer conversation, RustBuffer account, RustBuffer state_file, RustBuffer request, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_PIN_WITHDRAW_IF_NOT_CARRIED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_PIN_WITHDRAW_IF_NOT_CARRIED
+RustBuffer uniffi_tally_ffi_fn_func_conversation_pin_withdraw_if_not_carried(RustBuffer dir, RustBuffer write, RustBuffer after, int8_t opened_other, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_EDGE_CARD_LAYOUT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_EDGE_CARD_LAYOUT
+RustBuffer uniffi_tally_ffi_fn_func_edge_card_layout(RustBuffer i, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_EDGE_HOVER_STEP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_EDGE_HOVER_STEP
+RustBuffer uniffi_tally_ffi_fn_func_edge_hover_step(RustBuffer state, RustBuffer event, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_EDGE_MAX_LINES
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_EDGE_MAX_LINES
+uint32_t uniffi_tally_ffi_fn_func_edge_max_lines(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_EDGE_ORIGIN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_EDGE_ORIGIN
+RustBuffer uniffi_tally_ffi_fn_func_edge_origin(double right, double bottom, double height, double window_width, double window_height, double centre_from_top, double fraction, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_EDGE_PLAN_ROWS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_EDGE_PLAN_ROWS
+RustBuffer uniffi_tally_ffi_fn_func_edge_plan_rows(RustBuffer rows, uint32_t room, int8_t show_used, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_EDGE_RING
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_EDGE_RING
+RustBuffer uniffi_tally_ffi_fn_func_edge_ring(RustBuffer members, int8_t runs_dry, int8_t weights_unknown, int8_t show_used, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_EDGE_SNAP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_EDGE_SNAP
+RustBuffer uniffi_tally_ffi_fn_func_edge_snap(double x, double y, double width, double height, RustBuffer previous, int8_t release, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_ELIGIBILITY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_ELIGIBILITY
+RustBuffer uniffi_tally_ffi_fn_func_account_eligibility(RustBuffer facts, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_ELIGIBILITY_NAME
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_ELIGIBILITY_NAME
+RustBuffer uniffi_tally_ffi_fn_func_account_eligibility_name(RustBuffer value, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_ELIGIBILITY_PARSE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_ELIGIBILITY_PARSE
+RustBuffer uniffi_tally_ffi_fn_func_account_eligibility_parse(RustBuffer word, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_RESOLVE_NAME
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_RESOLVE_NAME
+RustBuffer uniffi_tally_ffi_fn_func_account_resolve_name(RustBuffer query, RustBuffer roster, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_REVISION_SEED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_REVISION_SEED
+uint64_t uniffi_tally_ffi_fn_func_account_revision_seed(RustBuffer snapshot, RustBuffer state, uint64_t clock_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_REVISIONS_AGREE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_REVISIONS_AGREE
+int8_t uniffi_tally_ffi_fn_func_account_revisions_agree(RustBuffer snapshot, RustBuffer state, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_REVOKED_REASON
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_REVOKED_REASON
+RustBuffer uniffi_tally_ffi_fn_func_account_revoked_reason(RustBuffer id, RustBuffer home, RustBuffer open_homes, RustBuffer list, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_STATE_NEEDS_CATCH_UP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_STATE_NEEDS_CATCH_UP
+int8_t uniffi_tally_ffi_fn_func_account_state_needs_catch_up(RustBuffer state, uint64_t seed, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INBOX_IS_EXPIRED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INBOX_IS_EXPIRED
+int8_t uniffi_tally_ffi_fn_func_inbox_is_expired(double created_at, double now, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INBOX_PROMPT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INBOX_PROMPT
+RustBuffer uniffi_tally_ffi_fn_func_inbox_prompt(uint32_t count, RustBuffer provider, RustBuffer root, RustBuffer project, RustBuffer oldest_home, RustBuffer oldest_id, RustBuffer owner, int8_t stop, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_BEGIN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_BEGIN
+uint64_t uniffi_tally_ffi_fn_func_interrupt_begin(RustBuffer request_id, RustBuffer answer, RustBuffer target_row, RustBuffer record_path, uint32_t timeout_secs, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_DISPATCH_REFUSED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_DISPATCH_REFUSED
+RustBuffer uniffi_tally_ffi_fn_func_interrupt_dispatch_refused(RustBuffer request_id, RustBuffer state, RustBuffer reason, RustBuffer turn_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_DISPATCH_SENT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_DISPATCH_SENT
+RustBuffer uniffi_tally_ffi_fn_func_interrupt_dispatch_sent(RustBuffer request_id, RustBuffer turn_id, uint64_t cursor, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_DISPATCH_SENT_CODEX
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_DISPATCH_SENT_CODEX
+RustBuffer uniffi_tally_ffi_fn_func_interrupt_dispatch_sent_codex(RustBuffer request_id, RustBuffer turn_id, uint64_t cursor, RustBuffer thread, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_ERROR_REPORT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_ERROR_REPORT
+uint64_t uniffi_tally_ffi_fn_func_interrupt_error_report(RustBuffer kind, RustBuffer message, RustBuffer target_row, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_GATE_AFTER_BEGIN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_GATE_AFTER_BEGIN
+RustBuffer uniffi_tally_ffi_fn_func_interrupt_gate_after_begin(RustBuffer refusal_of, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_GATE_AFTER_PRESS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_GATE_AFTER_PRESS
+RustBuffer uniffi_tally_ffi_fn_func_interrupt_gate_after_press(RustBuffer provider_of, RustBuffer pressed, int8_t pin_refused, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_GATE_NEXT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_GATE_NEXT
+RustBuffer uniffi_tally_ffi_fn_func_interrupt_gate_next(RustBuffer provider_of, RustBuffer facts, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_LIMITS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_LIMITS
+RustBuffer uniffi_tally_ffi_fn_func_interrupt_limits(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_NO_ANSWER_REPORT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_NO_ANSWER_REPORT
+uint64_t uniffi_tally_ffi_fn_func_interrupt_no_answer_report(RustBuffer request_id, RustBuffer target_row, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_PARSE_ARGS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_PARSE_ARGS
+RustBuffer uniffi_tally_ffi_fn_func_interrupt_parse_args(RustBuffer args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_PREPARE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_PREPARE
+RustBuffer uniffi_tally_ffi_fn_func_interrupt_prepare(RustBuffer record_path, RustBuffer expect_turn, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_PREPARE_CODEX
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_PREPARE_CODEX
+RustBuffer uniffi_tally_ffi_fn_func_interrupt_prepare_codex(RustBuffer record_path, RustBuffer expect_turn, RustBuffer thread, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_REFUSAL_REPORT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_REFUSAL_REPORT
+uint64_t uniffi_tally_ffi_fn_func_interrupt_refusal_report(RustBuffer refusal, RustBuffer target_row, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_REFUSED_REPORT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_REFUSED_REPORT
+uint64_t uniffi_tally_ffi_fn_func_interrupt_refused_report(RustBuffer request_id, RustBuffer target_row, RustBuffer state, RustBuffer reason, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_REQUEST_MAKE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_REQUEST_MAKE
+RustBuffer uniffi_tally_ffi_fn_func_interrupt_request_make(RustBuffer pin, RustBuffer expect_turn, uint32_t timeout_secs, int64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_REQUEST_PARSE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_REQUEST_PARSE
+RustBuffer uniffi_tally_ffi_fn_func_interrupt_request_parse(RustBuffer bytes, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_REQUEST_SUPPORT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_REQUEST_SUPPORT
+RustBuffer uniffi_tally_ffi_fn_func_interrupt_request_support(RustBuffer provider, RustBuffer state_dir, uint32_t supervisor_pid, RustBuffer supervisor_start, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_RESULT_NAME
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_INTERRUPT_RESULT_NAME
+RustBuffer uniffi_tally_ffi_fn_func_interrupt_result_name(RustBuffer request_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_LAST_RAN_CHOOSE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_LAST_RAN_CHOOSE
+RustBuffer uniffi_tally_ffi_fn_func_conversation_last_ran_choose(RustBuffer dir, RustBuffer provider, RustBuffer cwd, RustBuffer conversation, RustBuffer higher, int8_t in_snapshot, int8_t home_on_disk, int8_t signed_out, RustBuffer eligibility, int8_t capped, RustBuffer state_file, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_LAST_RAN_FORGET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_LAST_RAN_FORGET
+RustBuffer uniffi_tally_ffi_fn_func_conversation_last_ran_forget(RustBuffer dir, RustBuffer provider, RustBuffer cwd, RustBuffer conversation, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_LAST_RAN_LOAD
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_LAST_RAN_LOAD
+RustBuffer uniffi_tally_ffi_fn_func_conversation_last_ran_load(RustBuffer dir, RustBuffer provider, RustBuffer cwd, RustBuffer conversation, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_LAST_RAN_RECORD
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CONVERSATION_LAST_RAN_RECORD
+RustBuffer uniffi_tally_ffi_fn_func_conversation_last_ran_record(RustBuffer dir, RustBuffer provider, RustBuffer cwd, RustBuffer conversation, RustBuffer account, RustBuffer state_file, uint64_t generation, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_LAUNCH_HOMES
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_LAUNCH_HOMES
+RustBuffer uniffi_tally_ffi_fn_func_account_launch_homes(RustBuffer facts, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_LOGIN_CLAIM_DIGEST
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_LOGIN_CLAIM_DIGEST
+RustBuffer uniffi_tally_ffi_fn_func_account_login_claim_digest(RustBuffer uuid, RustBuffer email, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_LOGIN_CLAIM_DISPLACED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_LOGIN_CLAIM_DISPLACED
+int8_t uniffi_tally_ffi_fn_func_account_login_claim_displaced(RustBuffer state_file, RustBuffer claim_uuid, RustBuffer claim_email, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_LOGIN_CLAIM_MATCHES
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_LOGIN_CLAIM_MATCHES
+RustBuffer uniffi_tally_ffi_fn_func_account_login_claim_matches(RustBuffer claim_uuid, RustBuffer claim_email, RustBuffer uuid, RustBuffer email, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_ANSWERED_EXIT_CODE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_ANSWERED_EXIT_CODE
+int32_t uniffi_tally_ffi_fn_func_send_answered_exit_code(RustBuffer outcome, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_DELIVERY_OUTCOME
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_DELIVERY_OUTCOME
+int8_t uniffi_tally_ffi_fn_func_send_delivery_outcome(RustBuffer outcome, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_LINE_END_JSON
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_LINE_END_JSON
+RustBuffer uniffi_tally_ffi_fn_func_send_line_end_json(RustBuffer end, RustBuffer target_row, RustBuffer transport_kind, RustBuffer provider, int8_t native_prompt_seen, RustBuffer request_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_LINE_END_REFUSAL_EXIT_CODE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_LINE_END_REFUSAL_EXIT_CODE
+RustBuffer uniffi_tally_ffi_fn_func_send_line_end_refusal_exit_code(RustBuffer end, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_LINE_END_WAITED_JSON
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_LINE_END_WAITED_JSON
+RustBuffer uniffi_tally_ffi_fn_func_send_line_end_waited_json(RustBuffer end, RustBuffer request_id, RustBuffer target_row, RustBuffer transport_kind, RustBuffer provider, int8_t native_prompt_seen, uint64_t completion, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_LINE_END_WRITTEN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_LINE_END_WRITTEN
+RustBuffer uniffi_tally_ffi_fn_func_send_line_end_written(RustBuffer end, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NAMED_WINDOW_REFUSAL_EXIT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NAMED_WINDOW_REFUSAL_EXIT
+int32_t uniffi_tally_ffi_fn_func_send_named_window_refusal_exit(RustBuffer kind, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_PROMPT_SEEN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_PROMPT_SEEN
+int8_t uniffi_tally_ffi_fn_func_send_native_prompt_seen(RustBuffer outcome, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_PROJECT_LINE_END
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_PROJECT_LINE_END
+RustBuffer uniffi_tally_ffi_fn_func_send_project_line_end(RustBuffer input, RustBuffer session_key, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_NOTIFY_DEFAULT_HOLD_MS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_NOTIFY_DEFAULT_HOLD_MS
+int64_t uniffi_tally_ffi_fn_func_notify_default_hold_ms(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_OWNER_DIALOG_READ_PROOF
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_OWNER_DIALOG_READ_PROOF
+RustBuffer uniffi_tally_ffi_fn_func_owner_dialog_read_proof(RustBuffer text, RustBuffer to, RustBuffer from, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_OWNER_DIALOG_READ_STAGE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_OWNER_DIALOG_READ_STAGE
+RustBuffer uniffi_tally_ffi_fn_func_owner_dialog_read_stage(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_OWNER_DIALOG_WANTS_SCREEN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_OWNER_DIALOG_WANTS_SCREEN
+int8_t uniffi_tally_ffi_fn_func_owner_dialog_wants_screen(int8_t has_move, int8_t seen, int8_t alarmed, int8_t waiting, int8_t pane, int8_t composer_proven, double since_launch, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_ACTIVITY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_ACTIVITY
+RustBuffer uniffi_tally_ffi_fn_func_git_worktree_activity(RustBuffer transcripts, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_NEXT_STEP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_NEXT_STEP
+RustBuffer uniffi_tally_ffi_fn_func_git_worktree_next_step(RustBuffer r, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_PROCESSES
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_PROCESSES
+RustBuffer uniffi_tally_ffi_fn_func_git_worktree_processes(RustBuffer procs_scanned, RustBuffer worktree, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_REMOVE
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_REMOVE
 RustBuffer uniffi_tally_ffi_fn_func_git_worktree_remove(RustBuffer main_repo, RustBuffer path, int8_t force, RustCallStatus *_Nonnull out_status
@@ -354,6 +1674,856 @@ RustBuffer uniffi_tally_ffi_fn_func_git_worktree_remove(RustBuffer main_repo, Ru
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_REAP_MAIN
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_REAP_MAIN
 int32_t uniffi_tally_ffi_fn_func_reap_main(RustBuffer args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_RESTART_REQUEST_BEGIN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_RESTART_REQUEST_BEGIN
+int8_t uniffi_tally_ffi_fn_func_restart_request_begin(RustBuffer tally_dir, RustBuffer id, uint32_t pid, RustBuffer start, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_RESTART_REQUEST_CLAIM
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_RESTART_REQUEST_CLAIM
+RustBuffer uniffi_tally_ffi_fn_func_restart_request_claim(RustBuffer tally_dir, RustBuffer pins_dir, RustBuffer provider, RustBuffer conversation, RustBuffer cwd, uint32_t pid, RustBuffer start, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_RESTART_REQUEST_FINISH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_RESTART_REQUEST_FINISH
+int8_t uniffi_tally_ffi_fn_func_restart_request_finish(RustBuffer tally_dir, RustBuffer id, uint32_t pid, RustBuffer start, int8_t spawned, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_RESTART_REQUEST_KEEPS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_RESTART_REQUEST_KEEPS
+int8_t uniffi_tally_ffi_fn_func_restart_request_keeps(RustBuffer kind, RustBuffer body, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_CLAIM_CONVERSATION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_CLAIM_CONVERSATION
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_claim_conversation(RustBuffer claims_dir, RustBuffer state_dir, RustBuffer provider, RustBuffer conversation, uint32_t pid, RustBuffer start, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_CLAIM_NOTE_CHILD
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_CLAIM_NOTE_CHILD
+void uniffi_tally_ffi_fn_func_terminal_host_claim_note_child(RustBuffer claims_dir, RustBuffer provider, RustBuffer conversation, uint32_t pid, RustBuffer start, uint32_t child_pid, RustBuffer child_start, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_HANDOFF_CARRY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_HANDOFF_CARRY
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_handoff_carry(RustBuffer from, RustBuffer to, RustBuffer resume, RustBuffer cwd, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_HANDOFF_CLAIM
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_HANDOFF_CLAIM
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_handoff_claim(RustBuffer token, RustBuffer to, RustBuffer resume, RustBuffer cwd, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_HANDOFF_EXIT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_HANDOFF_EXIT
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_handoff_exit(RustBuffer facts, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_HANDOFF_LAUNCH_FAILURE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_HANDOFF_LAUNCH_FAILURE
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_handoff_launch_failure(RustBuffer facts, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_LOCK_CONVERSATION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_LOCK_CONVERSATION
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_lock_conversation(RustBuffer provider, int8_t handoff, RustBuffer args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_PANE_START
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_PANE_START
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_pane_start(RustBuffer restore_dir, RustBuffer state_dir, RustBuffer terminal, RustBuffer socket, uint32_t pid, RustBuffer tty, RustBuffer cwd, RustBuffer resumable, RustBuffer live, int8_t handoff, RustBuffer args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RECOVERY_RECORD_IF_ELIGIBLE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RECOVERY_RECORD_IF_ELIGIBLE
+int8_t uniffi_tally_ffi_fn_func_terminal_host_recovery_record_if_eligible(RustBuffer recovery_dir, RustBuffer state_dir, RustBuffer provider, RustBuffer address, RustBuffer account, RustBuffer conversation, uint32_t supervisor_pid, RustBuffer supervisor_start, RustBuffer child_pid, RustBuffer child_start, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RESUME_CONFLICT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RESUME_CONFLICT
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_resume_conflict(int8_t live_elsewhere, int8_t strict, int8_t from_pane, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RETIRE_ON_END
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RETIRE_ON_END
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_retire_on_end(int32_t signal, int8_t reopen, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_STRICT_ACCOUNT_CHOICE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_STRICT_ACCOUNT_CHOICE
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_strict_account_choice(RustBuffer want, RustBuffer available, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_STRICT_ACCOUNT_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_STRICT_ACCOUNT_REFUSAL
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_strict_account_refusal(RustBuffer want, RustBuffer landed, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_STRICT_RESUME_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_STRICT_RESUME_REFUSAL
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_strict_resume_refusal(RustBuffer label, RustBuffer conversation, int8_t transcript_readable, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_ROSTER
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ACCOUNT_ROSTER
+RustBuffer uniffi_tally_ffi_fn_func_account_roster(RustBuffer ledger_file, RustBuffer live, RustBuffer remembered, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_LEGACY_READ_ALLOWED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_LEGACY_READ_ALLOWED
+int8_t uniffi_tally_ffi_fn_func_claude_legacy_read_allowed(int8_t state_file_exists, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_REMOVED_HOMES_CONTAINS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_REMOVED_HOMES_CONTAINS
+int8_t uniffi_tally_ffi_fn_func_removed_homes_contains(RustBuffer file, RustBuffer provider_id, RustBuffer home, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_REMOVED_HOMES_RECORD
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_REMOVED_HOMES_RECORD
+RustBuffer uniffi_tally_ffi_fn_func_removed_homes_record(RustBuffer file, RustBuffer provider_id, RustBuffer home, uint64_t now_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_REMOVED_HOMES_UNRECORD
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_REMOVED_HOMES_UNRECORD
+int8_t uniffi_tally_ffi_fn_func_removed_homes_unrecord(RustBuffer file, RustBuffer provider_id, RustBuffer home, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SNAPSHOT_REMOVED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SNAPSHOT_REMOVED
+RustBuffer uniffi_tally_ffi_fn_func_snapshot_removed(RustBuffer ledger_file, RustBuffer rows, RustBuffer withdrawn, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ENTRY_ROOT_ROUTE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ENTRY_ROOT_ROUTE
+RustBuffer uniffi_tally_ffi_fn_func_entry_root_route(RustBuffer args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ENTRY_ROUTE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ENTRY_ROUTE
+RustBuffer uniffi_tally_ffi_fn_func_entry_route(RustBuffer args, RustBuffer entries, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ENTRY_SKILL_MANUAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ENTRY_SKILL_MANUAL
+RustBuffer uniffi_tally_ffi_fn_func_entry_skill_manual(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ENTRY_USAGE_SECTION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_ENTRY_USAGE_SECTION
+RustBuffer uniffi_tally_ffi_fn_func_entry_usage_section(RustBuffer path, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_HARNESS_APPROVAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_HARNESS_APPROVAL
+RustBuffer uniffi_tally_ffi_fn_func_harness_approval(RustBuffer provider, RustBuffer decision, RustBuffer reason, int8_t interactive, RustBuffer bash, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_HARNESS_CHOOSE_EXECUTABLE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_HARNESS_CHOOSE_EXECUTABLE
+RustBuffer uniffi_tally_ffi_fn_func_harness_choose_executable(RustBuffer raw, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_HARNESS_COMMAND_HEALTH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_HARNESS_COMMAND_HEALTH
+RustBuffer uniffi_tally_ffi_fn_func_harness_command_health(RustBuffer command, RustBuffer marker, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_HARNESS_ENTRY_HEALTH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_HARNESS_ENTRY_HEALTH
+RustBuffer uniffi_tally_ffi_fn_func_harness_entry_health(RustBuffer commands, RustBuffer marker, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_HARNESS_VALIDATE_EXECUTABLE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_HARNESS_VALIDATE_EXECUTABLE
+RustBuffer uniffi_tally_ffi_fn_func_harness_validate_executable(RustBuffer path, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_HOOK_ENTRY_RUNNABLE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_HOOK_ENTRY_RUNNABLE
+int8_t uniffi_tally_ffi_fn_func_hook_entry_runnable(RustBuffer command, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEEN_MARK
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEEN_MARK
+int8_t uniffi_tally_ffi_fn_func_seen_mark(RustBuffer state_dir, uint32_t supervisor_pid, RustBuffer supervisor_start, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CODEX_HANDOFF_ADDRESS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CODEX_HANDOFF_ADDRESS
+RustBuffer uniffi_tally_ffi_fn_func_send_codex_handoff_address(int8_t explicit, RustBuffer owner, RustBuffer provider, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CONTROL_SESSION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CONTROL_SESSION
+RustBuffer uniffi_tally_ffi_fn_func_send_control_session(RustBuffer verb, RustBuffer marker, RustBuffer here, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_INTERRUPT_GAP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_INTERRUPT_GAP
+RustBuffer uniffi_tally_ffi_fn_func_send_interrupt_gap(RustBuffer address, RustBuffer gap, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SESSION_LOOKUP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SESSION_LOOKUP
+RustBuffer uniffi_tally_ffi_fn_func_send_session_lookup(RustBuffer marker, RustBuffer here, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GEMINI_SEND_RUN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GEMINI_SEND_RUN
+RustBuffer uniffi_tally_ffi_fn_func_gemini_send_run(RustBuffer args, RustBuffer supervisors, RustBuffer account_ids, RustBuffer home, RustBuffer state_dir, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_GRAMMAR_FAULT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_GRAMMAR_FAULT
+RustBuffer uniffi_tally_ffi_fn_func_send_grammar_fault(RustBuffer verb, RustBuffer args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_GRAMMAR_PARSE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_GRAMMAR_PARSE
+RustBuffer uniffi_tally_ffi_fn_func_send_grammar_parse(RustBuffer verb, RustBuffer args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MESSAGE_ROUTE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MESSAGE_ROUTE
+RustBuffer uniffi_tally_ffi_fn_func_send_message_route(RustBuffer args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_PROJECT_KIND
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_PROJECT_KIND
+RustBuffer uniffi_tally_ffi_fn_func_send_project_kind(RustBuffer typed, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CODEX_RECEIPT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CODEX_RECEIPT
+RustBuffer uniffi_tally_ffi_fn_func_send_codex_receipt(RustBuffer appended, RustBuffer expected, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CODEX_ROOT_ACCEPTED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CODEX_ROOT_ACCEPTED
+int8_t uniffi_tally_ffi_fn_func_send_codex_root_accepted(RustBuffer first_line, RustBuffer session_id, RustBuffer launch_args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CODEX_ROUTE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CODEX_ROUTE
+RustBuffer uniffi_tally_ffi_fn_func_send_codex_route(RustBuffer facts, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_ARGV_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_ARGV_TEXT
+RustBuffer uniffi_tally_ffi_fn_func_send_native_argv_text(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_CLAUDE_ROUTE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_CLAUDE_ROUTE
+RustBuffer uniffi_tally_ffi_fn_func_send_native_claude_route(RustBuffer facts, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_CODEX_EXECUTABLE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_CODEX_EXECUTABLE
+RustBuffer uniffi_tally_ffi_fn_func_send_native_codex_executable(RustBuffer path, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_CODEX_HOME
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_CODEX_HOME
+RustBuffer uniffi_tally_ffi_fn_func_send_native_codex_home(int8_t is_directory, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_CODEX_QUEUE_REFUSED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_CODEX_QUEUE_REFUSED
+RustBuffer uniffi_tally_ffi_fn_func_send_native_codex_queue_refused(int32_t status, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_CODEX_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_CODEX_TEXT
+RustBuffer uniffi_tally_ffi_fn_func_send_native_codex_text(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_CONVERSATION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_CONVERSATION
+RustBuffer uniffi_tally_ffi_fn_func_send_native_conversation(RustBuffer session_key, RustBuffer pin, RustBuffer chosen, RustBuffer observed, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_FAILURE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_FAILURE
+RustBuffer uniffi_tally_ffi_fn_func_send_native_failure(RustBuffer step, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_FILE_LENGTH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_FILE_LENGTH
+RustBuffer uniffi_tally_ffi_fn_func_send_native_file_length(RustBuffer length, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_FILE_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_FILE_TEXT
+RustBuffer uniffi_tally_ffi_fn_func_send_native_file_text(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_PEER_ACCEPTS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_PEER_ACCEPTS
+int8_t uniffi_tally_ffi_fn_func_send_native_peer_accepts(RustBuffer pin, RustBuffer frame_session, uint32_t peer_pid, uint64_t facts, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_PIN_STALE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_PIN_STALE
+RustBuffer uniffi_tally_ffi_fn_func_send_native_pin_stale(RustBuffer why, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_PUBLISHED_CONVERSATION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_PUBLISHED_CONVERSATION
+RustBuffer uniffi_tally_ffi_fn_func_send_native_published_conversation(RustBuffer tailing, RustBuffer reported, RustBuffer child, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_SOCKET_ENTRY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_SOCKET_ENTRY
+RustBuffer uniffi_tally_ffi_fn_func_send_native_socket_entry(RustBuffer entry, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_WRITE_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_WRITE_REFUSAL
+RustBuffer uniffi_tally_ffi_fn_func_send_native_write_refusal(RustBuffer state, int8_t peer_refused, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CODEX_PROMPT_PROBLEM
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CODEX_PROMPT_PROBLEM
+RustBuffer uniffi_tally_ffi_fn_func_send_codex_prompt_problem(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_FIRST_PROMPT_ADMISSION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_FIRST_PROMPT_ADMISSION
+RustBuffer uniffi_tally_ffi_fn_func_send_first_prompt_admission(RustBuffer pid, RustBuffer dir, RustBuffer text, int8_t explicit_target, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_FIRST_PROMPT_LAUNCH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_FIRST_PROMPT_LAUNCH
+int8_t uniffi_tally_ffi_fn_func_send_first_prompt_launch(RustBuffer args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_FIRST_PROMPT_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_FIRST_PROMPT_OPEN
+int8_t uniffi_tally_ffi_fn_func_send_first_prompt_open(RustBuffer facts, int8_t returning, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_HONOURABILITY_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_HONOURABILITY_REFUSAL
+RustBuffer uniffi_tally_ffi_fn_func_send_honourability_refusal(RustBuffer honourability, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_INPUT_ANSWER_LIFE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_INPUT_ANSWER_LIFE
+double uniffi_tally_ffi_fn_func_send_input_answer_life(RustBuffer wait_seconds, double default_wait, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_INPUT_EXPIRED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_INPUT_EXPIRED
+int8_t uniffi_tally_ffi_fn_func_send_input_expired(int64_t epoch_ms, double now, double ttl, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_LINE_ADMISSION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_LINE_ADMISSION
+RustBuffer uniffi_tally_ffi_fn_func_send_line_admission(RustBuffer pid, RustBuffer dir, RustBuffer text, int8_t is_clear, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_LINE_LENGTH_PROBLEM
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_LINE_LENGTH_PROBLEM
+RustBuffer uniffi_tally_ffi_fn_func_send_line_length_problem(RustBuffer text, uint32_t max_bytes, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MODEL_NO_TMUX_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MODEL_NO_TMUX_REFUSAL
+RustBuffer uniffi_tally_ffi_fn_func_send_model_no_tmux_refusal(RustBuffer session_key, RustBuffer provider, int8_t tmux_known, int8_t in_tmux, RustBuffer herdr_terminal, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MODEL_QUEUE_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MODEL_QUEUE_REFUSAL
+RustBuffer uniffi_tally_ffi_fn_func_send_model_queue_refusal(RustBuffer provider, RustBuffer session_key, RustBuffer since, RustBuffer version, int8_t at_least, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MONITORING_CONTROL_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MONITORING_CONTROL_REFUSAL
+RustBuffer uniffi_tally_ffi_fn_func_send_monitoring_control_refusal(RustBuffer pid, RustBuffer dir, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MONITORING_IS_MARKED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MONITORING_IS_MARKED
+int8_t uniffi_tally_ffi_fn_func_send_monitoring_is_marked(RustBuffer pid, RustBuffer dir, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MONITORING_PRESENCE_IS_LIVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MONITORING_PRESENCE_IS_LIVE
+int8_t uniffi_tally_ffi_fn_func_send_monitoring_presence_is_live(RustBuffer pid, RustBuffer dir, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MONITORING_SEND_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MONITORING_SEND_REFUSAL
+RustBuffer uniffi_tally_ffi_fn_func_send_monitoring_send_refusal(RustBuffer pid, RustBuffer dir, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MONITORING_SUPPORTED_ACTIONS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MONITORING_SUPPORTED_ACTIONS
+RustBuffer uniffi_tally_ffi_fn_func_send_monitoring_supported_actions(RustBuffer pid, RustBuffer dir, uint64_t clears, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MONITORING_SUPPORTS_DIRECT_SEND
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MONITORING_SUPPORTS_DIRECT_SEND
+int8_t uniffi_tally_ffi_fn_func_send_monitoring_supports_direct_send(RustBuffer pid, RustBuffer dir, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SKEW_NOTE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SKEW_NOTE
+RustBuffer uniffi_tally_ffi_fn_func_send_skew_note(RustBuffer honourability, uint32_t queued_life, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_VERSION_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_VERSION_REFUSAL
+RustBuffer uniffi_tally_ffi_fn_func_send_version_refusal(RustBuffer gate, RustBuffer since, RustBuffer version, int8_t at_least, RustBuffer reopen_target, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_WAIT_PREFLIGHT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_WAIT_PREFLIGHT
+RustBuffer uniffi_tally_ffi_fn_func_send_wait_preflight(RustBuffer facts, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_WAIT_SLOT_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_WAIT_SLOT_REFUSAL
+RustBuffer uniffi_tally_ffi_fn_func_send_wait_slot_refusal(int8_t busy, RustBuffer address, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_AFTER_LINE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_AFTER_LINE
+RustBuffer uniffi_tally_ffi_fn_func_send_after_line(RustBuffer end, int32_t rc, RustBuffer answered_outcome, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_WAIT_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_WAIT_OPEN
+RustBuffer uniffi_tally_ffi_fn_func_send_wait_open(RustBuffer provider, RustBuffer path, RustBuffer text, uint32_t timeout_secs, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_WAIT_RECORD_PATH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_WAIT_RECORD_PATH
+RustBuffer uniffi_tally_ffi_fn_func_send_wait_record_path(RustBuffer facts, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_WAIT_SLOT_SUFFIX
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_WAIT_SLOT_SUFFIX
+RustBuffer uniffi_tally_ffi_fn_func_send_wait_slot_suffix(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_WAIT_SLOT_TAKE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_WAIT_SLOT_TAKE
+RustBuffer uniffi_tally_ffi_fn_func_send_wait_slot_take(RustBuffer dir, RustBuffer session_key, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_PANEL_BUILD
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_PANEL_BUILD
+RustBuffer uniffi_tally_ffi_fn_func_session_panel_build(RustBuffer scan, RustBuffer state_dir, RustBuffer saved_order, RustBuffer seats, RustBuffer query, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_PANEL_DEMO
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_PANEL_DEMO
+RustBuffer uniffi_tally_ffi_fn_func_session_panel_demo(RustBuffer seats, RustBuffer query, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_PANEL_EXTERNALS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_PANEL_EXTERNALS
+RustBuffer uniffi_tally_ffi_fn_func_session_panel_externals(RustBuffer supervisors, RustBuffer account_ids, RustBuffer home, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_QUOTA_TONE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_QUOTA_TONE
+RustBuffer uniffi_tally_ffi_fn_func_session_quota_tone(double remaining_percent, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_MACHINE_TOTAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_MACHINE_TOTAL
+RustBuffer uniffi_tally_ffi_fn_func_session_machine_total(RustBuffer windows, RustBuffer strays, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_PANEL_REORDER
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_PANEL_REORDER
+RustBuffer uniffi_tally_ffi_fn_func_session_panel_reorder(RustBuffer seats, RustBuffer order, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_PANEL_TABLE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_PANEL_TABLE
+RustBuffer uniffi_tally_ffi_fn_func_session_panel_table(RustBuffer rows, RustBuffer quotas, int8_t sort_by_state, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_PROJECT_PICKER
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_PROJECT_PICKER
+RustBuffer uniffi_tally_ffi_fn_func_session_project_picker(RustBuffer sessions, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_WINDOW_SHOWN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_WINDOW_SHOWN
+RustBuffer uniffi_tally_ffi_fn_func_session_window_shown(RustBuffer window, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_LIST_RENDER
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SESSION_LIST_RENDER
+RustBuffer uniffi_tally_ffi_fn_func_session_list_render(RustBuffer rows, RustBuffer self_supervisor_pid, RustBuffer state_dir, RustBuffer format, RustBuffer census, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_FFI_MACHINE_ATTACH_PICK
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_FFI_MACHINE_ATTACH_PICK
+RustBuffer uniffi_tally_ffi_fn_func_ffi_machine_attach_pick(RustBuffer candidates, RustBuffer counter_dir, RustBuffer node_id, RustBuffer address, uint32_t supervisor_pid, RustBuffer supervisor_start, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_FFI_SESSION_MACHINE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_FFI_SESSION_MACHINE
+RustBuffer uniffi_tally_ffi_fn_func_ffi_session_machine(RustBuffer op, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_DIRECTORY_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_DIRECTORY_REFUSAL
+RustBuffer uniffi_tally_ffi_fn_func_send_directory_refusal(RustBuffer candidates, RustBuffer directory, RustBuffer provider, RustBuffer kind, RustBuffer indices, RustBuffer surface, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_PROJECT_DIRECTORY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_PROJECT_DIRECTORY
+RustBuffer uniffi_tally_ffi_fn_func_send_project_directory(RustBuffer candidates, RustBuffer name, RustBuffer surface, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_PROJECT_NEEDS_DIRECTORY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_PROJECT_NEEDS_DIRECTORY
+RustBuffer uniffi_tally_ffi_fn_func_send_project_needs_directory(RustBuffer surface, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_PROVIDER_MISMATCH_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_PROVIDER_MISMATCH_REFUSAL
+RustBuffer uniffi_tally_ffi_fn_func_send_provider_mismatch_refusal(RustBuffer surface, RustBuffer selector, RustBuffer found, RustBuffer wanted, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_RESOLVE_DIRECTORY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_RESOLVE_DIRECTORY
+RustBuffer uniffi_tally_ffi_fn_func_send_resolve_directory(RustBuffer candidates, RustBuffer directory, RustBuffer provider, RustBuffer state_dir, RustBuffer surface, RustBuffer acting, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_RESOLVE_NAMED_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_RESOLVE_NAMED_TARGET
+RustBuffer uniffi_tally_ffi_fn_func_send_resolve_named_target(RustBuffer candidates, RustBuffer text, RustBuffer provider, int8_t observe, RustBuffer state_dir, RustBuffer surface, RustBuffer acting, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_RESOLVE_SESSION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_RESOLVE_SESSION
+RustBuffer uniffi_tally_ffi_fn_func_send_resolve_session(RustBuffer candidates, uint32_t supervisor_pid, RustBuffer provider, RustBuffer state_dir, RustBuffer surface, RustBuffer acting, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SESSION_SELECTOR_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SESSION_SELECTOR_REFUSAL
+RustBuffer uniffi_tally_ffi_fn_func_send_session_selector_refusal(RustBuffer selector, RustBuffer pid, RustBuffer pids, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SLEEPING_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SLEEPING_REFUSAL
+RustBuffer uniffi_tally_ffi_fn_func_send_sleeping_refusal(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_TARGET_PROBLEM
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_TARGET_PROBLEM
+RustBuffer uniffi_tally_ffi_fn_func_send_target_problem(RustBuffer value, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_ADDRESS_PUBLISH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_ADDRESS_PUBLISH
+RustBuffer uniffi_tally_ffi_fn_func_send_address_publish(RustBuffer state_dir, RustBuffer counter_dir, RustBuffer reading, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_ADDRESS_READ
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_ADDRESS_READ
+RustBuffer uniffi_tally_ffi_fn_func_send_address_read(RustBuffer state_dir, uint32_t supervisor_pid, RustBuffer supervisor_start, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_ADDRESS_VALID
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_ADDRESS_VALID
+int8_t uniffi_tally_ffi_fn_func_send_address_valid(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_ERROR_EXIT_CODE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_ERROR_EXIT_CODE
+int32_t uniffi_tally_ffi_fn_func_send_error_exit_code(RustBuffer kind, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MATCH_DIRECTORY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MATCH_DIRECTORY
+RustBuffer uniffi_tally_ffi_fn_func_send_match_directory(RustBuffer candidates, RustBuffer directory, RustBuffer provider, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MATCH_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_MATCH_TARGET
+RustBuffer uniffi_tally_ffi_fn_func_send_match_target(RustBuffer candidates, RustBuffer address, RustBuffer provider, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_PIN_STALE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_PIN_STALE
+RustBuffer uniffi_tally_ffi_fn_func_send_pin_stale(RustBuffer state_dir, RustBuffer pin, int64_t now_ms, RustBuffer live_supervisor_start, RustBuffer live_child_start, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_REFUSED_JSON
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_REFUSED_JSON
+RustBuffer uniffi_tally_ffi_fn_func_send_refused_json(RustBuffer kind, RustBuffer message, RustBuffer transport_kind, RustBuffer candidates, RustBuffer target_row, RustBuffer request_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SUPERVISOR_WRITTEN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SUPERVISOR_WRITTEN
+RustBuffer uniffi_tally_ffi_fn_func_send_supervisor_written(RustBuffer outcome, RustBuffer written, RustBuffer may_have_written, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_WRITTEN_OF_STATE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_WRITTEN_OF_STATE
+RustBuffer uniffi_tally_ffi_fn_func_send_written_of_state(RustBuffer state, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SHARED_FILE_READ
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SHARED_FILE_READ
+RustBuffer uniffi_tally_ffi_fn_func_shared_file_read(RustBuffer path, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SHARED_FILE_SWAP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SHARED_FILE_SWAP
+RustBuffer uniffi_tally_ffi_fn_func_shared_file_swap(RustBuffer path, RustBuffer expected, RustBuffer replacement, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_ANSWER_CLEAR_SHARED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_ANSWER_CLEAR_SHARED
+int8_t uniffi_tally_ffi_fn_func_send_answer_clear_shared(RustBuffer dir, RustBuffer supervisor_key, int64_t epoch_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_ANSWER_NAMES
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_ANSWER_NAMES
+RustBuffer uniffi_tally_ffi_fn_func_send_answer_names(RustBuffer kind, RustBuffer supervisor_key, RustBuffer request_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_EXACT_ANSWER_CLEAR
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_EXACT_ANSWER_CLEAR
+void uniffi_tally_ffi_fn_func_send_exact_answer_clear(RustBuffer dir, RustBuffer request_id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_EXACT_ANSWER_READ
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_EXACT_ANSWER_READ
+RustBuffer uniffi_tally_ffi_fn_func_send_exact_answer_read(RustBuffer dir, RustBuffer supervisor_key, RustBuffer request_id, int64_t epoch, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_EXACT_ANSWER_SUFFIX
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_EXACT_ANSWER_SUFFIX
+RustBuffer uniffi_tally_ffi_fn_func_send_exact_answer_suffix(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_PERMIT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_NATIVE_PERMIT
+uint64_t uniffi_tally_ffi_fn_func_send_native_permit(uint32_t window_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SLOT_CLAIM
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SLOT_CLAIM
+RustBuffer uniffi_tally_ffi_fn_func_send_slot_claim(RustBuffer dir, RustBuffer kind, RustBuffer supervisor_key, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SLOT_ENQUEUE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SLOT_ENQUEUE
+RustBuffer uniffi_tally_ffi_fn_func_send_slot_enqueue(RustBuffer dir, RustBuffer kind, RustBuffer supervisor_key, RustBuffer bytes, int64_t now_ms, int64_t max_age_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SLOT_ENQUEUE_VACANT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SLOT_ENQUEUE_VACANT
+RustBuffer uniffi_tally_ffi_fn_func_send_slot_enqueue_vacant(RustBuffer dir, RustBuffer kind, RustBuffer supervisor_key, RustBuffer bytes, int64_t now_ms, double queued_life, double default_answer_wait, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SLOT_MARKER_SUFFIX
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SLOT_MARKER_SUFFIX
+RustBuffer uniffi_tally_ffi_fn_func_send_slot_marker_suffix(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SLOT_MARKER_SWEEP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SLOT_MARKER_SWEEP
+int8_t uniffi_tally_ffi_fn_func_send_slot_marker_sweep(RustBuffer dir, RustBuffer marker_name, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SLOT_NAME
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SLOT_NAME
+RustBuffer uniffi_tally_ffi_fn_func_send_slot_name(RustBuffer kind, RustBuffer supervisor_key, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SLOT_WITHDRAW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_SLOT_WITHDRAW
+int8_t uniffi_tally_ffi_fn_func_send_slot_withdraw(RustBuffer dir, RustBuffer kind, RustBuffer supervisor_key, RustBuffer expected, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_TEST_CLOCK
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_TEST_CLOCK
+RustBuffer uniffi_tally_ffi_fn_func_send_test_clock(int64_t start_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_CHILD_FLAG_ARITY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_CHILD_FLAG_ARITY
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_child_flag_arity(RustBuffer flag, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_CHILD_FLAGS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_CHILD_FLAGS
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_child_flags(RustBuffer arity, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_IDENTITY_PERMITS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_IDENTITY_PERMITS
+int8_t uniffi_tally_ffi_fn_func_terminal_host_identity_permits(RustBuffer evidence, RustBuffer act, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_IS_SESSION_UUID
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_IS_SESSION_UUID
+int8_t uniffi_tally_ffi_fn_func_terminal_host_is_session_uuid(RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_OPENS_RESUME_PICKER
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_OPENS_RESUME_PICKER
+int8_t uniffi_tally_ffi_fn_func_terminal_host_opens_resume_picker(RustBuffer args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RELAUNCH_ARGS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RELAUNCH_ARGS
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_relaunch_args(RustBuffer args, RustBuffer session_id, int8_t same_account, int8_t fork, int8_t fresh, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_REMOVING_FLAG_PAIRS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_REMOVING_FLAG_PAIRS
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_removing_flag_pairs(RustBuffer args, RustBuffer flags, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_REMOVING_HAND_TYPED_SESSION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_REMOVING_HAND_TYPED_SESSION
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_removing_hand_typed_session(RustBuffer args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RESUME_DECISION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RESUME_DECISION
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_resume_decision(RustBuffer facts, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RESUME_SELECTORS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RESUME_SELECTORS
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_resume_selectors(RustBuffer args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_SPLIT_POSITIONALS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_SPLIT_POSITIONALS
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_split_positionals(RustBuffer args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_START_MODE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_START_MODE
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_start_mode(RustBuffer args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SUBAGENT_ACTIVITY_NEWEST_WRITE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SUBAGENT_ACTIVITY_NEWEST_WRITE
+RustBuffer uniffi_tally_ffi_fn_func_subagent_activity_newest_write(RustBuffer transcript, RustBuffer since, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_ATTACH_HERDR_CORE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_ATTACH_HERDR_CORE
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_attach_herdr_core(RustBuffer state_dir, uint32_t supervisor_pid, RustBuffer supervisor_start, RustBuffer caller, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_CODEX_TOOL_COMMAND
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_CODEX_TOOL_COMMAND
+int8_t uniffi_tally_ffi_fn_func_terminal_host_codex_tool_command(RustBuffer provider, RustBuffer args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_DESCRIBE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_DESCRIBE
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_describe(RustBuffer state_dir, uint32_t supervisor_pid, RustBuffer supervisor_start, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_DESKTOP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_DESKTOP
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_desktop(RustBuffer state_dir, RustBuffer home, uint32_t supervisor, RustBuffer start, uint32_t child, uint32_t app_pid, RustBuffer action, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_HERDR_GET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_HERDR_GET
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_herdr_get(RustBuffer socket, RustBuffer terminal, uint32_t timeout_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_HERDR_READ
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_HERDR_READ
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_herdr_read(RustBuffer socket, RustBuffer terminal, uint32_t timeout_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_INSIDE_BOUND_CORE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_INSIDE_BOUND_CORE
+int8_t uniffi_tally_ffi_fn_func_terminal_host_inside_bound_core(RustBuffer terminal, RustBuffer socket, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_KEEP_RUNNING
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_KEEP_RUNNING
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_keep_running(RustBuffer arguments, int8_t interactive, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_KEEP_RUNNING_TOOL_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_KEEP_RUNNING_TOOL_REFUSAL
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_keep_running_tool_refusal(RustBuffer provider, RustBuffer args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_KEEP_RUNNING_UNSUPERVISED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_KEEP_RUNNING_UNSUPERVISED
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_keep_running_unsupervised(RustBuffer supervision, RustBuffer route, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_OBSERVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_OBSERVE
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_observe(RustBuffer verb, RustBuffer args, RustBuffer state_dir, RustBuffer hosts_dir, RustBuffer candidates, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_PLAN_ATTACH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_PLAN_ATTACH
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_plan_attach(RustBuffer state_dir, uint32_t supervisor_pid, RustBuffer supervisor_start, RustBuffer current_tmux, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_PLAN_LAUNCH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_PLAN_LAUNCH
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_plan_launch(RustBuffer home, RustBuffer exe, RustBuffer cwd, RustBuffer inner_args, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_PREFERRED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_PREFERRED
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_preferred(RustBuffer preference, RustBuffer previous, RustBuffer system, RustBuffer available, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_PUBLISH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_PUBLISH
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_publish(RustBuffer state_dir, RustBuffer hosts_dir, uint32_t supervisor_pid, RustBuffer supervisor_start, RustBuffer env, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RECOVERY_LIST
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RECOVERY_LIST
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_recovery_list(RustBuffer recovery_dir, RustBuffer state_dir, RustBuffer accounts, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RECOVERY_RETIRE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RECOVERY_RETIRE
+void uniffi_tally_ffi_fn_func_terminal_host_recovery_retire(RustBuffer recovery_dir, RustBuffer address, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RECOVERY_RUN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RECOVERY_RUN
+RustBuffer uniffi_tally_ffi_fn_func_terminal_host_recovery_run(RustBuffer recovery_dir, RustBuffer hosts_dir, RustBuffer state_dir, RustBuffer exe, RustBuffer address, RustBuffer accounts, uint32_t wait_ms, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RESTORE_RECORD
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RESTORE_RECORD
+int8_t uniffi_tally_ffi_fn_func_terminal_host_restore_record(RustBuffer restore_dir, RustBuffer state_dir, RustBuffer provider, RustBuffer conversation, RustBuffer account, uint32_t supervisor_pid, RustBuffer supervisor_start, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RESTORE_RETIRE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_RESTORE_RETIRE
+void uniffi_tally_ffi_fn_func_terminal_host_restore_retire(RustBuffer restore_dir, RustBuffer state_dir, uint32_t supervisor_pid, RustBuffer supervisor_start, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_HEATMAP_CELLS
@@ -441,6 +2611,132 @@ RustBuffer uniffi_tally_ffi_fn_func_token_stats_summarize_cost(RustBuffer sample
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TOKEN_STATS_SWIFT_STR_PROBE
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TOKEN_STATS_SWIFT_STR_PROBE
 RustBuffer uniffi_tally_ffi_fn_func_token_stats_swift_str_probe(RustBuffer op, RustBuffer a, RustBuffer b, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_NOTICE_BLOCKS_LIMIT_RESET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_NOTICE_BLOCKS_LIMIT_RESET
+int8_t uniffi_tally_ffi_fn_func_notice_blocks_limit_reset(RustBuffer state, RustBuffer kind, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_NOTICE_HOOK_ACTION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_NOTICE_HOOK_ACTION
+RustBuffer uniffi_tally_ffi_fn_func_notice_hook_action(RustBuffer kind, RustBuffer event_session, RustBuffer watching, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_NOTICE_HOOK_MATCHER
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_NOTICE_HOOK_MATCHER
+RustBuffer uniffi_tally_ffi_fn_func_notice_hook_matcher(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_NOTICE_INSTALL_ACTIVITY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_NOTICE_INSTALL_ACTIVITY
+RustBuffer uniffi_tally_ffi_fn_func_notice_install_activity(RustBuffer state, RustBuffer kind, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_NOTICE_IS_HARD
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_NOTICE_IS_HARD
+int8_t uniffi_tally_ffi_fn_func_notice_is_hard(RustBuffer kind, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_NOTICE_REPLACES
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_NOTICE_REPLACES
+int8_t uniffi_tally_ffi_fn_func_notice_replaces(RustBuffer standing, RustBuffer incoming, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_NOTICE_STANDING
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_NOTICE_STANDING
+RustBuffer uniffi_tally_ffi_fn_func_notice_standing(RustBuffer notice, int8_t waiting_on_person, RustBuffer registry, RustBuffer conversation_moved_at, RustBuffer keyboard_burst_at, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_NOTICE_STILL_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_NOTICE_STILL_OPEN
+int8_t uniffi_tally_ffi_fn_func_notice_still_open(double at, RustBuffer conversation_moved_at, RustBuffer keyboard_burst_at, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_WAIT_APPROVAL_STEPS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_WAIT_APPROVAL_STEPS
+RustBuffer uniffi_tally_ffi_fn_func_wait_approval_steps(RustBuffer session_key, RustBuffer nonce, RustBuffer held_id, RustBuffer edges, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_WAIT_CLAUDE_CLOSE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_WAIT_CLAUDE_CLOSE
+RustBuffer uniffi_tally_ffi_fn_func_wait_claude_close(RustBuffer open_generation, uint64_t generation, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_WAIT_CODEX_CLOSE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_WAIT_CODEX_CLOSE
+RustBuffer uniffi_tally_ffi_fn_func_wait_codex_close(RustBuffer close, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_WAIT_IDEMPOTENCY_KEY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_WAIT_IDEMPOTENCY_KEY
+RustBuffer uniffi_tally_ffi_fn_func_wait_idempotency_key(RustBuffer request_id, RustBuffer session_key, RustBuffer kind, RustBuffer resolution, RustBuffer seq, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_WAIT_OPEN_CODEX_REQUEST
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_WAIT_OPEN_CODEX_REQUEST
+RustBuffer uniffi_tally_ffi_fn_func_wait_open_codex_request(RustBuffer session_key, RustBuffer approval, RustBuffer approval_closed_ms, RustBuffer permission, RustBuffer question, RustBuffer startup, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_WAIT_OPEN_REQUEST
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_WAIT_OPEN_REQUEST
+RustBuffer uniffi_tally_ffi_fn_func_wait_open_request(RustBuffer facts, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_WAIT_RECONCILE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_WAIT_RECONCILE
+RustBuffer uniffi_tally_ffi_fn_func_wait_reconcile(RustBuffer previous, RustBuffer current, RustBuffer resolution, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_WAIT_REQUEST_ID
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_WAIT_REQUEST_ID
+RustBuffer uniffi_tally_ffi_fn_func_wait_request_id(RustBuffer session_key, RustBuffer kind, RustBuffer notice_type, RustBuffer clock, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_CREATE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_CREATE
+RustBuffer uniffi_tally_ffi_fn_func_git_worktree_create(RustBuffer main_repo, RustBuffer branch, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_ENTRIES
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_ENTRIES
+RustBuffer uniffi_tally_ffi_fn_func_git_worktree_entries(RustBuffer main_repo, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_LANDING_PATH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_LANDING_PATH
+RustBuffer uniffi_tally_ffi_fn_func_git_worktree_landing_path(RustBuffer main_repo, RustBuffer branch, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_OPEN_OR_CREATE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_OPEN_OR_CREATE
+RustBuffer uniffi_tally_ffi_fn_func_git_worktree_open_or_create(RustBuffer main_repo, RustBuffer branch, int8_t open_only, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_OPEN_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_OPEN_TARGET
+RustBuffer uniffi_tally_ffi_fn_func_git_worktree_open_target(RustBuffer main_repo, RustBuffer branch, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_PARSE_Z
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_PARSE_Z
+RustBuffer uniffi_tally_ffi_fn_func_git_worktree_parse_z(RustBuffer out, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_REMOVABLE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_REMOVABLE
+RustBuffer uniffi_tally_ffi_fn_func_git_worktree_removable(RustBuffer entries, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_REMOVE_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_REMOVE_TARGET
+RustBuffer uniffi_tally_ffi_fn_func_git_worktree_remove_target(RustBuffer entries, RustBuffer branch, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_REVALIDATE_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_GIT_WORKTREE_REVALIDATE_OPEN
+RustBuffer uniffi_tally_ffi_fn_func_git_worktree_revalidate_open(RustBuffer main_repo, RustBuffer branch, RustBuffer expected, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_TALLY_FFI_RUSTBUFFER_ALLOC
@@ -703,6 +2999,648 @@ void ffi_tally_ffi_rust_future_free_void(uint64_t handle
 void ffi_tally_ffi_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_FIRST_READS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_FIRST_READS
+uint16_t uniffi_tally_ffi_checksum_func_account_first_reads(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_ID_FOR_HOME
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_ID_FOR_HOME
+uint16_t uniffi_tally_ffi_checksum_func_account_id_for_home(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_LABEL_ARCHIVE_ON_REMOVAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_LABEL_ARCHIVE_ON_REMOVAL
+uint16_t uniffi_tally_ffi_checksum_func_account_label_archive_on_removal(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_LABEL_RESTORE_ON_DISCOVERY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_LABEL_RESTORE_ON_DISCOVERY
+uint16_t uniffi_tally_ffi_checksum_func_account_label_restore_on_discovery(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_LANDING
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_LANDING
+uint16_t uniffi_tally_ffi_checksum_func_account_landing(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_PUBLISH_MEMORY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_PUBLISH_MEMORY
+uint16_t uniffi_tally_ffi_checksum_func_account_publish_memory(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_READ_APPLY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_READ_APPLY
+uint16_t uniffi_tally_ffi_checksum_func_account_read_apply(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_READ_AVAILABILITY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_READ_AVAILABILITY
+uint16_t uniffi_tally_ffi_checksum_func_account_read_availability(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_RENEWAL_APPLY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_RENEWAL_APPLY
+uint16_t uniffi_tally_ffi_checksum_func_account_renewal_apply(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_RENEWAL_AVAILABILITY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_RENEWAL_AVAILABILITY
+uint16_t uniffi_tally_ffi_checksum_func_account_renewal_availability(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_RENEWAL_INITIAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_RENEWAL_INITIAL
+uint16_t uniffi_tally_ffi_checksum_func_account_renewal_initial(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_ROW_PHASE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_ROW_PHASE
+uint16_t uniffi_tally_ffi_checksum_func_account_row_phase(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_SETTINGS_SLOTS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_SETTINGS_SLOTS
+uint16_t uniffi_tally_ffi_checksum_func_account_settings_slots(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_SNAPSHOT_MAY_PUBLISH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_SNAPSHOT_MAY_PUBLISH
+uint16_t uniffi_tally_ffi_checksum_func_account_snapshot_may_publish(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_TRANSITIONS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_TRANSITIONS
+uint16_t uniffi_tally_ffi_checksum_func_account_transitions(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_NO_SUBSCRIPTION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_NO_SUBSCRIPTION
+uint16_t uniffi_tally_ffi_checksum_func_claude_no_subscription(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_AGENT_CENSUS_RUN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_AGENT_CENSUS_RUN
+uint16_t uniffi_tally_ffi_checksum_func_agent_census_run(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_DIRECT_SELF
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_DIRECT_SELF
+uint16_t uniffi_tally_ffi_checksum_func_session_direct_self(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_START_PLAN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_START_PLAN
+uint16_t uniffi_tally_ffi_checksum_func_start_plan(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_AUTOMATION_DELIVER
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_AUTOMATION_DELIVER
+uint16_t uniffi_tally_ffi_checksum_func_automation_deliver(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_CURRENT_READ
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_CURRENT_READ
+uint16_t uniffi_tally_ffi_checksum_func_claude_current_read(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_LAUNCH_PREPARE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_LAUNCH_PREPARE
+uint16_t uniffi_tally_ffi_checksum_func_claude_launch_prepare(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_SESSION_HOOK_REPORT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_SESSION_HOOK_REPORT
+uint16_t uniffi_tally_ffi_checksum_func_claude_session_hook_report(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_COMPOSER_DRAFT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_COMPOSER_DRAFT
+uint16_t uniffi_tally_ffi_checksum_func_claude_composer_draft(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_COMPOSER_FRAME
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_COMPOSER_FRAME
+uint16_t uniffi_tally_ffi_checksum_func_claude_composer_frame(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_COMPOSER_READ
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_COMPOSER_READ
+uint16_t uniffi_tally_ffi_checksum_func_claude_composer_read(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_TURN_PROGRESS_COMMIT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_TURN_PROGRESS_COMMIT
+uint16_t uniffi_tally_ffi_checksum_func_claude_turn_progress_commit(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_WALL_OFFER
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_WALL_OFFER
+uint16_t uniffi_tally_ffi_checksum_func_claude_wall_offer(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_TASKS_PUBLISH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_TASKS_PUBLISH
+uint16_t uniffi_tally_ffi_checksum_func_claude_tasks_publish(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_LINEAGE_CLAIM_PARENT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_LINEAGE_CLAIM_PARENT
+uint16_t uniffi_tally_ffi_checksum_func_lineage_claim_parent(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_IMAGE_WATCH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_IMAGE_WATCH
+uint16_t uniffi_tally_ffi_checksum_func_codex_image_watch(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_KEYMAP_STATE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_KEYMAP_STATE
+uint16_t uniffi_tally_ffi_checksum_func_codex_keymap_state(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_LAUNCH_ARGS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_LAUNCH_ARGS
+uint16_t uniffi_tally_ffi_checksum_func_codex_launch_args(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_PROGRESS_RETAINED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_PROGRESS_RETAINED
+uint16_t uniffi_tally_ffi_checksum_func_codex_progress_retained(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_RESTART_ARGS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_RESTART_ARGS
+uint16_t uniffi_tally_ffi_checksum_func_codex_restart_args(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_RESTART_ARGS_WITHOUT_UPDATE_CHECK
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_RESTART_ARGS_WITHOUT_UPDATE_CHECK
+uint16_t uniffi_tally_ffi_checksum_func_codex_restart_args_without_update_check(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_RUNNING_VERSION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_RUNNING_VERSION
+uint16_t uniffi_tally_ffi_checksum_func_codex_running_version(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_RUNNING_VERSION_PERMITS_INTERRUPT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_RUNNING_VERSION_PERMITS_INTERRUPT
+uint16_t uniffi_tally_ffi_checksum_func_codex_running_version_permits_interrupt(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_SELF_UPDATE_QUIET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_SELF_UPDATE_QUIET
+uint16_t uniffi_tally_ffi_checksum_func_codex_self_update_quiet(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_PROGRESS_CLEAR_ON_EXIT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_PROGRESS_CLEAR_ON_EXIT
+uint16_t uniffi_tally_ffi_checksum_func_progress_clear_on_exit(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_PIN_CLEAR
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_PIN_CLEAR
+uint16_t uniffi_tally_ffi_checksum_func_conversation_pin_clear(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_PIN_HAS_REQUEST
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_PIN_HAS_REQUEST
+uint16_t uniffi_tally_ffi_checksum_func_conversation_pin_has_request(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_PIN_JUDGE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_PIN_JUDGE
+uint16_t uniffi_tally_ffi_checksum_func_conversation_pin_judge(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_PIN_LOAD
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_PIN_LOAD
+uint16_t uniffi_tally_ffi_checksum_func_conversation_pin_load(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_PIN_SAVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_PIN_SAVE
+uint16_t uniffi_tally_ffi_checksum_func_conversation_pin_save(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_PIN_SAVE_FOR_HANDOFF
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_PIN_SAVE_FOR_HANDOFF
+uint16_t uniffi_tally_ffi_checksum_func_conversation_pin_save_for_handoff(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_PIN_WITHDRAW_IF_NOT_CARRIED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_PIN_WITHDRAW_IF_NOT_CARRIED
+uint16_t uniffi_tally_ffi_checksum_func_conversation_pin_withdraw_if_not_carried(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_EDGE_CARD_LAYOUT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_EDGE_CARD_LAYOUT
+uint16_t uniffi_tally_ffi_checksum_func_edge_card_layout(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_EDGE_HOVER_STEP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_EDGE_HOVER_STEP
+uint16_t uniffi_tally_ffi_checksum_func_edge_hover_step(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_EDGE_MAX_LINES
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_EDGE_MAX_LINES
+uint16_t uniffi_tally_ffi_checksum_func_edge_max_lines(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_EDGE_ORIGIN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_EDGE_ORIGIN
+uint16_t uniffi_tally_ffi_checksum_func_edge_origin(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_EDGE_PLAN_ROWS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_EDGE_PLAN_ROWS
+uint16_t uniffi_tally_ffi_checksum_func_edge_plan_rows(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_EDGE_RING
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_EDGE_RING
+uint16_t uniffi_tally_ffi_checksum_func_edge_ring(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_EDGE_SNAP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_EDGE_SNAP
+uint16_t uniffi_tally_ffi_checksum_func_edge_snap(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_ELIGIBILITY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_ELIGIBILITY
+uint16_t uniffi_tally_ffi_checksum_func_account_eligibility(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_ELIGIBILITY_NAME
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_ELIGIBILITY_NAME
+uint16_t uniffi_tally_ffi_checksum_func_account_eligibility_name(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_ELIGIBILITY_PARSE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_ELIGIBILITY_PARSE
+uint16_t uniffi_tally_ffi_checksum_func_account_eligibility_parse(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_RESOLVE_NAME
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_RESOLVE_NAME
+uint16_t uniffi_tally_ffi_checksum_func_account_resolve_name(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_REVISION_SEED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_REVISION_SEED
+uint16_t uniffi_tally_ffi_checksum_func_account_revision_seed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_REVISIONS_AGREE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_REVISIONS_AGREE
+uint16_t uniffi_tally_ffi_checksum_func_account_revisions_agree(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_REVOKED_REASON
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_REVOKED_REASON
+uint16_t uniffi_tally_ffi_checksum_func_account_revoked_reason(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_STATE_NEEDS_CATCH_UP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_STATE_NEEDS_CATCH_UP
+uint16_t uniffi_tally_ffi_checksum_func_account_state_needs_catch_up(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INBOX_IS_EXPIRED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INBOX_IS_EXPIRED
+uint16_t uniffi_tally_ffi_checksum_func_inbox_is_expired(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INBOX_PROMPT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INBOX_PROMPT
+uint16_t uniffi_tally_ffi_checksum_func_inbox_prompt(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_BEGIN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_BEGIN
+uint16_t uniffi_tally_ffi_checksum_func_interrupt_begin(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_DISPATCH_REFUSED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_DISPATCH_REFUSED
+uint16_t uniffi_tally_ffi_checksum_func_interrupt_dispatch_refused(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_DISPATCH_SENT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_DISPATCH_SENT
+uint16_t uniffi_tally_ffi_checksum_func_interrupt_dispatch_sent(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_DISPATCH_SENT_CODEX
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_DISPATCH_SENT_CODEX
+uint16_t uniffi_tally_ffi_checksum_func_interrupt_dispatch_sent_codex(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_ERROR_REPORT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_ERROR_REPORT
+uint16_t uniffi_tally_ffi_checksum_func_interrupt_error_report(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_GATE_AFTER_BEGIN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_GATE_AFTER_BEGIN
+uint16_t uniffi_tally_ffi_checksum_func_interrupt_gate_after_begin(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_GATE_AFTER_PRESS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_GATE_AFTER_PRESS
+uint16_t uniffi_tally_ffi_checksum_func_interrupt_gate_after_press(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_GATE_NEXT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_GATE_NEXT
+uint16_t uniffi_tally_ffi_checksum_func_interrupt_gate_next(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_LIMITS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_LIMITS
+uint16_t uniffi_tally_ffi_checksum_func_interrupt_limits(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_NO_ANSWER_REPORT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_NO_ANSWER_REPORT
+uint16_t uniffi_tally_ffi_checksum_func_interrupt_no_answer_report(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_PARSE_ARGS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_PARSE_ARGS
+uint16_t uniffi_tally_ffi_checksum_func_interrupt_parse_args(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_PREPARE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_PREPARE
+uint16_t uniffi_tally_ffi_checksum_func_interrupt_prepare(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_PREPARE_CODEX
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_PREPARE_CODEX
+uint16_t uniffi_tally_ffi_checksum_func_interrupt_prepare_codex(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_REFUSAL_REPORT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_REFUSAL_REPORT
+uint16_t uniffi_tally_ffi_checksum_func_interrupt_refusal_report(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_REFUSED_REPORT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_REFUSED_REPORT
+uint16_t uniffi_tally_ffi_checksum_func_interrupt_refused_report(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_REQUEST_MAKE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_REQUEST_MAKE
+uint16_t uniffi_tally_ffi_checksum_func_interrupt_request_make(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_REQUEST_PARSE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_REQUEST_PARSE
+uint16_t uniffi_tally_ffi_checksum_func_interrupt_request_parse(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_REQUEST_SUPPORT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_REQUEST_SUPPORT
+uint16_t uniffi_tally_ffi_checksum_func_interrupt_request_support(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_RESULT_NAME
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_INTERRUPT_RESULT_NAME
+uint16_t uniffi_tally_ffi_checksum_func_interrupt_result_name(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_LAST_RAN_CHOOSE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_LAST_RAN_CHOOSE
+uint16_t uniffi_tally_ffi_checksum_func_conversation_last_ran_choose(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_LAST_RAN_FORGET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_LAST_RAN_FORGET
+uint16_t uniffi_tally_ffi_checksum_func_conversation_last_ran_forget(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_LAST_RAN_LOAD
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_LAST_RAN_LOAD
+uint16_t uniffi_tally_ffi_checksum_func_conversation_last_ran_load(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_LAST_RAN_RECORD
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CONVERSATION_LAST_RAN_RECORD
+uint16_t uniffi_tally_ffi_checksum_func_conversation_last_ran_record(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_LAUNCH_HOMES
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_LAUNCH_HOMES
+uint16_t uniffi_tally_ffi_checksum_func_account_launch_homes(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_LOGIN_CLAIM_DIGEST
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_LOGIN_CLAIM_DIGEST
+uint16_t uniffi_tally_ffi_checksum_func_account_login_claim_digest(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_LOGIN_CLAIM_DISPLACED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_LOGIN_CLAIM_DISPLACED
+uint16_t uniffi_tally_ffi_checksum_func_account_login_claim_displaced(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_LOGIN_CLAIM_MATCHES
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_LOGIN_CLAIM_MATCHES
+uint16_t uniffi_tally_ffi_checksum_func_account_login_claim_matches(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_ANSWERED_EXIT_CODE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_ANSWERED_EXIT_CODE
+uint16_t uniffi_tally_ffi_checksum_func_send_answered_exit_code(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_DELIVERY_OUTCOME
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_DELIVERY_OUTCOME
+uint16_t uniffi_tally_ffi_checksum_func_send_delivery_outcome(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_LINE_END_JSON
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_LINE_END_JSON
+uint16_t uniffi_tally_ffi_checksum_func_send_line_end_json(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_LINE_END_REFUSAL_EXIT_CODE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_LINE_END_REFUSAL_EXIT_CODE
+uint16_t uniffi_tally_ffi_checksum_func_send_line_end_refusal_exit_code(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_LINE_END_WAITED_JSON
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_LINE_END_WAITED_JSON
+uint16_t uniffi_tally_ffi_checksum_func_send_line_end_waited_json(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_LINE_END_WRITTEN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_LINE_END_WRITTEN
+uint16_t uniffi_tally_ffi_checksum_func_send_line_end_written(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NAMED_WINDOW_REFUSAL_EXIT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NAMED_WINDOW_REFUSAL_EXIT
+uint16_t uniffi_tally_ffi_checksum_func_send_named_window_refusal_exit(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_PROMPT_SEEN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_PROMPT_SEEN
+uint16_t uniffi_tally_ffi_checksum_func_send_native_prompt_seen(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_PROJECT_LINE_END
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_PROJECT_LINE_END
+uint16_t uniffi_tally_ffi_checksum_func_send_project_line_end(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_NOTIFY_DEFAULT_HOLD_MS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_NOTIFY_DEFAULT_HOLD_MS
+uint16_t uniffi_tally_ffi_checksum_func_notify_default_hold_ms(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_OWNER_DIALOG_READ_PROOF
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_OWNER_DIALOG_READ_PROOF
+uint16_t uniffi_tally_ffi_checksum_func_owner_dialog_read_proof(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_OWNER_DIALOG_READ_STAGE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_OWNER_DIALOG_READ_STAGE
+uint16_t uniffi_tally_ffi_checksum_func_owner_dialog_read_stage(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_OWNER_DIALOG_WANTS_SCREEN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_OWNER_DIALOG_WANTS_SCREEN
+uint16_t uniffi_tally_ffi_checksum_func_owner_dialog_wants_screen(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_ACTIVITY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_ACTIVITY
+uint16_t uniffi_tally_ffi_checksum_func_git_worktree_activity(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_NEXT_STEP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_NEXT_STEP
+uint16_t uniffi_tally_ffi_checksum_func_git_worktree_next_step(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_PROCESSES
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_PROCESSES
+uint16_t uniffi_tally_ffi_checksum_func_git_worktree_processes(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_REMOVE
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_REMOVE
 uint16_t uniffi_tally_ffi_checksum_func_git_worktree_remove(void
@@ -712,6 +3650,1020 @@ uint16_t uniffi_tally_ffi_checksum_func_git_worktree_remove(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_REAP_MAIN
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_REAP_MAIN
 uint16_t uniffi_tally_ffi_checksum_func_reap_main(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_RESTART_REQUEST_BEGIN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_RESTART_REQUEST_BEGIN
+uint16_t uniffi_tally_ffi_checksum_func_restart_request_begin(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_RESTART_REQUEST_CLAIM
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_RESTART_REQUEST_CLAIM
+uint16_t uniffi_tally_ffi_checksum_func_restart_request_claim(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_RESTART_REQUEST_FINISH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_RESTART_REQUEST_FINISH
+uint16_t uniffi_tally_ffi_checksum_func_restart_request_finish(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_RESTART_REQUEST_KEEPS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_RESTART_REQUEST_KEEPS
+uint16_t uniffi_tally_ffi_checksum_func_restart_request_keeps(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_CLAIM_CONVERSATION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_CLAIM_CONVERSATION
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_claim_conversation(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_CLAIM_NOTE_CHILD
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_CLAIM_NOTE_CHILD
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_claim_note_child(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_HANDOFF_CARRY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_HANDOFF_CARRY
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_handoff_carry(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_HANDOFF_CLAIM
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_HANDOFF_CLAIM
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_handoff_claim(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_HANDOFF_EXIT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_HANDOFF_EXIT
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_handoff_exit(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_HANDOFF_LAUNCH_FAILURE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_HANDOFF_LAUNCH_FAILURE
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_handoff_launch_failure(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_LOCK_CONVERSATION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_LOCK_CONVERSATION
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_lock_conversation(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_PANE_START
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_PANE_START
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_pane_start(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RECOVERY_RECORD_IF_ELIGIBLE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RECOVERY_RECORD_IF_ELIGIBLE
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_recovery_record_if_eligible(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RESUME_CONFLICT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RESUME_CONFLICT
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_resume_conflict(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RETIRE_ON_END
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RETIRE_ON_END
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_retire_on_end(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_STRICT_ACCOUNT_CHOICE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_STRICT_ACCOUNT_CHOICE
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_strict_account_choice(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_STRICT_ACCOUNT_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_STRICT_ACCOUNT_REFUSAL
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_strict_account_refusal(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_STRICT_RESUME_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_STRICT_RESUME_REFUSAL
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_strict_resume_refusal(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_ROSTER
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ACCOUNT_ROSTER
+uint16_t uniffi_tally_ffi_checksum_func_account_roster(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_LEGACY_READ_ALLOWED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_LEGACY_READ_ALLOWED
+uint16_t uniffi_tally_ffi_checksum_func_claude_legacy_read_allowed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_REMOVED_HOMES_CONTAINS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_REMOVED_HOMES_CONTAINS
+uint16_t uniffi_tally_ffi_checksum_func_removed_homes_contains(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_REMOVED_HOMES_RECORD
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_REMOVED_HOMES_RECORD
+uint16_t uniffi_tally_ffi_checksum_func_removed_homes_record(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_REMOVED_HOMES_UNRECORD
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_REMOVED_HOMES_UNRECORD
+uint16_t uniffi_tally_ffi_checksum_func_removed_homes_unrecord(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SNAPSHOT_REMOVED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SNAPSHOT_REMOVED
+uint16_t uniffi_tally_ffi_checksum_func_snapshot_removed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ENTRY_ROOT_ROUTE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ENTRY_ROOT_ROUTE
+uint16_t uniffi_tally_ffi_checksum_func_entry_root_route(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ENTRY_ROUTE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ENTRY_ROUTE
+uint16_t uniffi_tally_ffi_checksum_func_entry_route(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ENTRY_SKILL_MANUAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ENTRY_SKILL_MANUAL
+uint16_t uniffi_tally_ffi_checksum_func_entry_skill_manual(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ENTRY_USAGE_SECTION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_ENTRY_USAGE_SECTION
+uint16_t uniffi_tally_ffi_checksum_func_entry_usage_section(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_HARNESS_APPROVAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_HARNESS_APPROVAL
+uint16_t uniffi_tally_ffi_checksum_func_harness_approval(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_HARNESS_CHOOSE_EXECUTABLE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_HARNESS_CHOOSE_EXECUTABLE
+uint16_t uniffi_tally_ffi_checksum_func_harness_choose_executable(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_HARNESS_COMMAND_HEALTH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_HARNESS_COMMAND_HEALTH
+uint16_t uniffi_tally_ffi_checksum_func_harness_command_health(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_HARNESS_ENTRY_HEALTH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_HARNESS_ENTRY_HEALTH
+uint16_t uniffi_tally_ffi_checksum_func_harness_entry_health(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_HARNESS_VALIDATE_EXECUTABLE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_HARNESS_VALIDATE_EXECUTABLE
+uint16_t uniffi_tally_ffi_checksum_func_harness_validate_executable(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_HOOK_ENTRY_RUNNABLE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_HOOK_ENTRY_RUNNABLE
+uint16_t uniffi_tally_ffi_checksum_func_hook_entry_runnable(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEEN_MARK
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEEN_MARK
+uint16_t uniffi_tally_ffi_checksum_func_seen_mark(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_CODEX_HANDOFF_ADDRESS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_CODEX_HANDOFF_ADDRESS
+uint16_t uniffi_tally_ffi_checksum_func_send_codex_handoff_address(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_CONTROL_SESSION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_CONTROL_SESSION
+uint16_t uniffi_tally_ffi_checksum_func_send_control_session(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_INTERRUPT_GAP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_INTERRUPT_GAP
+uint16_t uniffi_tally_ffi_checksum_func_send_interrupt_gap(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SESSION_LOOKUP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SESSION_LOOKUP
+uint16_t uniffi_tally_ffi_checksum_func_send_session_lookup(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GEMINI_SEND_RUN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GEMINI_SEND_RUN
+uint16_t uniffi_tally_ffi_checksum_func_gemini_send_run(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_GRAMMAR_FAULT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_GRAMMAR_FAULT
+uint16_t uniffi_tally_ffi_checksum_func_send_grammar_fault(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_GRAMMAR_PARSE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_GRAMMAR_PARSE
+uint16_t uniffi_tally_ffi_checksum_func_send_grammar_parse(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MESSAGE_ROUTE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MESSAGE_ROUTE
+uint16_t uniffi_tally_ffi_checksum_func_send_message_route(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_PROJECT_KIND
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_PROJECT_KIND
+uint16_t uniffi_tally_ffi_checksum_func_send_project_kind(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_CODEX_RECEIPT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_CODEX_RECEIPT
+uint16_t uniffi_tally_ffi_checksum_func_send_codex_receipt(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_CODEX_ROOT_ACCEPTED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_CODEX_ROOT_ACCEPTED
+uint16_t uniffi_tally_ffi_checksum_func_send_codex_root_accepted(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_CODEX_ROUTE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_CODEX_ROUTE
+uint16_t uniffi_tally_ffi_checksum_func_send_codex_route(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_ARGV_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_ARGV_TEXT
+uint16_t uniffi_tally_ffi_checksum_func_send_native_argv_text(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_CLAUDE_ROUTE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_CLAUDE_ROUTE
+uint16_t uniffi_tally_ffi_checksum_func_send_native_claude_route(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_CODEX_EXECUTABLE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_CODEX_EXECUTABLE
+uint16_t uniffi_tally_ffi_checksum_func_send_native_codex_executable(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_CODEX_HOME
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_CODEX_HOME
+uint16_t uniffi_tally_ffi_checksum_func_send_native_codex_home(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_CODEX_QUEUE_REFUSED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_CODEX_QUEUE_REFUSED
+uint16_t uniffi_tally_ffi_checksum_func_send_native_codex_queue_refused(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_CODEX_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_CODEX_TEXT
+uint16_t uniffi_tally_ffi_checksum_func_send_native_codex_text(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_CONVERSATION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_CONVERSATION
+uint16_t uniffi_tally_ffi_checksum_func_send_native_conversation(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_FAILURE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_FAILURE
+uint16_t uniffi_tally_ffi_checksum_func_send_native_failure(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_FILE_LENGTH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_FILE_LENGTH
+uint16_t uniffi_tally_ffi_checksum_func_send_native_file_length(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_FILE_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_FILE_TEXT
+uint16_t uniffi_tally_ffi_checksum_func_send_native_file_text(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_PEER_ACCEPTS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_PEER_ACCEPTS
+uint16_t uniffi_tally_ffi_checksum_func_send_native_peer_accepts(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_PIN_STALE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_PIN_STALE
+uint16_t uniffi_tally_ffi_checksum_func_send_native_pin_stale(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_PUBLISHED_CONVERSATION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_PUBLISHED_CONVERSATION
+uint16_t uniffi_tally_ffi_checksum_func_send_native_published_conversation(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_SOCKET_ENTRY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_SOCKET_ENTRY
+uint16_t uniffi_tally_ffi_checksum_func_send_native_socket_entry(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_WRITE_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_WRITE_REFUSAL
+uint16_t uniffi_tally_ffi_checksum_func_send_native_write_refusal(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_CODEX_PROMPT_PROBLEM
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_CODEX_PROMPT_PROBLEM
+uint16_t uniffi_tally_ffi_checksum_func_send_codex_prompt_problem(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_FIRST_PROMPT_ADMISSION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_FIRST_PROMPT_ADMISSION
+uint16_t uniffi_tally_ffi_checksum_func_send_first_prompt_admission(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_FIRST_PROMPT_LAUNCH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_FIRST_PROMPT_LAUNCH
+uint16_t uniffi_tally_ffi_checksum_func_send_first_prompt_launch(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_FIRST_PROMPT_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_FIRST_PROMPT_OPEN
+uint16_t uniffi_tally_ffi_checksum_func_send_first_prompt_open(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_HONOURABILITY_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_HONOURABILITY_REFUSAL
+uint16_t uniffi_tally_ffi_checksum_func_send_honourability_refusal(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_INPUT_ANSWER_LIFE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_INPUT_ANSWER_LIFE
+uint16_t uniffi_tally_ffi_checksum_func_send_input_answer_life(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_INPUT_EXPIRED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_INPUT_EXPIRED
+uint16_t uniffi_tally_ffi_checksum_func_send_input_expired(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_LINE_ADMISSION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_LINE_ADMISSION
+uint16_t uniffi_tally_ffi_checksum_func_send_line_admission(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_LINE_LENGTH_PROBLEM
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_LINE_LENGTH_PROBLEM
+uint16_t uniffi_tally_ffi_checksum_func_send_line_length_problem(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MODEL_NO_TMUX_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MODEL_NO_TMUX_REFUSAL
+uint16_t uniffi_tally_ffi_checksum_func_send_model_no_tmux_refusal(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MODEL_QUEUE_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MODEL_QUEUE_REFUSAL
+uint16_t uniffi_tally_ffi_checksum_func_send_model_queue_refusal(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MONITORING_CONTROL_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MONITORING_CONTROL_REFUSAL
+uint16_t uniffi_tally_ffi_checksum_func_send_monitoring_control_refusal(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MONITORING_IS_MARKED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MONITORING_IS_MARKED
+uint16_t uniffi_tally_ffi_checksum_func_send_monitoring_is_marked(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MONITORING_PRESENCE_IS_LIVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MONITORING_PRESENCE_IS_LIVE
+uint16_t uniffi_tally_ffi_checksum_func_send_monitoring_presence_is_live(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MONITORING_SEND_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MONITORING_SEND_REFUSAL
+uint16_t uniffi_tally_ffi_checksum_func_send_monitoring_send_refusal(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MONITORING_SUPPORTED_ACTIONS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MONITORING_SUPPORTED_ACTIONS
+uint16_t uniffi_tally_ffi_checksum_func_send_monitoring_supported_actions(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MONITORING_SUPPORTS_DIRECT_SEND
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MONITORING_SUPPORTS_DIRECT_SEND
+uint16_t uniffi_tally_ffi_checksum_func_send_monitoring_supports_direct_send(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SKEW_NOTE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SKEW_NOTE
+uint16_t uniffi_tally_ffi_checksum_func_send_skew_note(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_VERSION_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_VERSION_REFUSAL
+uint16_t uniffi_tally_ffi_checksum_func_send_version_refusal(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_WAIT_PREFLIGHT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_WAIT_PREFLIGHT
+uint16_t uniffi_tally_ffi_checksum_func_send_wait_preflight(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_WAIT_SLOT_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_WAIT_SLOT_REFUSAL
+uint16_t uniffi_tally_ffi_checksum_func_send_wait_slot_refusal(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_AFTER_LINE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_AFTER_LINE
+uint16_t uniffi_tally_ffi_checksum_func_send_after_line(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_WAIT_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_WAIT_OPEN
+uint16_t uniffi_tally_ffi_checksum_func_send_wait_open(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_WAIT_RECORD_PATH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_WAIT_RECORD_PATH
+uint16_t uniffi_tally_ffi_checksum_func_send_wait_record_path(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_WAIT_SLOT_SUFFIX
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_WAIT_SLOT_SUFFIX
+uint16_t uniffi_tally_ffi_checksum_func_send_wait_slot_suffix(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_WAIT_SLOT_TAKE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_WAIT_SLOT_TAKE
+uint16_t uniffi_tally_ffi_checksum_func_send_wait_slot_take(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_PANEL_BUILD
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_PANEL_BUILD
+uint16_t uniffi_tally_ffi_checksum_func_session_panel_build(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_PANEL_DEMO
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_PANEL_DEMO
+uint16_t uniffi_tally_ffi_checksum_func_session_panel_demo(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_PANEL_EXTERNALS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_PANEL_EXTERNALS
+uint16_t uniffi_tally_ffi_checksum_func_session_panel_externals(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_QUOTA_TONE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_QUOTA_TONE
+uint16_t uniffi_tally_ffi_checksum_func_session_quota_tone(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_MACHINE_TOTAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_MACHINE_TOTAL
+uint16_t uniffi_tally_ffi_checksum_func_session_machine_total(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_PANEL_REORDER
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_PANEL_REORDER
+uint16_t uniffi_tally_ffi_checksum_func_session_panel_reorder(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_PANEL_TABLE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_PANEL_TABLE
+uint16_t uniffi_tally_ffi_checksum_func_session_panel_table(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_PROJECT_PICKER
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_PROJECT_PICKER
+uint16_t uniffi_tally_ffi_checksum_func_session_project_picker(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_WINDOW_SHOWN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_WINDOW_SHOWN
+uint16_t uniffi_tally_ffi_checksum_func_session_window_shown(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_LIST_RENDER
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SESSION_LIST_RENDER
+uint16_t uniffi_tally_ffi_checksum_func_session_list_render(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_FFI_MACHINE_ATTACH_PICK
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_FFI_MACHINE_ATTACH_PICK
+uint16_t uniffi_tally_ffi_checksum_func_ffi_machine_attach_pick(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_FFI_SESSION_MACHINE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_FFI_SESSION_MACHINE
+uint16_t uniffi_tally_ffi_checksum_func_ffi_session_machine(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_DIRECTORY_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_DIRECTORY_REFUSAL
+uint16_t uniffi_tally_ffi_checksum_func_send_directory_refusal(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_PROJECT_DIRECTORY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_PROJECT_DIRECTORY
+uint16_t uniffi_tally_ffi_checksum_func_send_project_directory(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_PROJECT_NEEDS_DIRECTORY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_PROJECT_NEEDS_DIRECTORY
+uint16_t uniffi_tally_ffi_checksum_func_send_project_needs_directory(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_PROVIDER_MISMATCH_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_PROVIDER_MISMATCH_REFUSAL
+uint16_t uniffi_tally_ffi_checksum_func_send_provider_mismatch_refusal(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_RESOLVE_DIRECTORY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_RESOLVE_DIRECTORY
+uint16_t uniffi_tally_ffi_checksum_func_send_resolve_directory(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_RESOLVE_NAMED_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_RESOLVE_NAMED_TARGET
+uint16_t uniffi_tally_ffi_checksum_func_send_resolve_named_target(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_RESOLVE_SESSION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_RESOLVE_SESSION
+uint16_t uniffi_tally_ffi_checksum_func_send_resolve_session(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SESSION_SELECTOR_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SESSION_SELECTOR_REFUSAL
+uint16_t uniffi_tally_ffi_checksum_func_send_session_selector_refusal(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SLEEPING_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SLEEPING_REFUSAL
+uint16_t uniffi_tally_ffi_checksum_func_send_sleeping_refusal(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_TARGET_PROBLEM
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_TARGET_PROBLEM
+uint16_t uniffi_tally_ffi_checksum_func_send_target_problem(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_ADDRESS_PUBLISH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_ADDRESS_PUBLISH
+uint16_t uniffi_tally_ffi_checksum_func_send_address_publish(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_ADDRESS_READ
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_ADDRESS_READ
+uint16_t uniffi_tally_ffi_checksum_func_send_address_read(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_ADDRESS_VALID
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_ADDRESS_VALID
+uint16_t uniffi_tally_ffi_checksum_func_send_address_valid(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_ERROR_EXIT_CODE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_ERROR_EXIT_CODE
+uint16_t uniffi_tally_ffi_checksum_func_send_error_exit_code(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MATCH_DIRECTORY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MATCH_DIRECTORY
+uint16_t uniffi_tally_ffi_checksum_func_send_match_directory(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MATCH_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_MATCH_TARGET
+uint16_t uniffi_tally_ffi_checksum_func_send_match_target(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_PIN_STALE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_PIN_STALE
+uint16_t uniffi_tally_ffi_checksum_func_send_pin_stale(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_REFUSED_JSON
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_REFUSED_JSON
+uint16_t uniffi_tally_ffi_checksum_func_send_refused_json(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SUPERVISOR_WRITTEN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SUPERVISOR_WRITTEN
+uint16_t uniffi_tally_ffi_checksum_func_send_supervisor_written(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_WRITTEN_OF_STATE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_WRITTEN_OF_STATE
+uint16_t uniffi_tally_ffi_checksum_func_send_written_of_state(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SHARED_FILE_READ
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SHARED_FILE_READ
+uint16_t uniffi_tally_ffi_checksum_func_shared_file_read(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SHARED_FILE_SWAP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SHARED_FILE_SWAP
+uint16_t uniffi_tally_ffi_checksum_func_shared_file_swap(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_ANSWER_CLEAR_SHARED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_ANSWER_CLEAR_SHARED
+uint16_t uniffi_tally_ffi_checksum_func_send_answer_clear_shared(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_ANSWER_NAMES
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_ANSWER_NAMES
+uint16_t uniffi_tally_ffi_checksum_func_send_answer_names(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_EXACT_ANSWER_CLEAR
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_EXACT_ANSWER_CLEAR
+uint16_t uniffi_tally_ffi_checksum_func_send_exact_answer_clear(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_EXACT_ANSWER_READ
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_EXACT_ANSWER_READ
+uint16_t uniffi_tally_ffi_checksum_func_send_exact_answer_read(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_EXACT_ANSWER_SUFFIX
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_EXACT_ANSWER_SUFFIX
+uint16_t uniffi_tally_ffi_checksum_func_send_exact_answer_suffix(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_PERMIT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_PERMIT
+uint16_t uniffi_tally_ffi_checksum_func_send_native_permit(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SLOT_CLAIM
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SLOT_CLAIM
+uint16_t uniffi_tally_ffi_checksum_func_send_slot_claim(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SLOT_ENQUEUE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SLOT_ENQUEUE
+uint16_t uniffi_tally_ffi_checksum_func_send_slot_enqueue(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SLOT_ENQUEUE_VACANT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SLOT_ENQUEUE_VACANT
+uint16_t uniffi_tally_ffi_checksum_func_send_slot_enqueue_vacant(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SLOT_MARKER_SUFFIX
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SLOT_MARKER_SUFFIX
+uint16_t uniffi_tally_ffi_checksum_func_send_slot_marker_suffix(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SLOT_MARKER_SWEEP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SLOT_MARKER_SWEEP
+uint16_t uniffi_tally_ffi_checksum_func_send_slot_marker_sweep(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SLOT_NAME
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SLOT_NAME
+uint16_t uniffi_tally_ffi_checksum_func_send_slot_name(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SLOT_WITHDRAW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_SLOT_WITHDRAW
+uint16_t uniffi_tally_ffi_checksum_func_send_slot_withdraw(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_TEST_CLOCK
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_TEST_CLOCK
+uint16_t uniffi_tally_ffi_checksum_func_send_test_clock(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_CHILD_FLAG_ARITY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_CHILD_FLAG_ARITY
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_child_flag_arity(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_CHILD_FLAGS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_CHILD_FLAGS
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_child_flags(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_IDENTITY_PERMITS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_IDENTITY_PERMITS
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_identity_permits(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_IS_SESSION_UUID
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_IS_SESSION_UUID
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_is_session_uuid(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_OPENS_RESUME_PICKER
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_OPENS_RESUME_PICKER
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_opens_resume_picker(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RELAUNCH_ARGS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RELAUNCH_ARGS
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_relaunch_args(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_REMOVING_FLAG_PAIRS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_REMOVING_FLAG_PAIRS
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_removing_flag_pairs(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_REMOVING_HAND_TYPED_SESSION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_REMOVING_HAND_TYPED_SESSION
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_removing_hand_typed_session(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RESUME_DECISION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RESUME_DECISION
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_resume_decision(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RESUME_SELECTORS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RESUME_SELECTORS
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_resume_selectors(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_SPLIT_POSITIONALS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_SPLIT_POSITIONALS
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_split_positionals(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_START_MODE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_START_MODE
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_start_mode(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SUBAGENT_ACTIVITY_NEWEST_WRITE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SUBAGENT_ACTIVITY_NEWEST_WRITE
+uint16_t uniffi_tally_ffi_checksum_func_subagent_activity_newest_write(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_ATTACH_HERDR_CORE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_ATTACH_HERDR_CORE
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_attach_herdr_core(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_CODEX_TOOL_COMMAND
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_CODEX_TOOL_COMMAND
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_codex_tool_command(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_DESCRIBE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_DESCRIBE
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_describe(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_DESKTOP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_DESKTOP
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_desktop(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_HERDR_GET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_HERDR_GET
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_herdr_get(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_HERDR_READ
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_HERDR_READ
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_herdr_read(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_INSIDE_BOUND_CORE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_INSIDE_BOUND_CORE
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_inside_bound_core(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_KEEP_RUNNING
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_KEEP_RUNNING
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_keep_running(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_KEEP_RUNNING_TOOL_REFUSAL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_KEEP_RUNNING_TOOL_REFUSAL
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_keep_running_tool_refusal(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_KEEP_RUNNING_UNSUPERVISED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_KEEP_RUNNING_UNSUPERVISED
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_keep_running_unsupervised(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_OBSERVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_OBSERVE
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_observe(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_PLAN_ATTACH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_PLAN_ATTACH
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_plan_attach(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_PLAN_LAUNCH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_PLAN_LAUNCH
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_plan_launch(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_PREFERRED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_PREFERRED
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_preferred(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_PUBLISH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_PUBLISH
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_publish(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RECOVERY_LIST
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RECOVERY_LIST
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_recovery_list(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RECOVERY_RETIRE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RECOVERY_RETIRE
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_recovery_retire(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RECOVERY_RUN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RECOVERY_RUN
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_recovery_run(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RESTORE_RECORD
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RESTORE_RECORD
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_restore_record(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RESTORE_RETIRE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_TERMINAL_HOST_RESTORE_RETIRE
+uint16_t uniffi_tally_ffi_checksum_func_terminal_host_restore_retire(void
     
 );
 #endif
@@ -817,6 +4769,642 @@ uint16_t uniffi_tally_ffi_checksum_func_token_stats_swift_str_probe(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_NOTICE_BLOCKS_LIMIT_RESET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_NOTICE_BLOCKS_LIMIT_RESET
+uint16_t uniffi_tally_ffi_checksum_func_notice_blocks_limit_reset(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_NOTICE_HOOK_ACTION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_NOTICE_HOOK_ACTION
+uint16_t uniffi_tally_ffi_checksum_func_notice_hook_action(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_NOTICE_HOOK_MATCHER
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_NOTICE_HOOK_MATCHER
+uint16_t uniffi_tally_ffi_checksum_func_notice_hook_matcher(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_NOTICE_INSTALL_ACTIVITY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_NOTICE_INSTALL_ACTIVITY
+uint16_t uniffi_tally_ffi_checksum_func_notice_install_activity(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_NOTICE_IS_HARD
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_NOTICE_IS_HARD
+uint16_t uniffi_tally_ffi_checksum_func_notice_is_hard(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_NOTICE_REPLACES
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_NOTICE_REPLACES
+uint16_t uniffi_tally_ffi_checksum_func_notice_replaces(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_NOTICE_STANDING
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_NOTICE_STANDING
+uint16_t uniffi_tally_ffi_checksum_func_notice_standing(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_NOTICE_STILL_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_NOTICE_STILL_OPEN
+uint16_t uniffi_tally_ffi_checksum_func_notice_still_open(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_WAIT_APPROVAL_STEPS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_WAIT_APPROVAL_STEPS
+uint16_t uniffi_tally_ffi_checksum_func_wait_approval_steps(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_WAIT_CLAUDE_CLOSE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_WAIT_CLAUDE_CLOSE
+uint16_t uniffi_tally_ffi_checksum_func_wait_claude_close(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_WAIT_CODEX_CLOSE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_WAIT_CODEX_CLOSE
+uint16_t uniffi_tally_ffi_checksum_func_wait_codex_close(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_WAIT_IDEMPOTENCY_KEY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_WAIT_IDEMPOTENCY_KEY
+uint16_t uniffi_tally_ffi_checksum_func_wait_idempotency_key(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_WAIT_OPEN_CODEX_REQUEST
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_WAIT_OPEN_CODEX_REQUEST
+uint16_t uniffi_tally_ffi_checksum_func_wait_open_codex_request(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_WAIT_OPEN_REQUEST
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_WAIT_OPEN_REQUEST
+uint16_t uniffi_tally_ffi_checksum_func_wait_open_request(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_WAIT_RECONCILE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_WAIT_RECONCILE
+uint16_t uniffi_tally_ffi_checksum_func_wait_reconcile(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_WAIT_REQUEST_ID
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_WAIT_REQUEST_ID
+uint16_t uniffi_tally_ffi_checksum_func_wait_request_id(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_CREATE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_CREATE
+uint16_t uniffi_tally_ffi_checksum_func_git_worktree_create(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_ENTRIES
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_ENTRIES
+uint16_t uniffi_tally_ffi_checksum_func_git_worktree_entries(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_LANDING_PATH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_LANDING_PATH
+uint16_t uniffi_tally_ffi_checksum_func_git_worktree_landing_path(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_OPEN_OR_CREATE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_OPEN_OR_CREATE
+uint16_t uniffi_tally_ffi_checksum_func_git_worktree_open_or_create(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_OPEN_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_OPEN_TARGET
+uint16_t uniffi_tally_ffi_checksum_func_git_worktree_open_target(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_PARSE_Z
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_PARSE_Z
+uint16_t uniffi_tally_ffi_checksum_func_git_worktree_parse_z(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_REMOVABLE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_REMOVABLE
+uint16_t uniffi_tally_ffi_checksum_func_git_worktree_removable(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_REMOVE_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_REMOVE_TARGET
+uint16_t uniffi_tally_ffi_checksum_func_git_worktree_remove_target(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_REVALIDATE_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_GIT_WORKTREE_REVALIDATE_OPEN
+uint16_t uniffi_tally_ffi_checksum_func_git_worktree_revalidate_open(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIACCOUNTLEDGER_ACCEPTS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIACCOUNTLEDGER_ACCEPTS
+uint16_t uniffi_tally_ffi_checksum_method_ffiaccountledger_accepts(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIACCOUNTLEDGER_FINISH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIACCOUNTLEDGER_FINISH
+uint16_t uniffi_tally_ffi_checksum_method_ffiaccountledger_finish(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIACCOUNTLEDGER_INVALIDATE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIACCOUNTLEDGER_INVALIDATE
+uint16_t uniffi_tally_ffi_checksum_method_ffiaccountledger_invalidate(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIACCOUNTLEDGER_RETRY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIACCOUNTLEDGER_RETRY
+uint16_t uniffi_tally_ffi_checksum_method_ffiaccountledger_retry(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIACCOUNTLEDGER_SNAPSHOT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIACCOUNTLEDGER_SNAPSHOT
+uint16_t uniffi_tally_ffi_checksum_method_ffiaccountledger_snapshot(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_ATTACH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_ATTACH
+uint16_t uniffi_tally_ffi_checksum_method_ffilaunchidentity_attach(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_BLOCKED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_BLOCKED
+uint16_t uniffi_tally_ffi_checksum_method_ffilaunchidentity_blocked(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_CLOSE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_CLOSE
+uint16_t uniffi_tally_ffi_checksum_method_ffilaunchidentity_close(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_LEAVE_CONVERSATION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_LEAVE_CONVERSATION
+uint16_t uniffi_tally_ffi_checksum_method_ffilaunchidentity_leave_conversation(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_NOTE_REQUEST
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_NOTE_REQUEST
+uint16_t uniffi_tally_ffi_checksum_method_ffilaunchidentity_note_request(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_POLL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_POLL
+uint16_t uniffi_tally_ffi_checksum_method_ffilaunchidentity_poll(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_PUBLISH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_PUBLISH
+uint16_t uniffi_tally_ffi_checksum_method_ffilaunchidentity_publish(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_RECHECK
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_RECHECK
+uint16_t uniffi_tally_ffi_checksum_method_ffilaunchidentity_recheck(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_TAKE_VOIDED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_TAKE_VOIDED
+uint16_t uniffi_tally_ffi_checksum_method_ffilaunchidentity_take_voided(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CLAUDEWINDOW_OBSERVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CLAUDEWINDOW_OBSERVE
+uint16_t uniffi_tally_ffi_checksum_method_claudewindow_observe(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CLAUDEWINDOW_IDLE_SLEEP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CLAUDEWINDOW_IDLE_SLEEP
+uint16_t uniffi_tally_ffi_checksum_method_claudewindow_idle_sleep(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXIMAGEWATCH_ATTEMPT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXIMAGEWATCH_ATTEMPT
+uint16_t uniffi_tally_ffi_checksum_method_codeximagewatch_attempt(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXIMAGEWATCH_OBSERVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXIMAGEWATCH_OBSERVE
+uint16_t uniffi_tally_ffi_checksum_method_codeximagewatch_observe(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXIMAGEWATCH_REPLACED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXIMAGEWATCH_REPLACED
+uint16_t uniffi_tally_ffi_checksum_method_codeximagewatch_replaced(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_COMMIT_TURN_ENDS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_COMMIT_TURN_ENDS
+uint16_t uniffi_tally_ffi_checksum_method_codexwindow_commit_turn_ends(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_FEED_OUTPUT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_FEED_OUTPUT
+uint16_t uniffi_tally_ffi_checksum_method_codexwindow_feed_output(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_FEED_ROLLOUT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_FEED_ROLLOUT
+uint16_t uniffi_tally_ffi_checksum_method_codexwindow_feed_rollout(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_FRESH_IDLE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_FRESH_IDLE
+uint16_t uniffi_tally_ffi_checksum_method_codexwindow_fresh_idle(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_OBSERVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_OBSERVE
+uint16_t uniffi_tally_ffi_checksum_method_codexwindow_observe(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_OSC_AT_BOUNDARY
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_OSC_AT_BOUNDARY
+uint16_t uniffi_tally_ffi_checksum_method_codexwindow_osc_at_boundary(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_RESET_ROLLOUT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_RESET_ROLLOUT
+uint16_t uniffi_tally_ffi_checksum_method_codexwindow_reset_rollout(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_SET_INITIALIZATION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_SET_INITIALIZATION
+uint16_t uniffi_tally_ffi_checksum_method_codexwindow_set_initialization(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_TAKE_APPROVALS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_TAKE_APPROVALS
+uint16_t uniffi_tally_ffi_checksum_method_codexwindow_take_approvals(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CONVERSATIONCLOCK_FEED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CONVERSATIONCLOCK_FEED
+uint16_t uniffi_tally_ffi_checksum_method_conversationclock_feed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CONVERSATIONCLOCK_LAST_AT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CONVERSATIONCLOCK_LAST_AT
+uint16_t uniffi_tally_ffi_checksum_method_conversationclock_last_at(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIINTERRUPTREPORT_EXIT_CODE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIINTERRUPTREPORT_EXIT_CODE
+uint16_t uniffi_tally_ffi_checksum_method_ffiinterruptreport_exit_code(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIINTERRUPTREPORT_JSON
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIINTERRUPTREPORT_JSON
+uint16_t uniffi_tally_ffi_checksum_method_ffiinterruptreport_json(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIINTERRUPTREPORT_SENTENCE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIINTERRUPTREPORT_SENTENCE
+uint16_t uniffi_tally_ffi_checksum_method_ffiinterruptreport_sentence(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIINTERRUPTRUN_POLL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIINTERRUPTRUN_POLL
+uint16_t uniffi_tally_ffi_checksum_method_ffiinterruptrun_poll(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_SESSIONWAITNOTIFIER_POLL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_SESSIONWAITNOTIFIER_POLL
+uint16_t uniffi_tally_ffi_checksum_method_sessionwaitnotifier_poll(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPENDINGREMOVALS_ACCEPT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPENDINGREMOVALS_ACCEPT
+uint16_t uniffi_tally_ffi_checksum_method_ffipendingremovals_accept(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPENDINGREMOVALS_DUE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPENDINGREMOVALS_DUE
+uint16_t uniffi_tally_ffi_checksum_method_ffipendingremovals_due(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPENDINGREMOVALS_EXPIRE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPENDINGREMOVALS_EXPIRE
+uint16_t uniffi_tally_ffi_checksum_method_ffipendingremovals_expire(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPENDINGREMOVALS_FINISH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPENDINGREMOVALS_FINISH
+uint16_t uniffi_tally_ffi_checksum_method_ffipendingremovals_finish(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPENDINGREMOVALS_FLUSH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPENDINGREMOVALS_FLUSH
+uint16_t uniffi_tally_ffi_checksum_method_ffipendingremovals_flush(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPENDINGREMOVALS_IS_HIDDEN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPENDINGREMOVALS_IS_HIDDEN
+uint16_t uniffi_tally_ffi_checksum_method_ffipendingremovals_is_hidden(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPENDINGREMOVALS_REMAINING_MS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPENDINGREMOVALS_REMAINING_MS
+uint16_t uniffi_tally_ffi_checksum_method_ffipendingremovals_remaining_ms(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPENDINGREMOVALS_UNDO
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPENDINGREMOVALS_UNDO
+uint16_t uniffi_tally_ffi_checksum_method_ffipendingremovals_undo(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPEERFACTS_START
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPEERFACTS_START
+uint16_t uniffi_tally_ffi_checksum_method_ffipeerfacts_start(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPEERFACTS_CONVERSATION
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPEERFACTS_CONVERSATION
+uint16_t uniffi_tally_ffi_checksum_method_ffipeerfacts_conversation(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPEERFACTS_STALE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIPEERFACTS_STALE
+uint16_t uniffi_tally_ffi_checksum_method_ffipeerfacts_stale(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFICODEXCLEARS_CODEX_CLEARS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFICODEXCLEARS_CODEX_CLEARS
+uint16_t uniffi_tally_ffi_checksum_method_fficodexclears_codex_clears(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISENDWAIT_AWAIT_TYPED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISENDWAIT_AWAIT_TYPED
+uint16_t uniffi_tally_ffi_checksum_method_ffisendwait_await_typed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISENDWAIT_DEADLINE_MS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISENDWAIT_DEADLINE_MS
+uint16_t uniffi_tally_ffi_checksum_method_ffisendwait_deadline_ms(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISENDWAIT_LINE_END
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISENDWAIT_LINE_END
+uint16_t uniffi_tally_ffi_checksum_method_ffisendwait_line_end(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISENDWAIT_WANT_RESULT_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISENDWAIT_WANT_RESULT_TEXT
+uint16_t uniffi_tally_ffi_checksum_method_ffisendwait_want_result_text(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFITURNAROUND_WINDOW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFITURNAROUND_WINDOW
+uint16_t uniffi_tally_ffi_checksum_method_ffiturnaround_window(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFITURNAROUND_ABANDONED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFITURNAROUND_ABANDONED
+uint16_t uniffi_tally_ffi_checksum_method_ffiturnaround_abandoned(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFITURNAROUND_SLEEP
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFITURNAROUND_SLEEP
+uint16_t uniffi_tally_ffi_checksum_method_ffiturnaround_sleep(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIRESOLVEDWINDOW_CONVERSATION_ID
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIRESOLVEDWINDOW_CONVERSATION_ID
+uint16_t uniffi_tally_ffi_checksum_method_ffiresolvedwindow_conversation_id(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIRESOLVEDWINDOW_LISTED_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIRESOLVEDWINDOW_LISTED_TARGET
+uint16_t uniffi_tally_ffi_checksum_method_ffiresolvedwindow_listed_target(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIRESOLVEDWINDOW_PIN
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIRESOLVEDWINDOW_PIN
+uint16_t uniffi_tally_ffi_checksum_method_ffiresolvedwindow_pin(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIRESOLVEDWINDOW_SUPERVISOR_PID
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIRESOLVEDWINDOW_SUPERVISOR_PID
+uint16_t uniffi_tally_ffi_checksum_method_ffiresolvedwindow_supervisor_pid(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIRESOLVEDWINDOW_SUPERVISOR_START
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIRESOLVEDWINDOW_SUPERVISOR_START
+uint16_t uniffi_tally_ffi_checksum_method_ffiresolvedwindow_supervisor_start(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIRESOLVEDWINDOW_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIRESOLVEDWINDOW_TARGET
+uint16_t uniffi_tally_ffi_checksum_method_ffiresolvedwindow_target(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISENDCOMPLETION_EXIT_CODE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISENDCOMPLETION_EXIT_CODE
+uint16_t uniffi_tally_ffi_checksum_method_ffisendcompletion_exit_code(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISENDCOMPLETION_MARK_CONSUMED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISENDCOMPLETION_MARK_CONSUMED
+uint16_t uniffi_tally_ffi_checksum_method_ffisendcompletion_mark_consumed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISENDCOMPLETION_SENTENCE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISENDCOMPLETION_SENTENCE
+uint16_t uniffi_tally_ffi_checksum_method_ffisendcompletion_sentence(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISENDCOMPLETION_STATE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISENDCOMPLETION_STATE
+uint16_t uniffi_tally_ffi_checksum_method_ffisendcompletion_state(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISLOTCLAIM_ABORT_WRITE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISLOTCLAIM_ABORT_WRITE
+uint16_t uniffi_tally_ffi_checksum_method_ffislotclaim_abort_write(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISLOTCLAIM_BEGIN_WRITE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISLOTCLAIM_BEGIN_WRITE
+uint16_t uniffi_tally_ffi_checksum_method_ffislotclaim_begin_write(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISLOTCLAIM_BYTES
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISLOTCLAIM_BYTES
+uint16_t uniffi_tally_ffi_checksum_method_ffislotclaim_bytes(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISLOTCLAIM_REPORT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFISLOTCLAIM_REPORT
+uint16_t uniffi_tally_ffi_checksum_method_ffislotclaim_report(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFITESTCLOCK_NOW_MS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFITESTCLOCK_NOW_MS
+uint16_t uniffi_tally_ffi_checksum_method_ffitestclock_now_ms(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFITESTCLOCK_PERMIT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFITESTCLOCK_PERMIT
+uint16_t uniffi_tally_ffi_checksum_method_ffitestclock_permit(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFITESTCLOCK_SET_MS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFITESTCLOCK_SET_MS
+uint16_t uniffi_tally_ffi_checksum_method_ffitestclock_set_ms(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIWRITEPERMIT_BYTES_OUT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIWRITEPERMIT_BYTES_OUT
+uint16_t uniffi_tally_ffi_checksum_method_ffiwritepermit_bytes_out(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIWRITEPERMIT_CHECK
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIWRITEPERMIT_CHECK
+uint16_t uniffi_tally_ffi_checksum_method_ffiwritepermit_check(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIWRITEPERMIT_PASTED_WHOLE_NOT_RETURNED
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIWRITEPERMIT_PASTED_WHOLE_NOT_RETURNED
+uint16_t uniffi_tally_ffi_checksum_method_ffiwritepermit_pasted_whole_not_returned(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIWRITEPERMIT_REMAINING_MS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIWRITEPERMIT_REMAINING_MS
+uint16_t uniffi_tally_ffi_checksum_method_ffiwritepermit_remaining_ms(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIWRITEPERMIT_RETURN_AT_MS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIWRITEPERMIT_RETURN_AT_MS
+uint16_t uniffi_tally_ffi_checksum_method_ffiwritepermit_return_at_ms(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIWRITEPERMIT_STATE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIWRITEPERMIT_STATE
+uint16_t uniffi_tally_ffi_checksum_method_ffiwritepermit_state(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIWRITEPERMIT_WRITE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIWRITEPERMIT_WRITE
+uint16_t uniffi_tally_ffi_checksum_method_ffiwritepermit_write(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIWRITESINK_BOUND
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIWRITESINK_BOUND
+uint16_t uniffi_tally_ffi_checksum_method_ffiwritesink_bound(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIWRITESINK_WRITE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIWRITESINK_WRITE
+uint16_t uniffi_tally_ffi_checksum_method_ffiwritesink_write(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIWRITESINK_WAIT_WRITABLE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIWRITESINK_WAIT_WRITABLE
+uint16_t uniffi_tally_ffi_checksum_method_ffiwritesink_wait_writable(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_TOKENPROJECTMAPCORE_KEY_FOR_CWD
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_TOKENPROJECTMAPCORE_KEY_FOR_CWD
 uint16_t uniffi_tally_ffi_checksum_method_tokenprojectmapcore_key_for_cwd(void
@@ -844,6 +5432,42 @@ uint16_t uniffi_tally_ffi_checksum_method_tokenstatshost_load_worktree_origins(v
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_TOKENSTATSHOST_RECORD_LIVE_WORKTREES
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_TOKENSTATSHOST_RECORD_LIVE_WORKTREES
 uint16_t uniffi_tally_ffi_checksum_method_tokenstatshost_record_live_worktrees(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_CONSTRUCTOR_FFIACCOUNTLEDGER_NEW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_CONSTRUCTOR_FFIACCOUNTLEDGER_NEW
+uint16_t uniffi_tally_ffi_checksum_constructor_ffiaccountledger_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_CONSTRUCTOR_CLAUDEWINDOW_NEW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_CONSTRUCTOR_CLAUDEWINDOW_NEW
+uint16_t uniffi_tally_ffi_checksum_constructor_claudewindow_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_CONSTRUCTOR_CODEXWINDOW_NEW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_CONSTRUCTOR_CODEXWINDOW_NEW
+uint16_t uniffi_tally_ffi_checksum_constructor_codexwindow_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_CONSTRUCTOR_CONVERSATIONCLOCK_NEW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_CONSTRUCTOR_CONVERSATIONCLOCK_NEW
+uint16_t uniffi_tally_ffi_checksum_constructor_conversationclock_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_CONSTRUCTOR_SESSIONWAITNOTIFIER_NEW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_CONSTRUCTOR_SESSIONWAITNOTIFIER_NEW
+uint16_t uniffi_tally_ffi_checksum_constructor_sessionwaitnotifier_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_CONSTRUCTOR_FFIPENDINGREMOVALS_NEW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_CONSTRUCTOR_FFIPENDINGREMOVALS_NEW
+uint16_t uniffi_tally_ffi_checksum_constructor_ffipendingremovals_new(void
     
 );
 #endif

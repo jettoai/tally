@@ -3,5 +3,10 @@
 //! credential, process, pty and watcher layers arrive with the packages that move them.
 #[cfg(unix)]
 pub mod entry;
+#[cfg(target_os = "macos")]
+pub mod keeper;
 pub mod fs;
 pub mod paths;
+pub mod route;
+#[cfg(unix)]
+pub mod hook_entry;

@@ -160,8 +160,7 @@ func runCapSelfUpdateChecks() {
     // BOTH ENDS ARE ACTUALLY WIRED, asserted from the source the way the transcript identity's two
     // ends are: the loop needs a live child to run, so nothing here can call it. A flag that rides
     // an argv nobody fills in and nobody reads back would round-trip perfectly and fix nothing.
-    let supervisorLoop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift",
-                                      encoding: .utf8)) ?? ""
+    let supervisorLoop = supervisorAllFiles()
     check("the supervisor source is readable from the self-update checks", !supervisorLoop.isEmpty)
     check("an upgrading supervisor hands on what it has published",
           supervisorLoop.contains("lastConversation: lastConversation.published"))
@@ -210,7 +209,7 @@ func runCapSelfUpdateChecks() {
     // technique the fold, the rebalance and the cap reset all use): the gate is not merely unused
     // here, it is absent from both halves, and the tick hands the state to the exec instead.
     let helper = (try? String(contentsOfFile: "TallyCLI/SelfUpdate.swift", encoding: .utf8)) ?? ""
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     check("the self-update and supervisor sources are readable from the cap checks",
           !helper.isEmpty && !loop.isEmpty)
     if let opens = helper.range(of: "func selfUpdateTarget("),

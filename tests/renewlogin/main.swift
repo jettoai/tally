@@ -259,6 +259,11 @@ expect(await RenewLoginRunner.run(executable: strandedStub, plan: terminalPlan()
                                   handshakeIdleLimit: 1, overallLimit: 3) == .failed(.timedOut),
        "once the browser is up the short guard stops applying, and the renewal window ends it")
 
+// B-4829: a first login in a clean browser takes minutes; stopping the CLI early closes its
+// callback port and the user's finished authorization lands on nothing.
+expect(RenewLoginRunner.overallLimit >= 600,
+       "the overall login window is long enough for a first sign-in in a clean browser")
+
 // The browser-up callback fires once, only when the progress marker was printed (B-4392).
 final class SignalCount: @unchecked Sendable {
     private let lock = NSLock(); private var n = 0
@@ -348,6 +353,7 @@ func readSource(_ path: String) -> String {
 }
 
 let storeSource = readSource("Tally/Stores/RenewLoginStore.swift")
+    + readSource("Tally/Stores/RenewLoginStore+Handoff.swift")
 let cardSource = readSource("Tally/Views/AccountCardView.swift")
 let rowSource = readSource("Tally/Views/AccountListRowView.swift")
 // The card's derived answers live in AccountFacts, shared with the compact list row so both
@@ -383,7 +389,7 @@ if let body = functionBody(storeSource, from: "func renew(accountID: String,"),
     expect(false, "renew()'s body was found with its ordering intact")
 }
 
-expect(functionBody(storeSource, from: "func canRenew(")?.contains("DemoUsage.isActive") == true,
+expect(functionBody(storeSource, from: "func availability(accountID:")?.contains("demo: DemoUsage.isActive") == true,
        "demo fixtures have no config home, so the entry is dead on those cards by construction")
 expect(factsSource.contains("RenewLoginStore.shared.isRenewing(usage.id)")
         && cardSource.contains("facts.isRenewingLogin") && rowSource.contains("facts.isRenewingLogin"),
@@ -398,7 +404,8 @@ expect(functionBody(storeSource, from: "func isRenewing(")
         .map { $0.contains("inFlight.contains(accountID)") && $0.contains("settling.contains(accountID)") }
         == true,
        "the store's one busy answer covers the running login AND the settling one")
-expect(functionBody(storeSource, from: "func canRenew(")?.contains("!isRenewing(accountID)") == true,
+expect(functionBody(storeSource, from: "func availability(accountID:")?.contains("settling: isRenewing(accountID)") == true
+        && functionBody(storeSource, from: "func canRenew(")?.contains("availability(accountID:") == true,
        "and every offer that greys itself out asks that answer, not just the in-flight set")
 // Entry 1, the card's expiry chip.
 expect(factsSource.contains("RenewLoginStore.shared.canRenew(accountID: usage.id,")
@@ -419,7 +426,7 @@ expect(settingsSource.contains("AccountActionsMenu(accountID: item.id"),
 // caught by the guard at the top of `renew` itself, which is why that guard must not read the
 // in-flight set directly either.
 expect(functionBody(storeSource, from: "func renew(accountID: String, providerID:")
-        .map { $0.contains("guard !isRenewing(accountID)") } == true,
+        .map { $0.contains("guard availability(accountID: accountID, providerID: providerID, home: home).available") } == true,
        "and the entry with nothing to grey out is stopped inside renew itself")
 // No surface may keep its own copy of the rule: that is the shape the first fix had.
 expect(!settingsSource.contains("renewalSucceededAt")
@@ -442,7 +449,7 @@ if let removeEntry = menuSource.range(of: "RemoveAccountAction.present(") {
 expect(functionBody(storeSource, from: "func renew(accountID: String, providerID:")
         .map { body in
             guard let ran = body.range(of: "await RenewLoginRunner.run"),
-                  let begin = body.range(of: "beginSettling(accountID)",
+                  let begin = body.range(of: "beginSettling(accountID, attempt: attempt)",
                                          range: ran.upperBound ..< body.endIndex),
                   let drop = body.range(of: "inFlight.remove(accountID)",
                                         range: ran.upperBound ..< body.endIndex)
@@ -465,6 +472,13 @@ expect(functionBody(storeSource, from: "private func beginSettling(")
 let usageStoreSource = readSource("Tally/Stores/UsageStore.swift")
 expect(usageStoreSource.contains("RenewLoginStore.shared.discoveryReported(dormant: dormantIDs)"),
        "every refresh tells the store what discovery found, so a landed login stops settling at once")
+
+// A settling that runs out with the account still signed out files "unconfirmed" under the attempt
+// this renewal itself took, never the store-wide counter (another account's renewal moves that one
+// and Rust would drop the event as stale).
+expect(functionBody(storeSource, from: "private func beginSettling(")
+        .map { $0.contains("fail(.unconfirmed, attempt: attempt,") && !$0.contains("lastAttempt") } == true,
+       "an expired settle is filed under its own attempt")
 
 await identityChecks(expect: expect, root: stubs, storeSource: storeSource)
 

@@ -426,7 +426,7 @@ private struct TallyTooltipCallout: View {
             if !row.value.isEmpty {
                 Text(row.value)
                     .fontWeight(heading ? .semibold : nil)
-                    .foregroundStyle(row.severity.map { $0.color } ?? (row.style == .quiet ? secondaryInk : primaryInk))
+                    .foregroundStyle(row.severity.map { $0 == .exhausted ? secondaryInk : $0.color } ?? (row.style == .quiet ? secondaryInk : primaryInk))
                     .monospacedDigit()
                     .lineLimit(1)
                     .layoutPriority(1)

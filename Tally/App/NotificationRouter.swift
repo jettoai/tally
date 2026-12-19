@@ -31,7 +31,7 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current()
             .setNotificationCategories(Set([ResetHintNotifier.category, LoginStatusStore.category, WrongAccountNotice.category, LoginHealthNotification.category,
                                             CPUAlertMonitor.category, UpdateLagNotifier.category,
-                                            ClearanceIdleNotifier.category] + OverlayApp.notificationCategories))
+                                            ClearanceIdleNotifier.category, SessionWaitNotifierLoop.category] + OverlayApp.notificationCategories))
     }
 
     /// Show the alert even while Tally is the active app.
@@ -42,8 +42,8 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
         completionHandler([.banner, .sound])
     }
 
-    /// Only the id and which button was pressed cross onto the main actor; the notification object
-    /// itself stays here, so nothing non-Sendable travels.
+    /// Only ids, string entries and which button was pressed cross onto the main actor; the notification
+    /// object itself stays here, so nothing non-Sendable travels.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
@@ -104,7 +104,19 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
             completionHandler()
             return
         }
-        if OverlayApp.handleNotification(category: content.categoryIdentifier, action: action) {
+        if content.categoryIdentifier == SessionWaitNotifierLoop.categoryID {
+            // A window needs the person: the body's click is the same jump a session card makes.
+            let directory = (content.userInfo[SessionWaitNotifierLoop.directoryKey] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            let childPid = (content.userInfo[SessionWaitNotifierLoop.childPidKey] as? String).flatMap { Int($0) }
+            Task { @MainActor in await SessionWaitNotifierLoop.jump(directory: directory, childPid: childPid) }
+            completionHandler()
+            return
+        }
+        // String entries only: they are Sendable, so a private build's handler can carry them onto the main actor.
+        let strings = content.userInfo.reduce(into: [String: String]()) { out, entry in
+            if let key = entry.key as? String, let value = entry.value as? String { out[key] = value }
+        }
+        if OverlayApp.handleNotification(category: content.categoryIdentifier, action: action, userInfo: strings) {
             completionHandler()
             return
         }

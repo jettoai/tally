@@ -1,0 +1,1 @@
+{"theme": "dark", "cost": 0.1, "big": 12345678901234567890, "p": "/a/b", "é": 1, "hooks": {"SessionStart": [{"matcher": "", "hooks": [{"type": "command", "command": "/usr/local/bin/tally codex-session-hook", "timeout": 5}]}, {"matcher": "中", "hooks": []}]}}

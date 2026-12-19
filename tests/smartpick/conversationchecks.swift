@@ -67,52 +67,52 @@ func runConversationChecks() {
     let newer = candidate("newer", "2026-08-25T10:00:00.000Z")
 
     check("with no record the newest conversation wins",
-          conversationStart(recorded: nil, among: [older, newer], live: []) == .resume("newer"))
+          conversationStart(recorded: nil, among: [older, newer], live: [], here: "/here") == .resume("newer"))
     check("an empty directory starts fresh",
-          conversationStart(recorded: nil, among: [], live: []) == ConversationStart.none)
+          conversationStart(recorded: nil, among: [], live: [], here: "/here") == ConversationStart.none)
 
     // THE FACT CHANNEL OUTRANKS THE RANKING. What the machine watched here last is reported by the
     // process writing it; "newest file" is a guess about the same question.
     check("a record is taken even when another file is newer",
-          conversationStart(recorded: "older", among: [older, newer], live: []) == .resume("older"))
+          conversationStart(recorded: "older", among: [older, newer], live: [], here: "/here") == .resume("older"))
     // …and a record naming something no longer on disk is a MISS, not an answer.
     check("a record naming nothing here falls through to the ranking",
-          conversationStart(recorded: "gone", among: [older, newer], live: []) == .resume("newer"))
+          conversationStart(recorded: "gone", among: [older, newer], live: [], here: "/here") == .resume("newer"))
 
     // THE OWNER RULING, 2026-08-25: a cleared conversation must never fall back onto what came
     // before it. It cannot be resumed by id (the CLI needs the leaf chain to reach a user or
     // assistant record), so the launch starts FRESH - which lands in the same empty context.
     let clearedRecord = candidate("cleared", "2026-08-25T11:00:00.000Z", resumable: false)
     check("a recorded conversation with no turn starts fresh",
-          conversationStart(recorded: "cleared", among: [older, newer, clearedRecord], live: [])
+          conversationStart(recorded: "cleared", among: [older, newer, clearedRecord], live: [], here: "/here")
               == .unstarted)
     check("…and specifically does NOT step back to the one behind it",
-          conversationStart(recorded: "cleared", among: [older, newer, clearedRecord], live: [])
+          conversationStart(recorded: "cleared", among: [older, newer, clearedRecord], live: [], here: "/here")
               != .resume("newer"))
 
     // THE FALLBACK DOES NOT PICK EMPTIES EITHER, and for the opposite reason: with no record there
     // is nothing saying that empty session is where the person was, and `--resume` would fail on it.
     check("the ranking skips a conversation with no turn, however new",
-          conversationStart(recorded: nil, among: [newer, clearedRecord], live: [])
+          conversationStart(recorded: nil, among: [newer, clearedRecord], live: [], here: "/here")
               == .resume("newer"))
     check("a directory of nothing but empty sessions starts fresh",
-          conversationStart(recorded: nil, among: [clearedRecord], live: [])
+          conversationStart(recorded: nil, among: [clearedRecord], live: [], here: "/here")
               == ConversationStart.none)
 
     // WHAT `--continue` ITSELF SKIPS, mirrored: a background agent, a `claude -p` run, an SDK
     // session. Several of each sit in ordinary project directories on this machine.
     let background = candidate("bg", "2026-08-25T12:00:00.000Z", interactive: false)
     check("the ranking skips a non-interactive session, however new",
-          conversationStart(recorded: nil, among: [newer, background], live: [])
+          conversationStart(recorded: nil, among: [newer, background], live: [], here: "/here")
               == .resume("newer"))
 
     // A LIVE CONVERSATION IS NOT THIS LAUNCH'S TO TAKE: two processes on one transcript is how turns
     // get orphaned, and Claude Code will not refuse it for you.
     check("a live conversation is skipped and the next one taken",
-          conversationStart(recorded: nil, among: [older, newer], live: ["newer"])
+          conversationStart(recorded: nil, among: [older, newer], live: ["newer"], here: "/here")
               == .resume("older"))
     check("a live RECORD is not resumed either",
-          conversationStart(recorded: "newer", among: [older, newer], live: ["newer"])
+          conversationStart(recorded: "newer", among: [older, newer], live: ["newer"], here: "/here")
               == .liveElsewhere)
 
     // ORDERING IS BY THE STAMP INSIDE THE FILE, and it is read with fractional seconds: two events
@@ -120,19 +120,19 @@ func runConversationChecks() {
     let early = candidate("early", "2026-08-25T10:00:00.100Z")
     let late = candidate("late", "2026-08-25T10:00:00.500Z")
     check("subsecond stamps decide the order",
-          conversationStart(recorded: nil, among: [early, late], live: []) == .resume("late"))
+          conversationStart(recorded: nil, among: [early, late], live: [], here: "/here") == .resume("late"))
     // A candidate nothing can be dated cannot be ranked at all.
     check("a conversation with no timestamp is never ranked",
-          conversationStart(recorded: nil, among: [older, candidate("undated", nil)], live: [])
+          conversationStart(recorded: nil, among: [older, candidate("undated", nil)], live: [], here: "/here")
               == .resume("older"))
     check("…and a directory of only those starts fresh",
-          conversationStart(recorded: nil, among: [candidate("undated", nil)], live: [])
+          conversationStart(recorded: nil, among: [candidate("undated", nil)], live: [], here: "/here")
               == ConversationStart.none)
     // A tie is broken by id rather than by whatever order the directory listed in.
     check("a tie is broken the same way every time",
           conversationStart(recorded: nil,
                             among: [candidate("bbb", "2026-08-25T10:00:00.000Z"),
-                                    candidate("aaa", "2026-08-25T10:00:00.000Z")], live: [])
+                                    candidate("aaa", "2026-08-25T10:00:00.000Z")], live: [], here: "/here")
               == .resume("bbb"))
 
     // MARK: - Reading one transcript
@@ -406,4 +406,168 @@ func runConversationChecks() {
               == bare.appendingPathComponent("projects"))
 
     try? FileManager.default.removeItem(at: root)
+    runSharedFolderResumeChecks()
+}
+
+/// Claude's project folder name is lossy, so two directories can share one transcript folder and
+/// one last-conversation record (B-5864). A launch takes only what was written where it runs.
+private func runSharedFolderResumeChecks() {
+    let fm = FileManager.default
+    let root = URL(fileURLWithPath: claudeRealPath(NSTemporaryDirectory()))
+        .appendingPathComponent("tally-shared-\(UUID().uuidString)")
+    defer { try? fm.removeItem(at: root) }
+    func dir(_ name: String) -> String {
+        let url = root.appendingPathComponent(name)
+        try? fm.createDirectory(at: url, withIntermediateDirectories: true)
+        return url.path
+    }
+    let main = dir("main")
+    /// A transcript whose records were written in `cwds`, in order, one a second.
+    func seed(_ folder: URL, _ id: String, hour: Int, _ cwds: [String], extra: String = "") {
+        let lines = cwds.enumerated().map { second, cwd in
+            "{\"type\":\"user\",\"isSidechain\":false,\"cwd\":\"\(cwd)\","
+                + "\"timestamp\":\"2026-08-25T\(hour):00:0\(second)Z\"}\n"
+        }
+        write(lines.joined() + extra, to: folder.appendingPathComponent("\(id).jsonl"))
+    }
+
+    for (mine, theirs) in [("repo_one", "repo-one"), ("報告", "筆記")] {
+        let (here, there) = (dir("x/\(mine)"), dir("x/\(theirs)"))
+        check("\(mine) and \(theirs) share one transcript folder",
+              projectSlug(forCwd: here) == projectSlug(forCwd: there))
+        // A typed --continue / -c, cell by cell of what the folder holds. Claude answers the flag
+        // itself, so a folder with another directory's conversation must not get it (B-5864).
+        typealias Seed = (id: String, cwd: String, turn: Bool)
+        func typed(_ seeds: [Seed], _ args: [String], live: Set<String> = [],
+                   policy: LaunchPolicy = LaunchPolicy())
+            -> (args: [String], note: String?, cleared: String?) {
+            let cellHome = root.appendingPathComponent("typed-\(UUID().uuidString)")
+            let cell = cellHome.appendingPathComponent("projects/\(projectSlug(forCwd: here))")
+            try? fm.createDirectory(at: cell, withIntermediateDirectories: true)
+            for seeded in seeds {
+                if seeded.turn {
+                    seed(cell, seeded.id, hour: 10, [seeded.cwd])
+                } else {
+                    write("{\"type\":\"attachment\",\"entrypoint\":\"cli\",\"cwd\":\"\(seeded.cwd)\","
+                            + "\"timestamp\":\"2026-08-25T11:00:00Z\"}\n",
+                          to: cell.appendingPathComponent("\(seeded.id).jsonl"))
+                }
+            }
+            return applyStartMode(args, policy: policy, wantsNew: false, home: cellHome.path,
+                                  live: live, cwd: here,
+                                  recordDir: root.appendingPathComponent("no-record"))
+        }
+        let own: Seed = ("own", here, true), idle: Seed = ("idle", here, false)
+        let foreign: Seed = ("foreign", there, true)
+        let elsewhere = "the conversation here belongs to another directory - starting a new one"
+        for flag in ["--continue", "-c"] {
+            func asTyped(_ seeds: [Seed]) -> Bool {
+                let result = typed(seeds, [flag])
+                return result.args == [flag] && result.note == nil
+            }
+            func startsNew(_ seeds: [Seed], extra: [String] = [], live: Set<String> = []) -> Bool {
+                let rest = ["--verbose", "--", flag, "--fork-session"]
+                let result = typed(seeds, [flag] + extra + rest, live: live)
+                return result.args == rest && result.note == elsewhere && result.cleared == nil
+            }
+            let cell = "\(mine) \(flag) cell"
+            check("\(cell) 1: an empty folder passes as typed", asTyped([]))
+            check("\(cell) 2: only its own, none resumable, passes as typed", asTyped([idle]))
+            check("\(cell) 3: its own is resumed by id beside another directory's",
+                  typed([own, foreign], [flag]).args == ["--resume", "own"])
+            check("\(cell) 4: only another directory's starts a new one", startsNew([foreign]))
+            check("\(cell) 5: its own unresumable beside another's starts a new one",
+                  startsNew([idle, foreign]))
+            check("\(cell) 6: so does another's that is open in another window",
+                  startsNew([foreign], live: ["foreign"]))
+            check("\(cell) 7: and the fork flag goes with it",
+                  startsNew([foreign], extra: ["--fork-session"]))
+            for other in [["-p", flag], [flag, "--resume", "xyz"]] {
+                check("\(cell): \(other.joined(separator: " ")) is left as typed",
+                      typed([foreign], other).args == other)
+            }
+        }
+        var defaulted = LaunchPolicy()
+        defaulted.startMode = "continue"
+        check("\(mine): the start mode with no flag typed says what it always said",
+              typed([foreign], [], policy: defaulted).note
+                  == "no conversation to pick up in this directory - starting fresh")
+
+        let home = root.appendingPathComponent("home-\(mine)")
+        let folder = home.appendingPathComponent("projects/\(projectSlug(forCwd: here))")
+        try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let records = root.appendingPathComponent("records-\(mine)")
+        seed(folder, "own", hour: 10, [here])
+        // A sidechain record is a subagent's: it does not say where this conversation was.
+        seed(folder, "foreign", hour: 12, [there],
+             extra: "{\"type\":\"assistant\",\"isSidechain\":true,\"cwd\":\"\(here)\"}\n")
+        writeLastConversation("foreign", cwd: there, dir: records)
+        let recorded = readLastConversation(cwd: here, dir: records)
+        func start(_ recorded: String?) -> ConversationStart {
+            conversationStart(recorded: recorded, among: conversationCandidates(in: folder),
+                              live: [], here: here)
+        }
+        check("\(mine): the other directory's record is the one read here", recorded == "foreign")
+        check("\(mine): a record naming another directory's conversation is a miss",
+              start(recorded) == .resume("own"))
+        check("\(mine): the ranking never takes another directory's conversation",
+              start(nil) == .resume("own"))
+        check("\(mine): a typed --continue names this directory's conversation",
+              handTypedTarget(["--continue"], projectDir: folder, cwd: here,
+                              recordDir: records) == "own")
+        check("\(mine): and the launch resumes it",
+              applyStartMode(["--continue"], policy: LaunchPolicy(), wantsNew: false,
+                             home: home.path, live: [], cwd: here, recordDir: records).args
+                  == ["--resume", "own"])
+        var continuing = LaunchPolicy()
+        continuing.startMode = "continue"
+        check("\(mine): so does the continue-by-default start mode",
+              applyStartMode([], policy: continuing, wantsNew: false, home: home.path, live: [],
+                             cwd: here, recordDir: records).args == ["--resume", "own"])
+
+        // A herdr pane whose own record was declined never takes this directory's conversation (C1), and
+        // only a pane with no record at all (unbound) falls back to the directory's pointer.
+        func paneStart(_ kind: String, _ conversation: String = "") -> (args: [String], note: String?, cleared: String?) {
+            let said = FfiPaneStart(kind: kind, conversation: conversation, account: "", args: [], reason: "")
+            return applyStartMode([], policy: continuing, wantsNew: false, home: home.path, live: [],
+                                  cwd: here, recordDir: records, pane: { _, _, _ in said })
+        }
+        check("\(mine): a declined pane opens a new conversation, not the directory's",
+              paneStart("declined").args == [] && paneStart("declined").note == nil)
+        check("\(mine): an unbound pane still falls back to the directory's conversation",
+              paneStart("unbound").args == ["--resume", "own"])
+        check("\(mine): a pane with its own record resumes that one, not the directory's",
+              paneStart("resume", "pane-own").args == ["--resume", "pane-own"])
+
+        // `tally resume` without an id ranks by mtime, among the same files.
+        let files = ["own", "foreign"].map { folder.appendingPathComponent("\($0).jsonl") }
+        for (file, age) in zip(files, [200.0, 100.0]) {
+            try? fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -age)],
+                                  ofItemAtPath: file.path)
+        }
+        check("\(mine): tally resume takes the newest of this directory's own",
+              newestTranscript(files, here: here)?.file.lastPathComponent == "own.jsonl")
+        check("\(mine): a conversation named by id is not filtered",
+              newestTranscript(files, here: nil)?.file.lastPathComponent == "foreign.jsonl")
+
+        try? fm.removeItem(at: files[0])
+        check("\(mine): with only another directory's conversation, nothing is resumed",
+              start(recorded) == ConversationStart.none
+                  && newestTranscript(Array(files.dropFirst()), here: here) == nil)
+
+        // This directory's own, whichever end of it was written somewhere else.
+        seed(folder, "walked-in", hour: 13, [main, here])
+        check("\(mine): a conversation that walked in from the main repo is still picked up",
+              start(nil) == .resume("walked-in"))
+        seed(folder, "walked-out", hour: 14, [here, main])
+        check("\(mine): one that started here and walked out is still picked up",
+              start(nil) == .resume("walked-out"))
+        seed(folder, "below", hour: 15, [here + "/sub"])
+        check("\(mine): one written under this directory is this directory's",
+              start(nil) == .resume("below"))
+        write(turnTranscript(at: "2026-08-25T16:00:00Z"),
+              to: folder.appendingPathComponent("silent.jsonl"))
+        check("\(mine): a conversation that names no directory still takes part",
+              start(nil) == .resume("silent"))
+    }
 }

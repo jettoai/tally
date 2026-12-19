@@ -143,6 +143,11 @@ func runNativeModelChecks() {
     check("…as the OBSERVED id, never the display name the line showed",
           state.pin.model == "claude-opus-4-8")
     check("…with the effort that line named", state.pin.effort == "xhigh")
+    check("…as a person's explicit choice on both axes (B-6067)",
+          state.pin.modelSource == .explicit && state.pin.effortSource == .explicit)
+    check("g) …stamped with the time of the /model command itself (B-6067)",
+          state.pin.modelSetAt == typed.lastModelCommandAt?.timeIntervalSince1970
+              && state.pin.effortSetAt == state.pin.modelSetAt && state.pin.modelSetAt != nil)
     check("…and the launch-default baseline re-pointed, so the follow does not undo it",
           follow.followedModel == "claude-opus-4-8" && follow.followedEffort == "xhigh")
     // Once is once: re-announcing a choice the user made a minute ago, every two seconds, would be
@@ -727,7 +732,7 @@ func runNativeModelChecks() {
     // …and the ordering that makes the settlement soon enough: the scan that settles runs at the top
     // of the tick, before anything reasons about a difference between the expected model and the
     // serving one. Asserted against the source, because it is the loop that guarantees it.
-    let loopOrder = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loopOrder = supervisorAllFiles()
     check("T18 the supervisor source is readable from here", !loopOrder.isEmpty)
     check("T18 …and the transcript scan runs before the degradation paths it protects", {
         guard let scan = loopOrder.range(of: "observeCapHit("),
@@ -963,6 +968,63 @@ func runNativeModelChecks() {
           !adoptNativeModelChoice(state: &noop, follow: &noopFollow, watcher: fallbackAfterNoop,
                                   primaryModel: "fable", launchArgs: ["--model", "fable"], log: testAuditLog)
               && !noop.isPinned)
+
+    // MARK: - 35c2b. A re-pick at the pinned value is still the later instruction (B-6067)
+
+    // The pin was chosen well before the project's entry was written; the user then picks the same
+    // pair again, after it. That is the newest instruction, so the pin must survive the next
+    // self-update. The decision after the exec is `resumedLaunch`, the one `runSupervised` makes.
+    let pinnedAt = 1_799_999_000.0, projectWrittenAt = 1_799_999_500.0
+    let commandAtStamp = launch.addingTimeInterval(30).timeIntervalSince1970
+    func oldPin() -> SessionModelPin {
+        SessionModelPin(model: "opus", effort: "high", modelSource: .explicit, effortSource: .explicit,
+                        modelSetAt: pinnedAt, effortSetAt: pinnedAt)
+    }
+    func afterExec(_ pin: SessionModelPin) -> (pin: SessionModelPin?, args: [String]) {
+        let first = resumedLaunch(args: ["--model", "opus", "--effort", "high"], carriedPin: pin, follow: .both,
+                                  launched: [], policy: LaunchPolicy(mode: "auto", model: "sonnet", effort: "medium"),
+                                  projectWrittenAt: projectWrittenAt, target: switchAccount("A"))
+        return (first.pin, first.args)
+    }
+    check("2-baseline) without a re-pick the older pin is released by the newer project entry",
+          afterExec(oldPin()).pin == nil)
+    let pinArgs = ["--model", "opus", "--effort", "high"]
+    var same = freshState()
+    same.pin = oldPin()
+    var sameFollow = FollowState(launchArgs: pinArgs)
+    let samePick = watcherAfterScanning(modelCommandLines(at: 30, effort: "high")
+        + answeredTurn(askedAt: 50, servedAt: 60, by: "claude-opus-4-8", id: "same")
+        + nextTurnOpens(at: 80))
+    check("2a) re-picking the pinned pair changes no value",
+          !adoptNativeModelChoice(state: &same, follow: &sameFollow, watcher: samePick, primaryModel: "opus",
+                                  launchArgs: pinArgs, log: testAuditLog))
+    check("2a) …but both axes now carry the command's time",
+          same.pin.modelSetAt == commandAtStamp && same.pin.effortSetAt == commandAtStamp
+              && same.pin.modelSource == .explicit)
+    check("2a) …so the pin survives the next self-update as opus/high",
+          afterExec(same.pin).pin == SessionModelPin(model: "opus", effort: "high")
+              && afterExec(same.pin).args == pinArgs)
+
+    var other = freshState()
+    other.pin = oldPin()
+    var otherFollow = FollowState(launchArgs: pinArgs)
+    let depthPick = watcherAfterScanning(modelCommandLines(at: 30, effort: "xhigh")
+        + answeredTurn(askedAt: 50, servedAt: 60, by: "claude-opus-4-8", id: "other")
+        + nextTurnOpens(at: 80))
+    check("2b) the same model with a new effort is adopted",
+          adoptNativeModelChoice(state: &other, follow: &otherFollow, watcher: depthPick,
+                                 primaryModel: "opus", launchArgs: pinArgs, log: testAuditLog)
+              && other.pin.effort == "xhigh")
+    check("2b) …and the model axis, which did not move, carries the command's time as well",
+          other.pin.modelSetAt == commandAtStamp && other.pin.effortSetAt == commandAtStamp
+              && afterExec(other.pin).pin?.model == "opus")
+
+    var empty = freshState()
+    var emptyFollow = FollowState(launchArgs: pinArgs)
+    check("2c) re-picking the running pair over no pin still builds none",
+          !adoptNativeModelChoice(state: &empty, follow: &emptyFollow, watcher: samePick, primaryModel: "opus",
+                                  launchArgs: pinArgs, log: testAuditLog)
+              && !empty.isPinned && empty.pin.modelSetAt == nil && empty.pin.effortSetAt == nil)
 
     // MARK: - 35c3. Keeping the model and moving only the depth
 

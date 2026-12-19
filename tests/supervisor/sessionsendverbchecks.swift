@@ -89,7 +89,7 @@ func runSessionSendVerbChecks() {
           asked(["claude", "/clear"]) == sessionSendIntent(["/clear"]))
     // The named provider narrows the directory lookup where there is one, and travels beside the
     // request where there is not: a provider on an intent with no project is a filter with nothing
-    // to filter, which `SessionSendAddress` refuses in the other spelling for the same reason.
+    // to filter, which the grammar refuses in the other spelling for the same reason.
     check("the provider narrows a directory and is left off a request with none",
           sendVerbRequest(["codex", "--project", trunk])?.intent.provider == "codex"
               && sendVerbRequest(["codex", "--session", "412"])?.intent.provider == nil
@@ -103,7 +103,7 @@ func runSessionSendVerbChecks() {
     let verb = (try? String(contentsOfFile: "TallyCLI/SessionSendVerb.swift",
                             encoding: .utf8)) ?? ""
     check("the new spelling parses through the old grammar and queues through the old path",
-          verb.contains("sessionSendIntent(Array(args.dropFirst()))")
+          verb.contains("sendGrammarParse(verb: .provider, args: args)") && verb.contains("sessionSendIntent(line)")
               && verb.contains("return runSessionSend(request.intent, "
                   + "requiredProvider: request.provider)")
               && !verb.contains("func queueSessionLine")
@@ -126,9 +126,9 @@ func runSessionSendVerbChecks() {
     check("a session of the other kind is refused, named, and told what it actually is",
           crossed.contains("98743") && crossed.contains("codex"))
     check("…and told that nothing was queued, which is what a caller has to know",
-          crossed.contains("nothing was queued"))
+          crossed.contains("Nothing was queued"))
     check("…and given the spelling that would have worked",
-          crossed.contains("tally type codex"))
+          crossed.contains("tally type codex") && crossed.contains("tally session list"))
     // THE POSITION IS A SELECTION FILTER ON THE DIRECTORY ROUTE, NOT A CHECK AFTER ONE. This is
     // the shape of the machine this is written on (`tally status --json`, 2026-09-22: nine
     // sessions over eight directories, and the tally checkout itself holding one Claude beside one
@@ -170,39 +170,78 @@ func runSessionSendVerbChecks() {
 
     // MARK: - A bare name rather than a path
 
+    func isPath(_ typed: String) -> Bool {
+        if case .path = sendProjectKind(typed: typed) { return true }
+        return false
+    }
     check("a slash, a tilde or a leading dot is a path",
-          sessionProjectIsPath("/Users/a/repo") && sessionProjectIsPath("a/b")
-              && sessionProjectIsPath("repo/") && sessionProjectIsPath("~/repo")
-              && sessionProjectIsPath("~") && sessionProjectIsPath("./repo")
-              && sessionProjectIsPath("../repo") && sessionProjectIsPath("."))
+          isPath("/Users/a/repo") && isPath("a/b") && isPath("repo/") && isPath("~/repo") && isPath("~")
+              && isPath("./repo") && isPath("../repo") && isPath(".") && isPath(".alias"))
     check("…and a bare word is a name",
-          !sessionProjectIsPath("repo") && !sessionProjectIsPath("repo-feature")
-              && !sessionProjectIsPath("a.b"))
+          !isPath("repo") && !isPath("repo-feature") && !isPath("a.b"))
+    /// What a bare `--project <name>` turns into (`projectDirectory`, Rust `project_directory`): its
+    /// directory, or the refusal with the rows it lists.
+    func projectNamed(_ name: String, _ sessions: [SessionProjectCandidate])
+        -> (directory: String?, refusal: SendRefusal?) {
+        switch projectDirectory(name, sessions: sessions, cwd: "/") {
+        case .directory(let path): return (path, nil)
+        case .refused(let refusal): return (nil, refusal)
+        }
+    }
     check("one directory of that name is the directory it means",
-          sessionProjectNamed("repo-feature", sessions: mixed) == .directory(line))
+          projectNamed("repo-feature", mixed).directory == line)
     // Several sessions in the ONE directory is not this question: that ambiguity is judged next
     // door, with the pids and the --provider way out (`sessionProjectMatch`).
     check("two sessions in the one directory of that name still name that directory",
-          sessionProjectNamed("repo", sessions: mixed) == .directory(trunk))
+          projectNamed("repo", mixed).directory == trunk)
     check("a name nothing was launched under names nothing",
-          sessionProjectNamed("nowhere", sessions: mixed) == .noDirectory)
+          projectNamed("nowhere", mixed).directory == nil && projectNamed("nowhere", mixed).refusal?.kind == .notFound
+              && projectNamed("nowhere", mixed).refusal?.candidates.isEmpty == true)
     check("the match is exact rather than a prefix, and it keeps its case",
-          sessionProjectNamed("rep", sessions: mixed) == .noDirectory
-              && sessionProjectNamed("repo-", sessions: mixed) == .noDirectory
-              && sessionProjectNamed("Repo", sessions: mixed) == .noDirectory)
-    check("two different directories of one name are refused rather than picked between",
-          sessionProjectNamed("repo", sessions: twinned) == .several([elsewhere, trunk]))
+          ["rep", "repo-", "Repo"].allSatisfy { projectNamed($0, mixed).refusal?.kind == .notFound })
+    check("two different directories of one name are refused rather than picked between, listing the rows in roster order",
+          projectNamed("repo", twinned).directory == nil && projectNamed("repo", twinned).refusal?.kind == .ambiguousTarget
+              && projectNamed("repo", twinned).refusal?.candidates.compactMap(\.pid) == [70_324, 98_743, 44_100])
+
+    // MARK: - `--target <checkout>/<provider>`: a window's name (rust/crates/session-send/src/label.rs)
+
+    check("--target takes a window name",
+          asked(["claude", "hi", "--target", "crm/claude"]).target == "crm/claude")
+    check("…cut at the last slash, so a deeper spelling is still grammar (and resolves to nothing)",
+          asked(["claude", "hi", "--target", "a/b/c/claude"]).target == "a/b/c/claude")
+    check("…while a short address is taken as before",
+          asked(["claude", "hi", "--target", "t7"]).target == "t7")
+    check("…and a word that is neither is a usage error",
+          sendVerbRequest(["claude", "hi", "--target", "bad"]) == nil)
+    let named = [SessionProjectCandidate(pid: 100, directory: "/w/crm", provider: "claude", state: "idle",
+                                         address: "td", supervisorPid: 101),
+                 SessionProjectCandidate(pid: 110, directory: "/w/crm", provider: "codex", state: "idle",
+                                         address: "te", supervisorPid: 111),
+                 SessionProjectCandidate(pid: 130, directory: "/w/tally", provider: "claude", state: "idle",
+                                         address: "tc", supervisorPid: 131),
+                 SessionProjectCandidate(pid: 140, directory: "/w/tally", provider: "claude", state: "working",
+                                         address: "tf", supervisorPid: 141)]
+    func labelRefusal(_ name: String) -> SendRefusal? {
+        guard case .refused(let why) = resolveSessionTarget(SessionSendIntent(text: "x", target: name),
+                                                            sessions: named, requiredProvider: "claude")
+        else { return nil }
+        return why
+    }
+    check("a name of the other provider exits 3 as a provider mismatch",
+          labelRefusal("crm/codex")?.kind == .providerMismatch && labelRefusal("crm/codex")?.exitCode == 3)
+    check("a name two windows share exits 8 with both listed",
+          labelRefusal("tally/claude")?.exitCode == 8 && labelRefusal("tally/claude")?.candidates.count == 2
+              && labelRefusal("tally/claude")?.message.contains("tally/claude#tc") == true)
 
     // MARK: - What a name that answered nothing is told
 
     check("a name that found its one directory is not refused at all",
-          sessionProjectNameRefusal(.directory(trunk), name: "repo", sessions: mixed) == nil)
-    let unknown = sessionProjectNameRefusal(.noDirectory, name: "nowhere", sessions: mixed) ?? ""
+          projectNamed("repo", mixed).refusal == nil)
+    let unknown = projectNamed("nowhere", mixed).refusal?.message ?? ""
     check("an unknown name is told what a name is matched against, and the way to be exact",
           unknown.contains("nowhere") && unknown.contains("LAST component")
               && unknown.contains("full path") && unknown.contains("nothing was queued"))
-    let twins = sessionProjectNameRefusal(.several([elsewhere, trunk]), name: "repo",
-                                          sessions: twinned) ?? ""
+    let twins = projectNamed("repo", twinned).refusal?.message ?? ""
     check("an ambiguous name lists every full path, with the sessions in each",
           twins.contains(elsewhere) && twins.contains(trunk) && twins.contains("44100")
               && twins.contains("70324") && twins.contains("98743"))
@@ -226,13 +265,11 @@ func runSessionSendVerbChecks() {
     check("a name two directories answer to refuses the send rather than addressing it",
           resolveSessionProject(SessionSendIntent(text: "hi", session: nil, project: "repo",
                                                   provider: "claude"), sessions: twinned)
-              == .refused(sessionProjectNameRefusal(.several([elsewhere, trunk]), name: "repo",
-                                                    sessions: twinned) ?? ""))
+              == .refused(projectNamed("repo", twinned).refusal?.message ?? "<no refusal>"))
     check("a name nothing answers to refuses it too",
           resolveSessionProject(SessionSendIntent(text: "hi", session: nil, project: "nowhere",
                                                   provider: nil), sessions: mixed)
-              == .refused(sessionProjectNameRefusal(.noDirectory, name: "nowhere",
-                                                    sessions: mixed) ?? ""))
+              == .refused(projectNamed("nowhere", mixed).refusal?.message ?? "<no refusal>"))
     // WHICH READING APPLIES IS THE SPELLING'S, not the disk's: a path whose last component is a
     // name on the roster is looked up as that path, and the two can name different sessions.
     check("a spelled-out path is looked up as that path rather than as its last component",
@@ -328,44 +365,41 @@ func runSessionSendVerbChecks() {
     // WHICH GRAMMAR WAS WRITTEN IS DECIDED ON THE FLAGS ALONE, before the roster is asked
     // anything: `--session` means a pid in one and a transcript UUID in the other, so it is the one
     // word that cannot decide, and the address flags beside it are what do.
+    func explicit(_ args: [String]) -> Bool { sendMessageRoute(args: args) == .explicit }
     check("an address written out in full is recognised as one",
-          messageVerbIsExplicit(["claude", "--socket", "/tmp/p.sock", "--session", uuid, "hi"])
-              && messageVerbIsExplicit(["codex", "--home", "/tmp/h", "--thread", uuid, "hi"]))
+          explicit(["claude", "--socket", "/tmp/p.sock", "--session", uuid, "hi"])
+              && explicit(["codex", "--home", "/tmp/h", "--thread", uuid, "hi"]))
     check("…while a named session is not",
-          !messageVerbIsExplicit(["claude", "hi", "--session", "412"])
-              && !messageVerbIsExplicit(["claude", "hi", "--project", trunk])
-              && !messageVerbIsExplicit(["claude", "hi"]))
+          !explicit(["claude", "hi", "--session", "412"])
+              && !explicit(["claude", "hi", "--project", trunk])
+              && !explicit(["claude", "hi"]))
     check("…and a word written after -- is content rather than an address",
-          !messageVerbIsExplicit(["claude", "--", "--socket"])
-              && !messageVerbIsExplicit(["claude", "--", "--home"]))
+          !explicit(["claude", "--", "--socket"]) && !explicit(["claude", "--", "--home"]))
     check("the two grammars do not mix: an address flag is not part of a named send",
           messageAddressRequest(["claude", "--socket", "/tmp/p.sock", "hi"]) == nil
               && messageAddressRequest(["codex", "--thread", uuid, "hi"]) == nil)
 
     // MARK: - What this verb refuses, and what it tells the caller to type instead
 
-    check("a Codex session cannot be named rather than addressed, and the way out is named",
-          codexMessageAddressRefusal.contains("explicit address only")
-              && codexMessageAddressRefusal.contains("nothing was sent")
-              && codexMessageAddressRefusal.contains("tally type codex"))
-    let missing = nativeAddressMissing(sessionKey: "70324")
-    check("a session publishing no native address is refused by name rather than guessed at",
-          missing.contains("70324") && missing.contains("nothing was sent")
-              && missing.contains("messagingSocket") && missing.contains("transcriptSessionID"))
-    check("…and told the other verb, which needs no such address",
-          missing.contains("tally type claude"))
+    check("a Codex window is named for a message like a Claude one: the request keeps its provider and its target",
+          messageAddressRequest(["codex", "hi", "--target", "t7"])?.provider == "codex"
+              && messageAddressRequest(["codex", "hi", "--target", "t7"])?.intent.target == "t7")
     // THE PROVIDER CHECK NAMES THE VERB THAT WAS TYPED, so the way out is a command that exists.
     let crossedMessage = sessionProviderMismatch(wanted: "claude", found: "codex",
                                                  sessionKey: "98743", verb: "message") ?? ""
     check("a crossed provider on this verb points back at this verb",
-          crossedMessage.contains("tally message codex") && crossedMessage.contains("98743")
-              && crossedMessage.contains("nothing was sent"))
+          crossedMessage.contains("tally message claude sends to Claude windows")
+              && crossedMessage.contains("tally message codex") && !crossedMessage.contains("tally type codex")
+              && crossedMessage.contains("98743")
+              && crossedMessage.contains("Nothing was sent"))
     check("…and the typing verb's own refusal still points at the typing verb",
-          crossed.contains("tally type codex") && crossed.contains("nothing was queued"))
+          crossed.contains("tally type codex") && crossed.contains("Nothing was queued"))
     check("the short list documents the native verb and how it differs",
-          tallyUsage.contains("\n  tally message <claude|codex> ")
+          tallyUsage.contains("\n  tally message claude ")
+              && tallyUsage.contains("\n  tally message codex --home ")
               && tallyUsage.contains("no key is pressed"))
-    check("…and its own usage says neither verb is a receipt",
+    check("…and its own usage says neither verb is a receipt by itself, and that a Codex message is read back",
           messageVerbUsage.contains("NEITHER IS A RECEIPT")
-              && messageVerbUsage.contains("EXPLICIT-ONLY"))
+              && messageVerbUsage.contains("receiptState: delivered")
+              && !messageVerbUsage.contains("EXPLICIT-ONLY") && !messageVerbUsage.contains("REACH selector with `tally type codex`"))
 }

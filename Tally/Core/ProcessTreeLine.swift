@@ -19,9 +19,9 @@ import Foundation
 /// condition for VoiceOver in its own words: the bundle is over there, and this stays a pure
 /// function of what it is handed (the same division `unit` is already under).
 struct ProcessFootprintSegment: Equatable {
-    /// THE PORTS ARE NOT ONE OF THESE ANY MORE: they moved to the identity line, where they are
-    /// their own element beside the account and the model rather than the last field of a sentence
-    /// that truncates (`ProcessTree.portsSpellings`, `SessionCardView.sessionIdentityRow`).
+    /// THE PORTS ARE NOT ONE OF THESE ANY MORE: they are a column of the window's load line, where they are
+    /// their own element (`SessionMachineRow`) rather than the last field of a sentence
+    /// that truncates (`ProcessTree.portsSpellings`).
     ///
     /// `background` is the one of these that is about WHERE a reading came from rather than what it
     /// reads: how many of the processes counted beside it are jobs the tree walk could not have
@@ -150,9 +150,9 @@ extension ProcessTree {
             .map(\.text).joined(separator: pickEffortSeparator)
     }
 
-    /// The spellings the identity row may draw a session's ports in, most informative first. The
-    /// row offers them to `ViewThatFits` and draws the first that fits beside the whole identity
-    /// (`SessionCardView.sessionIdentityRow`), so the ports are what give way on a narrow card.
+    /// The spellings the load line may draw a session's ports in, most informative first. The
+    /// line draws the first that fits in the room its column has (`SessionCardPorts`), so the ports
+    /// are what give way on a narrow panel.
     ///
     /// Every rung starts with the first port and no rung cuts a number: names go first, from the
     /// right; then the second port becomes part of the count. The rungs are unique, because

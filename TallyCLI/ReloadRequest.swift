@@ -123,8 +123,11 @@ func liveSessionCounts(dir: URL = supervisorStateDir,
 }
 
 /// `liveSessionCounts` before the unknown verdict: what could be read, and whether anything could
-/// not. Only the probe order reads the partial counts; it never fills an account.
-func readLiveSessions(dir: URL = supervisorStateDir, isAlive: (pid_t) -> Bool)
+/// not. Only the probe order reads the partial counts; it never fills an account. `includes` takes
+/// a session's pid and says whether it counts at all (every one does by default); an account that
+/// cannot be read is unknown whatever it says.
+func readLiveSessions(dir: URL = supervisorStateDir, isAlive: (pid_t) -> Bool,
+                      counts includes: (String) -> Bool = { _ in true })
     -> (counts: [String: Int], unknown: Bool) {
     let names: [String]
     do {
@@ -140,7 +143,7 @@ func readLiveSessions(dir: URL = supervisorStateDir, isAlive: (pid_t) -> Bool)
         let pid = String(name.dropLast(supervisorAccountSuffix.count))
         guard let value = pid_t(pid), value > 0, isAlive(value) else { continue }
         if let account = readSupervisorAccount(pid: pid, dir: dir) {
-            counts[account, default: 0] += 1
+            if includes(pid) { counts[account, default: 0] += 1 }
         } else {
             unknown = true
         }
@@ -190,8 +193,11 @@ struct RunningProcess: Equatable {
 func legacySupervisorPids(_ processes: [RunningProcess], excluding: Set<pid_t>, now: Date = Date(),
                           minAge: TimeInterval = legacySupervisorMinAge) -> [pid_t] {
     let parents = Set(processes.map(\.ppid))
+    // The parent of a supervisor we already count is its keeper (rust/crates/sys/src/keeper.rs): a
+    // `tally` that parents a child only because it is waiting for the supervisor beside it.
+    let keepers = Set(processes.filter { excluding.contains($0.pid) }.map(\.ppid))
     return processes.filter {
-        $0.name == "tally" && !excluding.contains($0.pid)
+        $0.name == "tally" && !excluding.contains($0.pid) && !keepers.contains($0.pid)
             && now.timeIntervalSince($0.startedAt) >= minAge && parents.contains($0.pid)
     }.map(\.pid)
 }

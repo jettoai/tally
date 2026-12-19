@@ -118,11 +118,11 @@ func runReloadRepickChecks(account tickAccount: Snapshot.Account,
 
     // The wiring itself is not reachable in a test (it needs a child and a snapshot), so the source
     // carries it, the technique the fuse carry and the rebalance placement already use.
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     check("the supervisor source is readable from the re-pick checks", !loop.isEmpty)
     check("the tick offers the reload a re-pick", loop.contains("repick: {"))
     check("and it is the idle rebalance's own decision, not a second copy of it",
-          loop.contains("repick: {\n                                   rebalanceMove("))
+          loop.contains("repick: {\n                               rebalanceMove("))
     // `isQuiet: true` reads like a bypass and is not one: the closure's only caller is the branch
     // reload reaches after its OWN idle gate said yes. Asserted so that if the closure is ever moved
     // somewhere that gate has not run, this line has to be looked at again.
@@ -145,6 +145,17 @@ func runReloadRepickChecks(account tickAccount: Snapshot.Account,
     }
 
     // MARK: - `tally reload --self` (ReloadSelf.swift)
+
+    if case .failure = externalControlTarget(session: nil, project: nil) {
+        check("external control refuses a missing target", true)
+    } else { check("external control refuses a missing target", false) }
+    if case .failure = externalControlTarget(session: "123", project: "/tmp") {
+        check("external control refuses two target selectors", true)
+    } else { check("external control refuses two target selectors", false) }
+    check("external reload refuses a missing selector value even after a project",
+          runExternalReload(args: ["--project", "/tmp", "--session", "--json"]) == 2)
+    check("external account refuses a flag as selector value",
+          runExternalSwitch(args: ["--auto", "--session", "--json"]) == 1)
 
     // The fold: one served stamp for both files, the newest pending stamp wins, the short bar if any
     // pending request asked for it, and `ownPending` only while this session's own one is pending.
@@ -227,7 +238,7 @@ func runReloadRepickChecks(account tickAccount: Snapshot.Account,
 
     // The wiring lives in files this suite cannot drive (top-level main.swift, the live tick), so
     // the lines that connect them are locked by shape.
-    let supervisorSource = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let supervisorSource = supervisorAllFiles()
     let mainSource = (try? String(contentsOfFile: "TallyCLI/main.swift", encoding: .utf8)) ?? ""
     for wiring in ["readReloadRequest(from: reloadSelfFile(sessionKey: String(getpid())))",
                    "own: readReloadRequest(from: reloadSelfFile(sessionKey: supervisorPID))",

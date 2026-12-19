@@ -4,7 +4,7 @@
 //! rules added on top of it, each evaluated only after every original condition has passed, so
 //! anything this keeps that the script deleted carries one of their reasons in the output.
 use super::fsutil::{born, du_kb, inside, listdir};
-use super::record::{append_log, int_object, Rec, Val};
+use super::record::{append_log, int_object, str_array, Rec, Val};
 use super::scan::{busy_since, dd_root, git_dir_anywhere, last_accessed, targets, Kind};
 use super::signals::{live_sessions, proc_snapshot, referenced, tree_blocker};
 use super::{is_uuid, Abstain, Opts, DD_IDLE_DEAD, DD_IDLE_LIVE, SESSION_IDLE, TREE_IDLE};
@@ -78,14 +78,28 @@ impl Ctx<'_> {
             make_dirs_writable(p);
             res = std::fs::remove_dir_all(p);
         }
+        if res.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::DirectoryNotEmpty) {
+            // Something wrote into the tree while it was being deleted; one more pass usually empties it.
+            res = std::fs::remove_dir_all(p);
+        }
         match res {
             Ok(()) => Ok(true),
             Err(e) => {
-                let why = format!("{:?}: {e}", e.kind());
-                self.act("error", &p.to_string_lossy(), kind, &why, vec![session(sid)])?;
+                let (action, why) = failure_record(&e);
+                self.act(action, &p.to_string_lossy(), kind, &why, vec![session(sid)])?;
                 Ok(false)
             }
         }
+    }
+}
+
+/// How a failed delete is logged: a tree still being written to (`DirectoryNotEmpty` after the retry)
+/// is left for the next run as a `skip`; every other failure is a real `error`.
+fn failure_record(e: &std::io::Error) -> (&'static str, String) {
+    if e.kind() == std::io::ErrorKind::DirectoryNotEmpty {
+        ("skip", "busy-retry-next-run".to_string())
+    } else {
+        ("error", format!("{:?}: {e}", e.kind()))
     }
 }
 
@@ -189,8 +203,12 @@ fn sweep_inner(o: &Opts, out: &mut dyn Write) -> Result<i32, Stop> {
             if busy_since(p, now - TREE_IDLE) || referenced(&s(p), &args, &cwds, true) {
                 continue;
             }
-            if let Some(why) = tree_blocker(p, *k) {
-                c.act("skip", &s(p), k.as_str(), why, vec![session(sid)])?;
+            if let Some((why, paths)) = tree_blocker(p, *k) {
+                let mut kw = vec![session(sid)];
+                if !paths.is_empty() {
+                    kw.push(("paths", Val::Raw(str_array(&paths))));
+                }
+                c.act("skip", &s(p), k.as_str(), why, kw)?;
                 continue;
             }
             let (kb, b) = (du_kb(p), born(p));
@@ -278,4 +296,26 @@ fn sizes_kb(root: &str) -> Vec<(String, i64)> {
         }
     }
     sizes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::failure_record;
+    use std::io::{Error, ErrorKind};
+
+    #[test]
+    fn failure_record_skips_only_a_busy_directory() {
+        let table = [
+            (ErrorKind::DirectoryNotEmpty, "skip"),
+            (ErrorKind::PermissionDenied, "error"),
+            (ErrorKind::NotFound, "error"),
+            (ErrorKind::ReadOnlyFilesystem, "error"),
+            (ErrorKind::Other, "error"),
+        ];
+        for (kind, want) in table {
+            let (action, why) = failure_record(&Error::from(kind));
+            assert_eq!(action, want, "{kind:?}");
+            assert_eq!(why == "busy-retry-next-run", want == "skip", "{kind:?}: {why}");
+        }
+    }
 }

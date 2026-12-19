@@ -33,9 +33,12 @@ func recordCodexSessionHook(_ payload: [String: Any], environment: [String: Stri
           let transcript = codexTranscriptURL(path: path, home: identity.home),
           let handle = try? FileHandle(forReadingFrom: transcript) else { return }
     defer { try? handle.close() }
+    // THE ONE ROOT RULE (Rust), with how this window was launched: a `vscode` thread passes only when the
+    // launch resumed that very thread (`tally codex resume <id>`), which `.launch` records.
     guard let bytes = try? handle.read(upToCount: 64 * 1024), let newline = bytes.firstIndex(of: 10),
-          let meta = try? JSONSerialization.jsonObject(with: bytes[..<newline]) as? [String: Any],
-          codexRootMetadata(meta, sessionID: sessionID) else { return }
+          codexRootAccepted(line: String(decoding: bytes[..<newline], as: UTF8.self), sessionID: sessionID,
+                            launchArgs: SessionLaunchRecord.read(pid: pid, dir: dir, isLive: { _ in true })?.args ?? [])
+    else { return }
     let file = dir.appendingPathComponent(pid + ".codex-binding")
     let directory = (payload["cwd"] as? String).map(realpathString)
     let candidate = CodexSessionBinding(nonce: nonce, sessionID: sessionID,
@@ -46,7 +49,11 @@ func recordCodexSessionHook(_ payload: [String: Any], environment: [String: Stri
               binding.nonce == nonce, binding.sessionID == sessionID,
               binding.transcriptPath == transcript.path else { return }
     } else {
-        guard event == "SessionStart", let bytes = try? JSONEncoder().encode(candidate) else { return }
+        // SessionStart builds it; a UserPromptSubmit builds it too when none exists yet (a SessionStart this
+        // window never got or that was refused), on exactly the same proof: nonce, process chain, root rule.
+        // Never over an existing binding: that branch above only ever confirms.
+        guard event == "SessionStart" || event == "UserPromptSubmit",
+              let bytes = try? JSONEncoder().encode(candidate) else { return }
         // Exclusive creation prevents concurrent nested launches from replacing a proven binding.
         let fd = open(file.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
         guard fd >= 0 else { return }

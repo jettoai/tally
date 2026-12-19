@@ -9,18 +9,24 @@
 # over them).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export PATH="$PWD/tests/bin:$PATH" # the swiftc shim: rebuilds only the sources that changed
+# SessionMonitoring.swift asks the Rust core (session-send/monitoring.rs) what a registration can be
+# sent, so this closure links the same library and generated bindings the supervisor suite does.
+export PATH="$HOME/.cargo/bin:$PATH"
+export MACOSX_DEPLOYMENT_TARGET=14.0
+cargo build --quiet --locked --manifest-path rust/Cargo.toml -p tally_ffi
 out=$(mktemp -d)
-swiftc -target "$(uname -m)-apple-macos14.0" -o "$out/run" tests/usagelayout/main.swift \
+swiftc -target "$(uname -m)-apple-macos14.0" -import-objc-header rust/include/tally_uniffi.h -L rust/target/debug -ltally_ffi -o "$out/run" rust/generated/swift/tally_ffi.swift tests/usagelayout/main.swift \
   Tally/Core/UsageLayout.swift Tally/Core/UsageLayoutMath.swift Tally/Core/FleetMath.swift Tally/Core/PanelGeometry.swift \
-  Tally/Stores/LaunchPolicyStore.swift Tally/Stores/LaunchPolicyStore+AutoPick.swift Tally/Stores/LaunchPolicyScoring.swift \
+  Tally/Stores/LaunchPolicyStore.swift Tally/Core/CodexModelFamily.swift Tally/Stores/LaunchPolicyStore+AutoPick.swift Tally/Stores/LaunchPolicyScoring.swift \
   Tally/Views/UsageFormatting.swift Tally/Stores/DisplaySettings.swift \
   Tally/Core/AccountReserve.swift Tally/Core/PersonalAccount.swift \
   TallyCLI/AccountComfort.swift TallyCLI/Quarantine.swift \
-  TallyCLI/QuotaKnockHookContract.swift \
+  TallyCLI/QuotaKnockHookContract.swift TallyCLI/ProviderExecutable.swift \
   TallyCLI/SessionState.swift TallyCLI/CodexStartupScreenRecord.swift TallyCLI/AgentRoster.swift Tally/Core/SessionMonitoring.swift TallyCLI/ReloadRequest.swift \
-  Tally/Core/UsageSnapshot.swift \
+  Tally/Core/AccountRevision.swift Tally/Core/UsageSnapshot.swift \
   Tally/Core/AppLocale.swift Tally/Providers/ProviderModels.swift \
-  Tally/Core/DemoUsage.swift Tally/Core/DemoManyAccounts.swift Tally/Core/LimitReset.swift Tally/Core/BuildVariant.swift Tally/Core/FleetForecast.swift Tally/Core/UsageHistory.swift \
+  Tally/Core/DemoUsage.swift Tally/Core/DemoManyAccounts.swift Tally/Core/LimitReset.swift Tally/Core/LimitResetPhrases.swift Tally/Core/BuildVariant.swift Tally/Core/FleetForecast.swift Tally/Core/UsageHistory.swift \
   Tally/Core/TokenStats/TokenTotals.swift \
   TallyCLI/UsageAdvisor.swift TallyCLI/UsageAdvisorMath.swift \
   Tally/Core/ProcessTreeStats.swift Tally/Core/ProcessTreePool.swift Tally/Core/ProcessTreeRates.swift Tally/Core/ProcessTreeLine.swift \

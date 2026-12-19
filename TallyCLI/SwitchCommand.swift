@@ -29,12 +29,20 @@ struct SwitchAttempt: Equatable {
     /// supervisor that has to replace itself before it can act.
     var notes: [String] = []
 
-    var exitCode: Int32 { result == .refused ? 1 : 0 }
+    /// What a refusal ends with: 1, or the code the Rust crate gave the one it worded.
+    var refusalExit: Int32 = 1
+
+    var exitCode: Int32 { result == .refused ? refusalExit : 0 }
 
     /// Named because most of the ways `attemptSwitch` can end are this one: nothing was queued, and
     /// the sentence handed in says why.
     static func refusal(_ message: String, notes: [String]) -> SwitchAttempt {
         SwitchAttempt(result: .refused, message: message, notes: notes)
+    }
+
+    /// A refusal the Rust crate worded (rust/crates/session-send/src/control.rs): its sentence and exit code.
+    static func refusal(_ refusal: FfiSendRefusal, notes: [String]) -> SwitchAttempt {
+        SwitchAttempt(result: .refused, message: refusal.message, notes: notes, refusalExit: refusal.exitCode)
     }
 }
 
@@ -53,18 +61,28 @@ enum SwitchIntent: Equatable {
     case pin(String)
     case pinAccount(String)
     case auto
+    /// Move to whichever account Tally would hand this session to, no pin (AccountHandoff.swift).
+    case handoff
 }
 
 /// The same attempt from a surface that has only a NAME to hand over: the `/tally-account` hook
-/// passes whatever followed the command straight through (SwitchHook.swift). The flag is recognised
-/// here, so both surfaces answer `--auto` the same way and nobody has to keep two mappings in step -
-/// and no account can be shadowed by it, since a label is matched against what `tally status` prints
-/// and none of those starts with a dash.
+/// passes whatever followed the command straight through (SwitchHook.swift).
 func attemptSwitch(name: String, cwd: String = FileManager.default.currentDirectoryPath,
                    marker: SessionMarkerTrust = .trusted(liveSessionMarker()),
                    surface: SwitchOrigin = .promptHook) -> SwitchAttempt {
-    attemptSwitch(name == switchAutoRequest ? .auto : .pin(name), cwd: cwd, marker: marker,
-                  surface: surface)
+    attemptSwitch(switchIntent(named: name), cwd: cwd, marker: marker, surface: surface)
+}
+
+/// A name handed over whole: either reserved flag, or an account to pin. One mapping for the prompt
+/// hook and the native picker, so both answer a flag the same way - and no account can be shadowed
+/// by one, since a label is matched against what `tally status` prints and none of those starts
+/// with a dash.
+func switchIntent(named name: String) -> SwitchIntent {
+    switch name {
+    case switchAutoRequest: return .auto
+    case switchHandoffRequest: return .handoff
+    default: return .pin(name)
+    }
 }
 
 /// Resolve the account, find the session, and write the request. Everything the command does except
@@ -93,19 +111,22 @@ func attemptSwitch(_ intent: SwitchIntent,
                    cwd: String = FileManager.default.currentDirectoryPath,
                    marker: SessionMarkerTrust = .trusted(liveSessionMarker()),
                    surface: SwitchOrigin = .shell, reserveGate: Bool = false,
-                   sessionPID: String? = nil) -> SwitchAttempt {
+                   sessionPID: String? = nil,
+                   externalClaude: ExternalControlTarget? = nil,
+                   here: (String) -> [String] = { supervisorsInDirectory($0) },
+                   supervisorVersion: (String) -> String? = { readSessionState(pid: $0)?.supervisorVersion })
+    -> SwitchAttempt {
     let (snapshot, problem) = loadSnapshot()
     var notes: [String] = []
     if let problem { notes.append(problem) }
     // A Codex window moves between Codex accounts by its own path (CodexHandoffCommand.swift); the
-    // rest of this function is the Claude path and does not change for it. `--session` names a
-    // Codex window only.
-    switch codexSessionAddressed(sessionPID: sessionPID, cwd: cwd, marker: marker) {
+    // rest of this function is the Claude path. External Claude controls supply a pinned target.
+    switch externalClaude == nil ? codexSessionAddressed(sessionPID: sessionPID, cwd: cwd, marker: marker) : .notCodex {
     case .codex(let pid):
         return attemptCodexHandoff(intent, pid: pid, snapshot: snapshot, notes: notes, cwd: cwd,
                                    reserveGate: reserveGate)
-    case .refused(let why):
-        return .refusal(why, notes: notes)
+    case .refused(let refusal):
+        return .refusal(refusal, notes: notes)
     case .notCodex:
         break
     }
@@ -114,7 +135,7 @@ func attemptSwitch(_ intent: SwitchIntent,
     // one difference between the two intents in one place instead of branching per step.
     let target: Snapshot.Account?
     switch intent {
-    case .auto:
+    case .auto, .handoff:
         target = nil
     case .pin(let name):
         switch accountMatching(name, provider: provider.id, in: snapshot) {
@@ -150,28 +171,16 @@ func attemptSwitch(_ intent: SwitchIntent,
         return .refusal(refusal, notes: notes)
     }
     let sessionKey: String
-    switch marker.resolve(here: supervisorsInDirectory(cwd)) {
-    case .session(let key):
-        sessionKey = key
-    case .none:
-        return .refusal(
-            "this session is not supervised, so there is nothing here to move it: it was launched "
-                + "bare, with --no-handoff, or with an --account pin. Sessions started with "
-                + "`tally claude` can be switched.",
-            notes: notes)
-    case .ambiguous(let pids):
-        return .refusal(
-            "\(pids.count) supervised sessions are running in this directory, so this command "
-                + "cannot tell which one you mean (pids \(pids.joined(separator: ", "))). Run it "
-                + "inside the session you want to move - or ask the agent in that session to run "
-                + "it.",
-            notes: notes)
+    switch controlSession(.switch, marker: marker, here: here(cwd)) {
+    case .named(let key): sessionKey = key
+    case .refused(let refusal): return .refusal(refusal, notes: notes)
     }
     // The marker as the resolution ACTUALLY used it, nil when the directory answered instead. A
     // corroborated marker that was dropped describes some other session, so neither the "am I
     // inside it" question below nor the supervisor-version check may be answered from it
     // (`SessionMarkerTrust.adopted`, SwitchRequest.swift).
-    if let refusal = sessionControlRefusal(pid: sessionKey, dir: supervisorStateDir) {
+    // A sleeping window has no Claude Code to move (SessionAddressLookup.swift).
+    if let refusal = sleepingSessionRefusal(pid: sessionKey) ?? sessionControlRefusal(pid: sessionKey, dir: supervisorStateDir) {
         return .refusal(refusal, notes: notes)
     }
     let adopted = marker.adopted(sessionKey)
@@ -198,6 +207,27 @@ func attemptSwitch(_ intent: SwitchIntent,
                 + "`tally claude`) and it can be switched from then on.",
             notes: notes)
     }
+    // `--handoff` for a supervisor that predates it would be read as an account that does not exist
+    // and move nothing, so the CLI picks and sends the named request instead (AccountHandoffCommand.swift).
+    if intent == .handoff, accountHandoffNeedsNamed(supervisorVersion: supervisorVersion(sessionKey)) {
+        let appPolicy = launchPolicy(provider.id)
+        let fleet = effectivePolicy(appPolicy, project: projectPolicy(provider.id, cwd: cwd))
+        let current = sessionAccountID(sessionKey: sessionKey, isThisSession: adopted != nil,
+                                       provider: provider, accounts: snapshot?.accounts ?? [])
+            .flatMap { id in snapshot?.accounts.first { $0.id == id } }
+        return attemptHandoffNamed(
+            current: current, loaded: (snapshot, problem),
+            inputs: HandoffInputs(primaryModel: handoffNamedPrimaryModel(
+                                      reading: readSessionContext(pid: sessionKey), fleet: fleet,
+                                      providerID: provider.id),
+                                  reserves: accountReserves(),
+                                  steering: supervisorMaySteerAccounts(appMode: appPolicy.mode),
+                                  fleetMode: fleet.mode),
+            notes: notes,
+            named: { attemptSwitch(.pinAccount($0.id), cwd: cwd, marker: marker, surface: surface,
+                                   sessionPID: sessionPID, here: here,
+                                   supervisorVersion: supervisorVersion) })
+    }
     // A typed move off a conversation another head here also holds would start an empty window on
     // the target instead of continuing it (jettoai/tally#10), so it is refused now, while the person
     // can still act, rather than queued behind a promise it cannot keep. `--auto` and "already
@@ -205,7 +235,7 @@ func attemptSwitch(_ intent: SwitchIntent,
     if let target, !alreadyThere,
        let refusal = switchSecondHeadRefusal(
         conversation: sessionConversation(
-            promptID: marker.promptTranscriptID, identity: readTranscriptIdentity(pid: sessionKey),
+            promptID: marker.promptTranscriptID, identity: readTrustedTranscriptIdentity(pid: sessionKey),
             published: readSessionContext(pid: sessionKey)?.transcriptSessionID),
         holders: conversationHolders(in: cwd, excluding: sessionKey), target: target.label) {
         return .refusal(refusal, notes: notes)
@@ -220,13 +250,18 @@ func attemptSwitch(_ intent: SwitchIntent,
             + "fresh reading of this account, and for as long as it takes if Tally has stopped "
             + "publishing the snapshot or its own pin leaves this session nowhere to go")
     }
-    sweepDeadSessionRequests(dir: switchRequestDir)
+    sweepDeadSessionRequests(dir: switchRequestDir, keeping: "switch")
+    if let pin = externalClaude?.pin, let why = exactPinStale(pin) {
+        return .refusal(why, notes: notes)
+    }
     do {
         // The conversation this was typed into, when the surface knows it: a hook and the native
         // picker are told by Claude Code, a person's shell is not. It is what lets the supervisor
         // act on a session that has just been `/clear`ed instead of holding the request until the
         // session ends (RequestTranscript.swift states the deadlock in full).
-        try writeSwitchRequest(accountID: target?.id ?? switchAutoRequest, sessionKey: sessionKey,
+        try writeSwitchRequest(accountID: target?.id
+                                   ?? (intent == .handoff ? switchHandoffRequest : switchAutoRequest),
+                               sessionKey: sessionKey,
                                transcriptID: marker.promptTranscriptID,
                                origin: switchRequestOrigin(surface: surface, adopted: adopted))
     } catch {
@@ -237,6 +272,16 @@ func attemptSwitch(_ intent: SwitchIntent,
     if honourability == .afterSelfUpdate {
         notes.append("this session runs a supervisor from another build: it replaces itself with "
             + "the installed one at the next idle moment, and the switch happens after that")
+    }
+    if intent == .handoff {
+        return SwitchAttempt(
+            result: .queued,
+            message: "account handoff queued for this session: Tally picks an account with quota "
+                + "(the choice a hard cap makes), moves this session there when the current turn "
+                + "ends with the conversation intact, and leaves automatic selection in charge "
+                + "afterwards (no pin). If no account has quota to spare it waits and moves once "
+                + "one does",
+            notes: notes)
     }
     guard let target else {
         // WHAT THE RELEASE ACTUALLY DID, read rather than assumed. The reading is the session's own
@@ -265,10 +310,11 @@ func attemptSwitch(_ intent: SwitchIntent,
     // makes the move stick past the next idle rebalance.
     return SwitchAttempt(
         result: .queued,
-        message: "pinned this session to \(target.label), overriding automatic selection: it moves "
-            + "there when the current turn ends and the conversation continues. It stays there "
-            + "until a hard cap forces a move; `tally account --auto` to follow automatic picks "
-            + "again",
+        message: "asked to move this session to \(target.label), overriding automatic selection: it moves "
+            + "there when the current turn ends, once Tally can confirm which conversation this "
+            + "window holds. Until then the window stays on its account and nothing is changed "
+            + "or pinned. After the move it stays there until a hard cap forces a move; "
+            + "`tally account --auto` to follow automatic picks again",
         notes: notes)
 }
 
@@ -323,6 +369,8 @@ func switchReleaseMessage(hadSessionPin: Bool?, scope: SessionPinScope?) -> Stri
 /// fleet decides), and there is no answer that is safe to guess at. A bare invocation is refused for
 /// the older reason: this command moves a live conversation, so it never acts on an empty argument.
 func switchIntent(_ args: [String]) -> SwitchIntent? {
+    // Alone, like `--auto`: it names no account and pins nothing, so any other word is a mistake.
+    if args.contains(switchHandoffRequest) { return args == [switchHandoffRequest] ? .handoff : nil }
     let named = args.filter { $0 != switchAutoRequest }
     if args.contains(switchAutoRequest) { return named.isEmpty ? .auto : nil }
     // A leading dash is a flag this command does not have, never an account: labels are matched
@@ -331,7 +379,7 @@ func switchIntent(_ args: [String]) -> SwitchIntent? {
     return .pin(name)
 }
 
-/// `--session <pid>` taken out of the arguments: it addresses a Codex window from outside it. A
+/// `--session <pid>` taken out of the legacy Codex command arguments. A
 /// dangling flag stays in, which `switchIntent` reads as usage.
 func takeSessionFlag(_ args: [String]) -> (rest: [String], pid: String?) {
     guard let index = args.firstIndex(of: "--session"), index + 1 < args.count else { return (args, nil) }
@@ -383,13 +431,17 @@ func switchEntry(_ args: [String], interactive: Bool) -> SwitchEntry {
 /// there at the end of the turn that asked for it. `tally switch --auto` releases that pin. Bare, in
 /// a terminal, it asks (SwitchMenu.swift).
 func runSwitch(args: [String]) -> Int32 {
+    if let code = runExternalSwitch(args: args) { return code }
     // Tally's own flag (B-1213): the one way to pin this session onto an account under its line.
     let spendReserve = args.contains(spendReserveFlag)
     let args = args.filter { $0 != spendReserveFlag }
     let (rest, sessionPID) = takeSessionFlag(args)
     let chosen: SwitchIntent?
-    switch switchEntry(rest, interactive: menuIsAvailable(
-        stdinIsTTY: isatty(STDIN_FILENO) == 1, stdoutIsTTY: isatty(STDOUT_FILENO) == 1)) {
+    // `--handoff` never pins, so a flag that exists to cross a pin line has nothing to apply to.
+    let entry: SwitchEntry = spendReserve && rest.contains(switchHandoffRequest) ? .usage
+        : switchEntry(rest, interactive: menuIsAvailable(
+            stdinIsTTY: isatty(STDIN_FILENO) == 1, stdoutIsTTY: isatty(STDOUT_FILENO) == 1))
+    switch entry {
     case .act(let intent):
         chosen = intent
     case .menu:
@@ -408,6 +460,7 @@ func runSwitch(args: [String]) -> Int32 {
         usage: tally account <account>   (label or config-dir name, as `tally status` lists them)
                tally account <codex account> --session <pid>   (move a Codex window, at its next turn end)
                tally account --auto
+               tally account --handoff   (move to whichever account has quota; Tally picks it)
 
         <account> pins THIS session there: it moves at the end of the current turn and STAYS,
         overriding automatic account selection for the rest of the session. A hard cap is answered
@@ -420,6 +473,10 @@ func runSwitch(args: [String]) -> Int32 {
         has stopped publishing the snapshot or its own pin leaves this session nowhere to go.
         --auto releases the pin, handing the session back to automatic selection (this project's
         profile, then the app's pin or smart pick). It takes no account name.
+        --handoff asks Tally to pick the account, with the rules a hard cap uses (quota, reserves,
+        quarantine), and moves the session there at the end of the turn WITHOUT pinning it. It
+        takes no account name and no other flag. With no account to go to it waits and moves once
+        one has quota. Claude Code windows only.
         Run it bare in a terminal and it lists the fleet to pick from with the arrow keys; in a pipe
         (or with nothing to list) you get this text instead.
         To make every launch in this project land on one account, use `tally project set --account`.

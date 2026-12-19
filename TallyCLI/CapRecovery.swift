@@ -4,12 +4,6 @@ import Foundation
 
 // MARK: - Cap recovery
 
-/// How often a blocked cap recovery re-attempts the handoff. The poll loop already ticks every 2s,
-/// but the recovery attempt re-reads the snapshot and re-scores, so it backs off to avoid churn;
-/// short enough that a sibling freeing up (snapshots refresh far slower than this) is adopted
-/// promptly, which is the whole point of not giving up.
-let capRetryBackoff: TimeInterval = 15
-
 /// A cap hit that could not hand off immediately (fuse spent, snapshot stale, or no eligible
 /// sibling). The supervisor remembers it and retries at `capRetryBackoff` instead of ending
 /// supervision - the old code broke out of the loop and left the session stuck on a 0% account
@@ -42,10 +36,10 @@ struct PendingCapRecovery {
 
 /// The pending cap recovery a relaunch hands to the next child, or nil to start it clean.
 ///
-/// Two reasons carry it, and they are the two that change nothing about the cap: a RELOAD and a
-/// SELF-UPDATE. Both restart the same conversation on the same account for reasons of their own, and
-/// a capped session with no sibling to take it is by definition quiet, so both always get to restart
-/// it - while the new child's watcher filters the original cap event away as history. Dropping the
+/// Three reasons carry it, and they are the ones that change nothing about the cap: a RELOAD, a
+/// SELF-UPDATE and the Herdr status recheck. All three restart the same conversation on the same
+/// account for reasons of their own, and a capped session with no sibling to take it is by
+/// definition quiet, so all always get to restart it - while the new child's watcher filters the original cap event away as history. Dropping the
 /// pending state there would leave the session waiting on an account that has stopped serving, with
 /// nothing left to notice when a sibling frees up: the automatic handoff would only resume after the
 /// user hit the wall a second time (2026-07-25). Every other reason genuinely changes the situation
@@ -58,7 +52,7 @@ struct PendingCapRecovery {
 /// disagree about what the session is still waiting for.
 func capCarriedAcrossRelaunch(_ pending: PendingCapRecovery?,
                               reason: String) -> PendingCapRecovery? {
-    reason == "reload" || reason == "self-update" ? pending : nil
+    ["reload", "self-update", herdrRecheckReason].contains(reason) ? pending : nil
 }
 
 /// When the window this cap was hit on comes back, decided ONCE at the moment of the cap and then
@@ -129,54 +123,4 @@ func capRecoveryDeadline(accounts: [Snapshot.Account], cappedAccountID: String,
 /// would never fire. A reset that has come and gone is not an opinion about the numbers.
 func capRecoveredByReset(_ pending: PendingCapRecovery, now: Date = Date()) -> Bool {
     pending.recoveryResetsAt.map { now >= $0 } == true
-}
-
-/// What to do about a pending cap this tick, given the live launch policy and account picture.
-/// Pure so the priority order (observe-only > pinned > fuse > stale snapshot > no target > handoff)
-/// is testable without spawning a child.
-///
-/// `steering` leads because it is the only answer that is not about this cap: a fleet set to
-/// observe only has said Tally may not choose an account, and the cap is a reason to move rather
-/// than a licence to (AutoSteering.swift). The session then behaves exactly as `--no-handoff`
-/// leaves it - capped, supervised, waiting for the user - which is what "a dashboard, nothing more"
-/// promises.
-enum CapAction: Equatable {
-    case handoff          // fuse has room, a fresh snapshot, and an eligible sibling: move now
-    case waitSteeringOff  // the fleet is set to observe only: Tally may not pick an account at all
-    case waitPinned       // a pin naming another account that cannot take this session yet
-    case waitFuse         // too many recent handoffs: cool down before burning another login
-    case waitStale        // snapshot too old to trust a target pick
-    case waitNoTarget     // no other account worth moving to right now
-
-    /// The waiting-state note shown to the user (state-change-only); nil for `.handoff`.
-    var waitingNote: String? {
-        switch self {
-        case .handoff: return nil
-        // The one wait that will not lift by itself, so the sentence names the two things that end
-        // it rather than describing a situation: this is the mode saying Tally never picks an
-        // account (AutoSteering.swift), and the session stays exactly where `--no-handoff` would
-        // have left it.
-        case .waitSteeringOff:
-            return "staying put (launches are set to observe only; move it with `tally account`)"
-        case .waitPinned:
-            return "staying put (pinned in Tally; the pinned account cannot take this session yet)"
-        case .waitFuse: return "too many handoffs recently, cooling down before another"
-        case .waitStale: return "waiting for a fresh snapshot before handing off"
-        // Since the handoff started requiring a comfortable target, the usual reason is not that
-        // there is no sibling but that every sibling is nearly dry too, so the note names quota
-        // rather than eligibility: "no other account" would read as a lie to someone looking at a
-        // second account in the panel, and hide that the wait ends when quota returns.
-        case .waitNoTarget: return "no account with quota to spare, waiting for one to free up"
-        }
-    }
-}
-
-func capRecoveryAction(steering: Bool, mode: String, fuseAllows: Bool, snapshotStale: Bool,
-                       hasTarget: Bool) -> CapAction {
-    if !steering { return .waitSteeringOff }
-    if mode == "manual" { return .waitPinned }
-    if !fuseAllows { return .waitFuse }
-    if snapshotStale { return .waitStale }
-    if !hasTarget { return .waitNoTarget }
-    return .handoff
 }

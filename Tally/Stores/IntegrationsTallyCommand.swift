@@ -13,6 +13,9 @@ import Foundation
 // The command file is the FALLBACK for a machine where the hook is not registered or shell execution
 // is turned off by policy, and it is also the ONLY half a user can read - so it says what the hook
 // does rather than assuming the hook is there.
+//
+// `disable-model-invocation` keeps Claude from calling it itself: that call has no hook behind it to
+// draw the panel, so the model could only answer that the picker did not answer.
 extension IntegrationsStore {
     /// Every slash command Tally manages. One now, and still a list: the sync, the uninstall and the
     /// "is this install current" check all walk it, which is what stopped a command being added to
@@ -27,6 +30,7 @@ extension IntegrationsStore {
         description: Move this Claude Code session to another account, or run it on another model
         argument-hint: [account name] | [model] [effort]
         allowed-tools: Bash(tally:*)
+        disable-model-invocation: true
         ---
 
         <!-- \(promptCommandMarker), managed by Tally.app (Settings -> Integrations); safe to delete -->

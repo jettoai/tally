@@ -84,14 +84,22 @@ let startupChoiceReceiptSuffix = ".startup-choice-receipt"
 /// or any of the documents written beside it under a suffix. nil for anything else in there, which
 /// is what keeps the sweep off files that are not ours - so a new document on this track is added
 /// to the list below, or a dead session's copy of it is never swept.
+/// The window's `--wait` slot file, `<supervisor pid>.send-wait-lock`: named by the Rust crate that locks it
+/// (session-send/src/wait_run.rs), so the sweeper and the lock cannot disagree.
+let sendWaitLockSuffix = sendWaitSlotSuffix()
 let supervisorStateSuffixes = [pendingNoticeSuffix, sessionContextSuffix, supervisorCwdSuffix,
                                supervisorChildSuffix, supervisorAccountSuffix,
-                               transcriptIdentitySuffix, sessionStateSuffix, userNoticeSuffix,
-                               sessionAgentsSuffix, sessionAgentsLockSuffix, sessionTurnEndSuffix,
+                               transcriptIdentitySuffix, ".claude-current-v1", statuslineModelSuffix, sessionStateSuffix, userNoticeSuffix,
+                               sessionAgentsSuffix, sessionAgentsLockSuffix, hookEventLogSuffix, sessionTurnEndSuffix,
                                quotaKnockNoticeSuffix, SessionMonitoring.suffix, ".codex-binding", ".codex-activity",
                                keyboardTraceSuffix, taskListPublishedSuffix,
                                startupChoiceSuffix, startupChoiceReceiptSuffix,
                                ".codex-handoff", ".codex-handoff-receipt",
+                               loginRenewedSuffix,
+                               sendWaitLockSuffix,        // the window's one in-flight --wait (SessionSendTurnWait.swift)
+                               ".send-address-v1.json",   // the window's short address (SessionSendBridge.swift)
+                               ".terminal-host-v1.json",  // the tmux pane a --keep-running window lives in (TerminalHostCommand.swift)
+                               ".turn-progress-v1",       // the window's ledger of ended turns (rust/crates/session-send/src/progress.rs)
                                ".launch"]   // sessionLaunchSuffix (SessionLaunchRecord.swift)
 
 func supervisorStatePid(ofFile name: String) -> pid_t? {

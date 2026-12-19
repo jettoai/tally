@@ -1,0 +1,19 @@
+{
+  "coverage": {
+    "paths": [
+      "Tally/",
+      "TallyCLI/",
+      "rust/",
+      "Config/",
+      "project.yml",
+      "ExportOptions.plist",
+      "THIRD_PARTY_NOTICES.md",
+      "scripts/"
+    ],
+    "exclude": [
+      "rust/generated/",
+      "scripts/hooks/"
+    ]
+  },
+  "check": ["bash", "scripts/release-notes-check.sh"]
+}

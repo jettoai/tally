@@ -54,6 +54,7 @@ func runHookKnock(args: [String],
                   hostHealth: () -> HostHealthReport? = {
                       decodeHostHealthReport(try? Data(contentsOf: hostHealthReportFile))
                   },
+                  quotaMessages: () -> Bool = { QuotaWarningSettings.load().messagesEnabled },
                   emit: (String) -> Void = { print($0) }) -> Int32 {
     guard let supervisor = environment["TALLY_SUPERVISOR_PID"],
           let pid = pid_t(supervisor), alive(pid) else { return 0 }
@@ -121,16 +122,21 @@ func runHookKnock(args: [String],
         // it carried at filing time are history by then (B-537). The report as it stands now decides
         // whether it is said at all and supplies its numbers; a quota sentence passes untouched.
         var message: String? = notice.message
+        var dropped = hostHealthDroppedOutcome
         if notice.message.hasPrefix("[host-health]") {
             message = HostHealthKnockLogic.current(hostHealth(), now: now)
                 .map { hostHealthKnockSentence($0, bytes: sessionInputMaxBytes) }
+        } else if !quotaMessages() {
+            // The user may have muted a warning while it was waiting for the next turn.
+            message = nil
+            dropped = "quota-knock-muted"
         }
         if let message { contexts.append(message) }
         // ON THE SAME CHANNEL THE TYPED KNOCK IS RECORDED ON, and for the same reason: the question
         // that log answers is "what reached my conversation, and when", and a sentence nobody asked
         // for is exactly the entry a reader needs to be able to tell from one they did.
         appendSessionInputLine(sessionInputLogLine(pid: supervisor,
-                                                   outcome: message == nil ? hostHealthDroppedOutcome
+                                                   outcome: message == nil ? dropped
                                                        : quotaKnockDeliveredOutcome,
                                                    text: message ?? notice.message, now: now),
                                to: log)

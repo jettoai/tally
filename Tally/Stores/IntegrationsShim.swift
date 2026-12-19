@@ -34,7 +34,14 @@ extension IntegrationsStore {
     /// two that drifted would leave a row reading Installed over a file the upkeep rewrites at
     /// every launch. The colon is part of it, so v4 is not read out of v40.
     static func shimIsCurrent(_ script: String) -> Bool {
-        script.contains("\(shimHeader)\(shimVersion):")
+        shimHeaderLine(script)?.hasPrefix("\(shimHeader)\(shimVersion):") == true
+    }
+
+    /// The line the writer puts the header on: the second, after the shebang (`shimScript`, and so
+    /// in every version since the first). Ownership is read from THAT line only, so a script of
+    /// somebody else's that merely mentions the header in its body is not ours.
+    nonisolated static func shimHeaderLine(_ script: String) -> Substring? {
+        script.split(separator: "\n", maxSplits: 2, omittingEmptySubsequences: false).dropFirst().first
     }
 
     /// Claude Code's marker for a session it started itself, spelled here as well as in the CLI
@@ -153,20 +160,46 @@ extension IntegrationsStore {
     // MARK: Status
 
     func shimStatus(_ shim: Shim) -> Status { shimStatuses[shim] ?? .notInstalled }
+    func canRemoveShim(_ shim: Shim) -> Bool { Self.shimRemovable(shimStatus(shim)) }
 
     /// Internal (not private) because the refresh that reads it lives in the other file.
     static func detectShim(_ shim: Shim) -> Status {
+        let script = try? String(contentsOf: shim.scriptURL, encoding: .utf8)
+        let block = (try? String(contentsOf: zshenvURL, encoding: .utf8))?.contains(blockBegin) ?? false
+        return detectShim(script: script, blockPresent: block)
+    }
+
+    /// The word for a script and the shared PATH block, over values so a test never reads `~/.tally`.
+    static func detectShim(script: String?, blockPresent: Bool) -> Status {
         // No script = not installed, full stop. The PATH block is SHARED between shims, so its
         // presence says nothing about THIS shim (installing codex alone must not make the claude
         // row read "broken").
-        guard let script = try? String(contentsOf: shim.scriptURL, encoding: .utf8) else {
-            return .notInstalled
-        }
-        let blockPresent = (try? String(contentsOf: zshenvURL, encoding: .utf8))?
-            .contains(blockBegin) ?? false
+        // ponytail: a script that cannot be read reads as absent (no Remove to press), read it with receiptFileData if that ever bites.
+        guard let script else { return .notInstalled }
+        guard shimScriptIsOurs(script) else { return foreignShimStatus }   // before the PATH check
         guard blockPresent else { return .broken(L("PATH entry is missing")) }
         return shimIsCurrent(script) ? .installed : .broken(L("Older version installed"))
     }
+
+    /// Whether a script in our bin directory came from us: the header, and nothing else, says so.
+    nonisolated static func shimScriptIsOurs(_ script: String) -> Bool {
+        shimHeaderLine(script)?.hasPrefix(shimHeader) == true
+    }
+
+    /// Whether the script at `url` is one of ours that an older version wrote: the launch upkeep
+    /// rewrites exactly these. Absent, unreadable and somebody else's are all "leave it".
+    static func shimNeedsUpdate(at url: URL) -> Bool {
+        guard let script = try? receiptText(url) else { return false }
+        return shimScriptIsOurs(script) && !shimIsCurrent(script)
+    }
+
+    /// The row's word for a script somebody else put at our path. One value, so the press that must
+    /// never take it (`shimRemovable`) and the detect that names it cannot drift apart (C1).
+    nonisolated static var foreignShimStatus: Status { .broken(L("Not a script Tally manages")) }
+
+    /// Whether Remove (and Remove all) may act on this row. Pure over the stored status, so the view
+    /// body does no IO, the same shape as `cliToolRemovable`.
+    nonisolated static func shimRemovable(_ status: Status) -> Bool { status != foreignShimStatus }
 
     // MARK: Install / remove
 
@@ -205,8 +238,7 @@ extension IntegrationsStore {
         guard !BuildVariant.isUnshipped else { return }
         var rewritten = false
         for shim in Shim.allCases {
-            guard let script = try? String(contentsOf: shim.scriptURL, encoding: .utf8),
-                  script.contains(Self.shimHeader), !Self.shimIsCurrent(script) else { continue }
+            guard Self.shimNeedsUpdate(at: shim.scriptURL) else { continue }
             guard (try? Self.shimScript(shim).write(to: shim.scriptURL, atomically: true,
                                                     encoding: .utf8)) != nil else { continue }
             // An atomic write is a new file, so the mode it lands with is whatever the umask allows
@@ -218,15 +250,27 @@ extension IntegrationsStore {
         if rewritten { refresh() }
     }
 
+    /// An absent script is a removed one, and one that is not ours is not ours to take; a script
+    /// that cannot be read, or will not delete, is thrown, so the receipt and PATH block stay (C1, C3).
+    static func removeShimScript(at url: URL) throws {
+        guard try receiptFileCarries(url, shimScriptIsOurs) else { return }
+        try FileManager.default.removeItem(at: url)
+    }
+
+    /// Whether a script is, or may be, at `url`. One we cannot look at counts as there
+    /// (`receiptFileData`), so the shared PATH block is never stripped from under it.
+    static func shimScriptMayRemain(_ url: URL) -> Bool {
+        do { return try receiptFileData(url) != nil } catch { return true }
+    }
+
     func removeShim(_ shim: Shim) {
         guard guardNotDev() else { return }
         lastError = nil
         do {
-            try? FileManager.default.removeItem(at: shim.scriptURL)
+            // A script that will not go keeps its receipt and the PATH block: throw before either.
+            try Self.removeShimScript(at: shim.scriptURL)
             // The PATH block serves every shim - strip it only when the last one is gone.
-            let anyLeft = Shim.allCases.contains {
-                FileManager.default.fileExists(atPath: $0.scriptURL.path)
-            }
+            let anyLeft = Shim.allCases.contains { Self.shimScriptMayRemain($0.scriptURL) }
             if !anyLeft { try Self.stripBlock(in: Self.zshenvURL) }
             recordManifest(shim.manifestKey, paths: nil)
         } catch {

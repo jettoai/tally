@@ -95,7 +95,7 @@ func noteSecondHead(conversation: String, target: String, pid: String, cwd: Stri
 
 /// What the terminal says after a typed switch DID continue the conversation.
 func switchResumedNotice(conversation: String, target: String) -> String {
-    "resumed conversation \(conversation.prefix(8)) on \(target)"
+    "resuming conversation \(conversation.prefix(8)) on \(target)"
 }
 
 /// The refusal a typed switch gets at request time when the conversation it is in is also open in
@@ -127,14 +127,14 @@ func sessionConversation(promptID: String?, identity: TranscriptIdentity?,
 /// `--resume` / `-r` it applies to. The watcher must never bind this file (the head that holds it
 /// is writing it) and the first child must not be woken as a resume of it.
 func forkParentID(_ launchArgs: [String]) -> String? {
-    guard optionsOnly(launchArgs).contains("--fork-session") else { return nil }
-    return flagValue(launchArgs, "--resume") ?? flagValue(launchArgs, "-r")
+    let reading = resumeSelectors(launchArgs)
+    guard reading.fork else { return nil }
+    return reading.chosen
 }
 
 /// Whether a launch resumes a conversation in place. A fork starts a new conversation, so it does
 /// not (`firstLaunchRestartNote` answers a fork the same way for a first launch).
 func launchResumesConversation(_ launchArgs: [String]) -> Bool {
-    !optionsOnly(launchArgs).contains("--fork-session")
-        && ((flagValue(launchArgs, "--resume") ?? flagValue(launchArgs, "-r")) != nil
-            || launchArgs.contains(where: continueFlags.contains))
+    let reading = resumeSelectors(launchArgs)
+    return !reading.fork && (reading.chosen != nil || reading.continues)
 }

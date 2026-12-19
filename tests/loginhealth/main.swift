@@ -15,52 +15,37 @@ var local = LoginAlertState()
 let localSignedIn: [String: LoginStatusCommand.Verdict] = [account: .signedIn]
 let known: Set<String> = [account]
 
-let first = health.advance(sessions: [incident], deadlines: [:], known: known, now: now)
-expect(first.count == 1 && first.first?.kind == .session, "session failure begins an incident")
+let first = health.advance(sessions: [incident])
+expect(first.count == 1 && first.first?.key == incident.episode, "session failure begins an incident")
 (local, _) = LoginAlertLogic.advance(state: local, verdicts: localSignedIn, known: known)
 expect(health.sessions.contains(incident.episode), "local signed-in does not clear the session incident")
-expect(health.advance(sessions: [incident], deadlines: [:], known: known, now: now).isEmpty,
+expect(health.advance(sessions: [incident]).isEmpty,
        "the same session incident is posted once")
 health.rearm(first[0])
-expect(health.advance(sessions: [incident], deadlines: [:], known: known, now: now).count == 1,
+expect(health.advance(sessions: [incident]).count == 1,
        "a rejected notification can be submitted again")
-expect(health.advance(sessions: [], deadlines: [:], known: known, now: now).isEmpty,
+expect(health.advance(sessions: []).isEmpty,
        "a recovered session no longer asks for an alert")
 expect(health.sessions.isEmpty, "recovery retires the incident")
-expect(health.advance(sessions: [incident], deadlines: [:], known: known, now: now).count == 1,
+expect(health.advance(sessions: [incident]).count == 1,
        "a new failure after recovery is armed")
-_ = health.advance(sessions: [], deadlines: [:], known: known, now: now)
+_ = health.advance(sessions: [])
 expect(health.sessions.isEmpty, "ending the session retires the incident")
 
-let deadline = now.addingTimeInterval(4 * 86400)
-expect(health.advance(sessions: [], deadlines: [account: deadline], known: known, now: now).isEmpty,
-       "a deadline outside the warning window stays quiet")
-let warning = health.advance(sessions: [], deadlines: [account: deadline], known: known,
-                             now: now.addingTimeInterval(86400))
-expect(warning.map(\.kind) == [.expiring], "a refresh at the three-day threshold warns")
-expect(health.advance(sessions: [], deadlines: [account: deadline], known: known,
-                      now: now.addingTimeInterval(2 * 86400)).isEmpty, "a deadline warns once")
-expect(health.advance(sessions: [], deadlines: [:], known: known, now: deadline).isEmpty,
-       "unknown metadata does not invent an expiry")
-expect(health.advance(sessions: [], deadlines: [account: deadline], known: known,
-                      now: now.addingTimeInterval(2 * 86400)).isEmpty,
-       "unknown metadata does not rearm the prior deadline")
-let expired = health.advance(sessions: [], deadlines: [account: deadline], known: known, now: deadline)
-expect(expired.map(\.kind) == [.expired], "expiry has a separate alert after the advance warning")
-expect(health.advance(sessions: [], deadlines: [account: deadline], known: known, now: deadline).isEmpty,
-       "the expired alert is deduplicated")
-let newDeadline = deadline.addingTimeInterval(86400)
-expect(health.advance(sessions: [], deadlines: [account: newDeadline], known: known, now: deadline)
-    .map(\.kind) == [.expiring], "renewing to a new deadline rearms the warning")
-health.rearm(expired[0])
-expect(health.advance(sessions: [], deadlines: [account: newDeadline], known: known, now: deadline).isEmpty,
-       "an old asynchronous failure cannot rearm the new deadline")
-let encoded = try JSONEncoder().encode(health)
-health = try JSONDecoder().decode(LoginHealthAlerts.self, from: encoded)
-expect(health.advance(sessions: [], deadlines: [account: newDeadline], known: known, now: deadline).isEmpty,
-       "accepted submissions remain deduplicated after relaunch")
-_ = health.advance(sessions: [], deadlines: [:], known: [], now: now)
-expect(health.deadlines.isEmpty && health.expiryKeys.isEmpty, "removed accounts release deadline state")
+// A login's expiry date is no longer read. State an older build saved (already expired and expiring
+// dates, plus their dedup keys) still loads: the session data stays, no date alert can come out of
+// it, and the date fields are gone from the next save.
+var oldDates = try JSONDecoder().decode(LoginHealthAlerts.self, from: Data(
+    #"{"sessions":["a"],"deadlines":{"claude:fixture":0},"expiryKeys":["claude:fixture:0.0:expired"],"retiredAt":{"claude:other":1790000000}}"#.utf8))
+expect(oldDates.sessions == ["a"] && oldDates.retiredAt.count == 1,
+       "state saved with date fields still loads its session data")
+let oldAlerts = oldDates.advance(sessions: [incident])
+expect(oldAlerts.count == 1 && oldAlerts[0].sessionID == incident.id && oldAlerts[0].key == incident.episode,
+       "an old past-deadline state yields only the session alert")
+let reencoded = String(decoding: try JSONEncoder().encode(oldDates), as: UTF8.self)
+expect(!reencoded.contains("deadlines") && !reencoded.contains("expiryKeys"),
+       "the date fields are dropped on the next save")
+
 // B-4530: a renewal retires the account's session failures up to the moment it landed.
 let landed = now.addingTimeInterval(60)
 let other = LoginHealthSession(id: "200:201:claude:other", accountID: "claude:other",
@@ -96,9 +81,24 @@ func script(_ body: String) throws {
     try ("#!/bin/sh\n" + body + "\n").write(to: stub, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: stub.path)
 }
+// The old-style read only runs on a home that already holds its state file (claudeLegacyReadAllowed),
+// as every real signed-in home does: the fixtures seed one, so the fallback rows keep meaning what
+// they meant. The row that has none is T16 below.
+func seedState(_ configDir: String) {
+    let state = URL(fileURLWithPath: configDir).appendingPathComponent(".claude.json")
+    try? FileManager.default.createDirectory(at: state.deletingLastPathComponent(), withIntermediateDirectories: true)
+    if !FileManager.default.fileExists(atPath: state.path) { try? "{}".write(to: state, atomically: true, encoding: .utf8) }
+}
+func fetchSeeded(configDir: String?, userInitiated: Bool = false, executable: String? = nil,
+                 probeHomeRoot: URL = ClaudeUsageCLI.probeHomeRoot, timeout: TimeInterval = ClaudeUsageCLI.readTimeout,
+                 now: Date = Date()) async -> String? {
+    if let configDir { seedState(configDir) }
+    return await ClaudeUsageCLI.fetchUsageText(configDir: configDir, userInitiated: userInitiated, executable: executable,
+                                               probeHomeRoot: probeHomeRoot, timeout: timeout, now: now)
+}
 var usageHealth = LoginUsageHealth()
 try script("printf 'Not logged in · Please run /login\\n' >&2\nexit 1")
-let failure = await ClaudeUsageCLI.fetchUsageText(configDir: dir.path, executable: stub.path,
+let failure = await fetchSeeded(configDir: dir.path, executable: stub.path,
                                                     probeHomeRoot: dir.appendingPathComponent("probe-home"))
 expect(failure.map(ClaudeUsageCLI.authenticationRejected) == true, "nonzero official usage auth failure survives the reader")
 usageHealth.record(accountID: account, authenticated: false)
@@ -108,18 +108,18 @@ for text in ["HTTP 429: rate limited", "Network disconnected", "Visit docs for /
     expect(!ClaudeUsageCLI.authenticationRejected(text), "unrelated output is not an authentication rejection")
 }
 try script("printf 'Network disconnected\\n' >&2\nexit 1")
-let network = await ClaudeUsageCLI.fetchUsageText(configDir: dir.path, executable: stub.path,
+let network = await fetchSeeded(configDir: dir.path, executable: stub.path,
                                                     probeHomeRoot: dir.appendingPathComponent("probe-home"))
 expect(network == nil, "nonzero network error remains a read failure")
 expect(usageHealth.needsSignIn(account, local: .signedIn), "unknown usage failure does not clear prior authentication failure")
 try script("printf 'Current session: 12%% used\\n'\nexit 0")
-let success = await ClaudeUsageCLI.fetchUsageText(configDir: dir.path, executable: stub.path,
+let success = await fetchSeeded(configDir: dir.path, executable: stub.path,
                                                     probeHomeRoot: dir.appendingPathComponent("probe-home"))
 expect(success.map { !ClaudeUsageTextMapper.map(text: $0).isEmpty } == true,
        "successful official usage output produces actual metrics")
 let argvFile = dir.appendingPathComponent("argv")
 try script("printf '%s\\n' \"$@\" > '\(argvFile.path)'\nprintf 'Current session: 12%% used\\n'\nexit 0")
-_ = await ClaudeUsageCLI.fetchUsageText(configDir: dir.path, executable: stub.path,
+_ = await fetchSeeded(configDir: dir.path, executable: stub.path,
                                                     probeHomeRoot: dir.appendingPathComponent("probe-home"))
 let probeArgv = (try? String(contentsOf: argvFile, encoding: .utf8))?.split(separator: "\n").map(String.init)
 expect(probeArgv == ["-p", "/usage", "--strict-mcp-config", "--safe-mode", "--no-session-persistence"],
@@ -165,7 +165,7 @@ let fullIDs: Set<String> = ["session", "weekly_all", "weekly_model:Fable"]
 resetLog()
 let t1 = dir.appendingPathComponent(".claudeT1").path
 try routedStub(isolated: threeWindows, legacy: notLoggedIn)
-let t1Text = await ClaudeUsageCLI.fetchUsageText(configDir: t1, executable: stub.path, probeHomeRoot: probeRoot)
+let t1Text = await fetchSeeded(configDir: t1, executable: stub.path, probeHomeRoot: probeRoot)
 expect(metricIDs(t1Text) == fullIDs, "the isolated read yields all three windows")
 expect(runs() == ["\(probeRoot.path)/claudeT1|\(t1)"],
        "one run, config home in the probe root, Keychain kept on the account (\(runs()))")
@@ -175,7 +175,7 @@ expect(t1Mode?.intValue == 0o700, "the probe home is private to the user")
 // T2: the default account keeps the Keychain lookup on ~/.claude through an EMPTY override.
 resetLog()
 try routedStub(isolated: threeWindows, legacy: notLoggedIn)
-_ = await ClaudeUsageCLI.fetchUsageText(configDir: nil, executable: stub.path, probeHomeRoot: probeRoot)
+_ = await fetchSeeded(configDir: nil, executable: stub.path, probeHomeRoot: probeRoot)
 expect(runs() == ["\(probeRoot.path)/claude|"],
        "the default account sets the override to the empty string, not unset (\(runs()))")
 
@@ -185,17 +185,17 @@ resetLog()
 let t3 = dir.appendingPathComponent(".claudeT3").path
 try routedStub(isolated: notLoggedIn, legacy: threeWindows)
 let t0 = Date(timeIntervalSince1970: 1_800_000_000)
-let t3Text = await ClaudeUsageCLI.fetchUsageText(configDir: t3, executable: stub.path,
+let t3Text = await fetchSeeded(configDir: t3, executable: stub.path,
                                                 probeHomeRoot: probeRoot, now: t0)
 expect(metricIDs(t3Text) == fullIDs, "the fallback returns the old read's three windows (\(t3Text ?? "nil"))")
 expect(runs() == ["\(probeRoot.path)/claudeT3|\(t3)", "\(t3)|<unset>"],
        "isolated first, then the old read with the override removed (\(runs()))")
 resetLog()
-_ = await ClaudeUsageCLI.fetchUsageText(configDir: t3, executable: stub.path,
+_ = await fetchSeeded(configDir: t3, executable: stub.path,
                                         probeHomeRoot: probeRoot, now: t0.addingTimeInterval(60))
 expect(runs() == ["\(t3)|<unset>"], "within the hold the account goes straight to the old read (\(runs()))")
 resetLog()
-_ = await ClaudeUsageCLI.fetchUsageText(configDir: t3, executable: stub.path, probeHomeRoot: probeRoot,
+_ = await fetchSeeded(configDir: t3, executable: stub.path, probeHomeRoot: probeRoot,
                                         now: t0.addingTimeInterval(ClaudeUsageCLI.legacyHold))
 expect(runs().first == "\(probeRoot.path)/claudeT3|\(t3)", "after the hold the isolated read is tried again")
 
@@ -204,15 +204,15 @@ expect(runs().first == "\(probeRoot.path)/claudeT3|\(t3)", "after the hold the i
 resetLog()
 let t4 = dir.appendingPathComponent(".claudeT4").path
 try routedStub(isolated: notLoggedIn, legacy: notLoggedIn)
-let t4Text = await ClaudeUsageCLI.fetchUsageText(configDir: t4, executable: stub.path, probeHomeRoot: probeRoot, now: t0)
+let t4Text = await fetchSeeded(configDir: t4, executable: stub.path, probeHomeRoot: probeRoot, now: t0)
 expect(t4Text.map(ClaudeUsageCLI.authenticationRejected) == true, "signed out on both reads stays signed out")
 resetLog()
-let t4Again = await ClaudeUsageCLI.fetchUsageText(configDir: t4, executable: stub.path, probeHomeRoot: probeRoot,
+let t4Again = await fetchSeeded(configDir: t4, executable: stub.path, probeHomeRoot: probeRoot,
                                                   now: t0.addingTimeInterval(60))
 expect(runs() == ["\(probeRoot.path)/claudeT4|\(t4)"] && t4Again.map(ClaudeUsageCLI.authenticationRejected) == true,
        "no hold: the isolated read runs again, the failed old read is skipped, signed out is still said (\(runs()))")
 resetLog()
-_ = await ClaudeUsageCLI.fetchUsageText(configDir: t4, executable: stub.path, probeHomeRoot: probeRoot,
+_ = await fetchSeeded(configDir: t4, executable: stub.path, probeHomeRoot: probeRoot,
                                         now: t0.addingTimeInterval(ClaudeUsageCLI.legacySkip))
 expect(runs().count == 2, "after the skip the old read is tried again (\(runs()))")
 
@@ -220,9 +220,9 @@ expect(runs().count == 2, "after the skip the old read is tried again (\(runs())
 resetLog()
 let t4b = dir.appendingPathComponent(".claudeT4b").path
 try routedStub(isolated: "exit 1", legacy: "exit 1")
-_ = await ClaudeUsageCLI.fetchUsageText(configDir: t4b, executable: stub.path, probeHomeRoot: probeRoot, now: t0)
+_ = await fetchSeeded(configDir: t4b, executable: stub.path, probeHomeRoot: probeRoot, now: t0)
 resetLog()
-let t4bText = await ClaudeUsageCLI.fetchUsageText(configDir: t4b, executable: stub.path, probeHomeRoot: probeRoot,
+let t4bText = await fetchSeeded(configDir: t4b, executable: stub.path, probeHomeRoot: probeRoot,
                                                   now: t0.addingTimeInterval(60))
 expect(runs().count == 1 && t4bText == nil, "a failed old read is not repeated next round (\(runs()))")
 
@@ -230,22 +230,22 @@ expect(runs().count == 1 && t4bText == nil, "a failed old read is not repeated n
 resetLog()
 let t5 = dir.appendingPathComponent(".claudeT5").path
 try routedStub(isolated: twoWindows, legacy: threeWindows)
-let t5Text = await ClaudeUsageCLI.fetchUsageText(configDir: t5, executable: stub.path, probeHomeRoot: probeRoot)
+let t5Text = await fetchSeeded(configDir: t5, executable: stub.path, probeHomeRoot: probeRoot)
 expect(metricIDs(t5Text) == fullIDs, "a missing flagship window is not accepted from the isolated read")
 expect(runs() == ["\(probeRoot.path)/claudeT5|\(t5)", "\(t5)|<unset>"],
        "the isolated read was tried first and the old read replaced it (\(runs()))")
 resetLog()
-_ = await ClaudeUsageCLI.fetchUsageText(configDir: t5, executable: stub.path, probeHomeRoot: probeRoot)
+_ = await fetchSeeded(configDir: t5, executable: stub.path, probeHomeRoot: probeRoot)
 expect(runs() == ["\(t5)|<unset>"], "and the account is held on the old read")
 
 // T6: an account with no model window at all is confirmed once, then read isolated only.
 resetLog()
 let t6 = dir.appendingPathComponent(".claudeT6").path
 try routedStub(isolated: twoWindows, legacy: twoWindows)
-_ = await ClaudeUsageCLI.fetchUsageText(configDir: t6, executable: stub.path, probeHomeRoot: probeRoot)
+_ = await fetchSeeded(configDir: t6, executable: stub.path, probeHomeRoot: probeRoot)
 expect(runs().count == 2, "the first two-window reading is checked against the old read")
 resetLog()
-let t6Text = await ClaudeUsageCLI.fetchUsageText(configDir: t6, executable: stub.path, probeHomeRoot: probeRoot)
+let t6Text = await fetchSeeded(configDir: t6, executable: stub.path, probeHomeRoot: probeRoot)
 expect(runs() == ["\(probeRoot.path)/claudeT6|\(t6)"] && metricIDs(t6Text) == ["session", "weekly_all"],
        "once confirmed, the isolated read alone is enough")
 
@@ -253,10 +253,10 @@ expect(runs() == ["\(probeRoot.path)/claudeT6|\(t6)"] && metricIDs(t6Text) == ["
 resetLog()
 let t7 = dir.appendingPathComponent(".claudeT7").path
 try routedStub(isolated: "printf 'Network disconnected\\n' >&2\nexit 1", legacy: threeWindows)
-let t7Text = await ClaudeUsageCLI.fetchUsageText(configDir: t7, executable: stub.path, probeHomeRoot: probeRoot)
+let t7Text = await fetchSeeded(configDir: t7, executable: stub.path, probeHomeRoot: probeRoot)
 expect(metricIDs(t7Text) == fullIDs, "a network failure on the isolated read still gets the old read")
 resetLog()
-_ = await ClaudeUsageCLI.fetchUsageText(configDir: t7, executable: stub.path, probeHomeRoot: probeRoot)
+_ = await fetchSeeded(configDir: t7, executable: stub.path, probeHomeRoot: probeRoot)
 expect(runs().first == "\(probeRoot.path)/claudeT7|\(t7)", "a transient failure does not hold the account")
 
 // T8: an existing home with loose permissions is tightened before use.
@@ -267,7 +267,7 @@ try FileManager.default.createDirectory(at: looseRoot.appendingPathComponent("cl
                                         withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
 try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: looseRoot.path)
 try routedStub(isolated: threeWindows, legacy: notLoggedIn)
-_ = await ClaudeUsageCLI.fetchUsageText(configDir: t8, executable: stub.path, probeHomeRoot: looseRoot)
+_ = await fetchSeeded(configDir: t8, executable: stub.path, probeHomeRoot: looseRoot)
 for path in [looseRoot.path, looseRoot.path + "/claudeT8"] {
     let mode = (try? FileManager.default.attributesOfItem(atPath: path))?[.posixPermissions] as? NSNumber
     expect(mode?.intValue == 0o700, "loose permissions are repaired to 0700 (\(path))")
@@ -280,13 +280,13 @@ let fileRoot = dir.appendingPathComponent("file-root")
 try FileManager.default.createDirectory(at: fileRoot, withIntermediateDirectories: true)
 try Data().write(to: fileRoot.appendingPathComponent("claudeT9"))
 try routedStub(isolated: notLoggedIn, legacy: threeWindows)
-_ = await ClaudeUsageCLI.fetchUsageText(configDir: t9, executable: stub.path, probeHomeRoot: fileRoot)
+_ = await fetchSeeded(configDir: t9, executable: stub.path, probeHomeRoot: fileRoot)
 expect(runs() == ["\(t9)|<unset>"], "a file in the home's place sends the read down the old path")
 resetLog()
 let t9b = dir.appendingPathComponent(".claudeT9b").path
 let linkRoot = dir.appendingPathComponent("link-root")
 try FileManager.default.createSymbolicLink(at: linkRoot, withDestinationURL: probeRoot)
-_ = await ClaudeUsageCLI.fetchUsageText(configDir: t9b, executable: stub.path, probeHomeRoot: linkRoot)
+_ = await fetchSeeded(configDir: t9b, executable: stub.path, probeHomeRoot: linkRoot)
 expect(runs() == ["\(t9b)|<unset>"], "a symlinked root sends the read down the old path")
 
 // T14: an isolated read the watchdog ended is not tried the old way in the same round (B-1745).
@@ -294,7 +294,7 @@ expect(runs() == ["\(t9b)|<unset>"], "a symlinked root sends the read down the o
 resetLog()
 let t14 = dir.appendingPathComponent(".claudeT14").path
 try routedStub(isolated: "exec sleep 5", legacy: threeWindows)
-let t14Text = await ClaudeUsageCLI.fetchUsageText(configDir: t14, executable: stub.path, probeHomeRoot: probeRoot,
+let t14Text = await fetchSeeded(configDir: t14, executable: stub.path, probeHomeRoot: probeRoot,
                                                   timeout: 1)
 expect(t14Text == nil && runs().count == 1, "a timed-out isolated read skips the old read (\(runs()))")
 let t14Raw = await CLIRunner.run(stub.path, arguments: [], environment: ["CLAUDE_SECURESTORAGE_CONFIG_DIR": "x"],
@@ -305,7 +305,7 @@ expect(t14Raw?.timedOut == true, "the runner reports the watchdog's kill as a ti
 resetLog()
 let t15 = dir.appendingPathComponent(".claudeT15").path
 try routedStub(isolated: "exit 3", legacy: threeWindows)
-let t15Text = await ClaudeUsageCLI.fetchUsageText(configDir: t15, executable: stub.path, probeHomeRoot: probeRoot,
+let t15Text = await fetchSeeded(configDir: t15, executable: stub.path, probeHomeRoot: probeRoot,
                                                   timeout: 5)
 expect(runs().count == 2 && metricIDs(t15Text) == fullIDs, "a nonzero exit still falls back to the old read")
 let t15Raw = await CLIRunner.run(stub.path, arguments: [], environment: ["CLAUDE_SECURESTORAGE_CONFIG_DIR": "x"],
@@ -328,7 +328,7 @@ func plantSnapshot(_ name: String, _ contents: String?) throws -> URL {
 try routedStub(isolated: threeWindows, legacy: notLoggedIn)
 let t10 = dir.appendingPathComponent(".claudeT10").path
 let t10File = try plantSnapshot("claudeT10", snapshotJSON)
-_ = await ClaudeUsageCLI.fetchUsageText(configDir: t10, userInitiated: true, executable: stub.path, probeHomeRoot: probeRoot)
+_ = await fetchSeeded(configDir: t10, userInitiated: true, executable: stub.path, probeHomeRoot: probeRoot)
 let t10Object = (try? JSONSerialization.jsonObject(with: Data(contentsOf: t10File))) as? [String: Any]
 expect(t10Object != nil && t10Object?["cachedUsageUtilization"] == nil, "a manual refresh removes the usage snapshot")
 expect(t10Object?["other"] as? Int == 7 && (t10Object?["oauthAccount"] as? [String: Any])?["emailAddress"] as? String == "a@b.c",
@@ -338,17 +338,17 @@ expect(t10Mode?.intValue == 0o600, "the rewritten .claude.json stays 0600")
 
 let t11 = dir.appendingPathComponent(".claudeT11").path
 let t11File = try plantSnapshot("claudeT11", snapshotJSON)
-_ = await ClaudeUsageCLI.fetchUsageText(configDir: t11, executable: stub.path, probeHomeRoot: probeRoot)
+_ = await fetchSeeded(configDir: t11, executable: stub.path, probeHomeRoot: probeRoot)
 expect((try? Data(contentsOf: t11File)) == Data(snapshotJSON.utf8), "an ordinary tick leaves the snapshot alone")
 
 let t12 = dir.appendingPathComponent(".claudeT12").path
 let t12File = try plantSnapshot("claudeT12", nil)
-_ = await ClaudeUsageCLI.fetchUsageText(configDir: t12, userInitiated: true, executable: stub.path, probeHomeRoot: probeRoot)
+_ = await fetchSeeded(configDir: t12, userInitiated: true, executable: stub.path, probeHomeRoot: probeRoot)
 expect(!FileManager.default.fileExists(atPath: t12File.path), "a missing .claude.json is not created")
 
 let t13 = dir.appendingPathComponent(".claudeT13").path
 let t13File = try plantSnapshot("claudeT13", "{not json")
-_ = await ClaudeUsageCLI.fetchUsageText(configDir: t13, userInitiated: true, executable: stub.path, probeHomeRoot: probeRoot)
+_ = await fetchSeeded(configDir: t13, userInitiated: true, executable: stub.path, probeHomeRoot: probeRoot)
 expect((try? Data(contentsOf: t13File)) == Data("{not json".utf8), "an unparseable .claude.json is left untouched")
 
 unsetenv("CLAUDE_SECURESTORAGE_CONFIG_DIR")
@@ -413,7 +413,7 @@ let answered = """
 func hasMainWindow(_ text: String?) -> Bool {
     text.map { ClaudeUsageTextMapper.map(text: $0).contains { $0.id == "weekly_all" } } ?? false
 }
-func slowAccount(_ name: String) -> String { dir.appendingPathComponent(name).path }
+func slowAccount(_ name: String) -> String { let p = dir.appendingPathComponent(name).path; seedState(p); return p }
 let slowRoot = dir.appendingPathComponent("probe-home")
 
 // (a) The answer is printed at once and the CLI lingers: the read returns when the answer is in,
@@ -502,5 +502,50 @@ expect(abs(CLIRunner.seconds(ticks: 7_210_935, timebaseNumer: 125, timebaseDenom
        && CLIRunner.seconds(ticks: 5, timebaseNumer: 1, timebaseDenom: 0) == 0,
        "rusage ticks are mach absolute time: 125/3 on Apple Silicon, not nanoseconds")
 expect(CLIRunner.cpuSeconds(of: 999_999) == nil, "a pid the machine will not answer for has no CPU time (cpuMs=none)")
+
+// MARK: An account with no plan (2026-12-14): `claude -p /usage` exits 0 and prints this single line,
+// and the account's own config says billingType "none". The line is the real stdout, verbatim.
+let noPlanLine = "You are currently using your subscription to power your Claude Code usage"
+let noPlanBody = "printf '%s\\n' '\(noPlanLine)'"
+expect(ClaudeUsageTextMapper.map(text: noPlanLine + "\n").isEmpty, "the real no-plan stdout carries zero quota windows")
+func noPlanRead(_ name: String, billing: String?, isolated: String, legacy: String = "exit 1") async
+    -> (noSubscription: Bool, runs: Int) {
+    resetLog()
+    try! routedStub(isolated: isolated, legacy: legacy)
+    seedState(dir.appendingPathComponent(name).path)
+    let result = await ClaudeUsageCLI.fetchUsage(configDir: dir.appendingPathComponent(name).path,
+                                                 executable: stub.path, probeHomeRoot: probeRoot,
+                                                 billingType: billing, now: t0)
+    return (result.noSubscription, runs().count)
+}
+let noPlan = await noPlanRead(".claudeNP1", billing: "none", isolated: noPlanBody)
+expect(noPlan.noSubscription && noPlan.runs == 1,
+       "billingType none + clean exit 0 + zero windows is no subscription, settled by the isolated read alone (\(noPlan))")
+let paying = await noPlanRead(".claudeNP2", billing: "stripe_subscription", isolated: noPlanBody)
+expect(!paying.noSubscription && paying.runs == 2, "the same stdout on a paying account is today's path: the old read is asked too (\(paying))")
+let unknownBilling = await noPlanRead(".claudeNP3", billing: nil, isolated: noPlanBody)
+expect(!unknownBilling.noSubscription, "a billing type that could not be read never means no plan")
+let withWindows = await noPlanRead(".claudeNP4", billing: "none", isolated: threeWindows)
+expect(!withWindows.noSubscription && withWindows.runs == 1, "quota windows beat billingType none: the account reads normally")
+let failing = await noPlanRead(".claudeNP5", billing: "none", isolated: noPlanBody + "\nexit 3")
+expect(!failing.noSubscription, "a read that did not exit 0 is not an answer")
+let viaLegacy = await noPlanRead(".claudeNP6", billing: "none", isolated: notLoggedIn, legacy: noPlanBody)
+expect(viaLegacy.noSubscription && viaLegacy.runs == 2, "the old read can settle it too (\(viaLegacy))")
+let afterLegacy = await noPlanRead(".claudeNP6", billing: "none", isolated: notLoggedIn, legacy: noPlanBody)
+expect(afterLegacy.noSubscription && afterLegacy.runs == 2,
+       "a no-plan answer teaches the route nothing: the next round still tries isolated then the old read (\(afterLegacy))")
+
+
+// T16 (removed-account rows): a folder with no state file is not an account Tally may make one. The
+// isolated read misses, and the old read, which would have Claude Code write `.claude.json` into the
+// folder, is not run at all; the answer is a plain miss.
+resetLog()
+let t16 = dir.appendingPathComponent(".claudeT16").path
+try FileManager.default.createDirectory(atPath: t16, withIntermediateDirectories: true)
+try routedStub(isolated: notLoggedIn, legacy: threeWindows)
+let t16Text = await ClaudeUsageCLI.fetchUsageText(configDir: t16, executable: stub.path, probeHomeRoot: probeRoot, now: t0)
+expect(!metricIDs(t16Text).contains("session"), "a bare folder gets no old-read answer (\(t16Text ?? "nil"))")
+expect(runs() == ["\(probeRoot.path)/claudeT16|\(t16)"], "only the isolated read ran (\(runs()))")
+expect(!FileManager.default.fileExists(atPath: t16 + "/.claude.json"), "the read left no state file in the folder")
 
 print("loginhealth: \(passed) passed")

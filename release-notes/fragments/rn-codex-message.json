@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-codex-message",
+  "items": [
+    { "id": "rn-codex-message", "decision": "列出", "impact": "任務中斷", "kind": "新功能",
+      "basis": "Codex windows opened through Tally could only be typed into, one short line at a time; `tally message` refused them, so another window could not hand a Codex window a longer message.",
+      "title": "Codex windows opened through Tally now take `tally message codex --target <name>` (or `ty msg`), like Claude windows, and Tally reads back whether Codex picked the message up.",
+      "rejudge": [{ "term": "Claude", "conclusion": "Kept: the entry compares Codex windows with this provider's windows, so the reader needs the name to know which behaviour Codex now matches." }] }
+  ]
+}

@@ -18,6 +18,12 @@ final class SettingsStore {
         didSet { UserDefaults.standard.set(accountLabels, forKey: "accountLabels") }
     }
 
+    /// Nicknames of accounts the user removed in Tally, parked under provider + config home path so
+    /// the same folder found again gets its name back (rules: rust/crates/core/src/accounts/labels.rs).
+    var accountLabelArchive: [String: String] {
+        didSet { UserDefaults.standard.set(accountLabelArchive, forKey: "accountLabelArchive") }
+    }
+
     /// The user's custom card order (account ids). Empty = discovery order. Applied everywhere (popover,
     /// dashboard, menu bar) so drag-reordering the cards reorders the whole app consistently.
     var accountOrder: [String] {
@@ -233,6 +239,7 @@ final class SettingsStore {
         enabledProviders = defaults.stringArray(forKey: "enabledProviders").map(Set.init)
             ?? Set(ProviderCatalog.descriptors.map(\.id))
         accountLabels = (defaults.dictionary(forKey: "accountLabels") as? [String: String]) ?? [:]
+        accountLabelArchive = (defaults.dictionary(forKey: "accountLabelArchive") as? [String: String]) ?? [:]
         accountOrder = defaults.stringArray(forKey: "accountOrder") ?? []
         // Held in a local as well because the switch below is read off it, and a property cannot be
         // read back until every one of them has a value.
@@ -298,6 +305,9 @@ final class SettingsStore {
         isPanelTranslucent = defaults.object(forKey: "isPanelTranslucent") as? Bool ?? true
         groupByProvider = defaults.object(forKey: "groupByProvider") as? Bool ?? true
         defaults.removeObject(forKey: "gaugeFocus")  // retired picker: the panel always shows the weekly total
+        // The launch policy file leaves out the pin of an account that is switched off. Wired here, and
+        // the app touches this store before it starts anything that publishes (AppDelegate).
+        LaunchPolicyStore.shared.accountIsSwitchedOff = { SettingsStore.shared.isSwitchedOff($0, providerID: $1) }
     }
 
     func isEnabled(_ providerID: String) -> Bool { enabledProviders.contains(providerID) }
@@ -307,6 +317,11 @@ final class SettingsStore {
     }
 
     func isAccountEnabled(_ accountID: String) -> Bool { !disabledAccounts.contains(accountID) }
+
+    /// The account, or its whole provider, is switched off: one answer for the policy file and the snapshot.
+    func isSwitchedOff(_ accountID: String, providerID: String) -> Bool {
+        !isAccountEnabled(accountID) || !isEnabled(providerID)
+    }
 
     func setAccountEnabled(_ accountID: String, _ on: Bool) {
         if on { disabledAccounts.remove(accountID) } else { disabledAccounts.insert(accountID) }
@@ -395,7 +410,13 @@ final class SettingsStore {
     /// All four collections in one pass, through the value that names them together
     /// (`AccountSettingsTraces`), because an account id is derived from its config home's name: a
     /// later `~/.claude3` IS `claude:.claude3` again, and would inherit whatever this forgot.
-    func forgetAccount(_ accountID: String) {
+    ///
+    /// The nickname alone is parked rather than dropped (`accountLabelArchive`): it comes back if
+    /// the same config home is found again, and only then.
+    func forgetAccount(_ accountID: String, providerID: String, home: String, defaultLabel: String) {
+        accountLabelArchive = accountLabelArchiveOnRemoval(
+            archive: accountLabelArchive, providerId: providerID, home: home,
+            label: accountLabels[accountID], defaultLabel: defaultLabel)
         let next = AccountSettingsTraces(labels: accountLabels, order: accountOrder,
                                          menuBarHidden: menuBarHiddenAccounts,
                                          disabled: disabledAccounts).forgetting(accountID)
@@ -403,6 +424,20 @@ final class SettingsStore {
         accountOrder = next.order
         menuBarHiddenAccounts = next.menuBarHidden
         disabledAccounts = next.disabled
+    }
+
+    /// Give a rediscovered account its parked nickname back when it has none (an account found at
+    /// the same config home as one the user removed). Run on every adopted discovery set.
+    func restoreArchivedLabels(for accounts: [ProviderAccount]) {
+        guard !accountLabelArchive.isEmpty else { return }
+        for account in accounts {
+            guard let home = account.launchHome else { continue }
+            let restored = accountLabelRestoreOnDiscovery(
+                archive: accountLabelArchive, providerId: account.providerID, home: home,
+                current: accountLabels[account.id])
+            if restored.archive != accountLabelArchive { accountLabelArchive = restored.archive }
+            if let label = restored.label { accountLabels[account.id] = label }
+        }
     }
 
     /// The effective display label for an account (override or the provider default).

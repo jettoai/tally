@@ -43,6 +43,8 @@ enum PinnedStyle: String, Sendable, CaseIterable {
     case rings
     case labeled
     case full
+    /// The strip follows its screen edge, independently of the two free strips' saved axis.
+    case edge
 }
 
 /// Which way a pinned strip runs. Ignored by `PinnedStyle.full`, but kept while it is selected so

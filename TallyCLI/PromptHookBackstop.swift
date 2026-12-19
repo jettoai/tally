@@ -76,6 +76,8 @@ func readProcessTable() -> String? {
     ps.executableURL = URL(fileURLWithPath: "/bin/ps")
     ps.arguments = ["-Ao", "pid=,ppid=,args="]
     let pipe = Pipe()
+    let reader = pipe.fileHandleForReading
+    defer { try? reader.close() }
     ps.standardOutput = pipe
     ps.standardError = FileHandle.nullDevice
     guard (try? ps.run()) != nil else { return nil }

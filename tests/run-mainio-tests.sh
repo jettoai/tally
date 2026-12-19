@@ -123,14 +123,15 @@ expect m6 red . "has no reason" "$work/allow-m6.tsv"
 replay() {
     local sha=$1 want=$2 p="$work/r-$1/p" c="$work/r-$1/c" rc=0
     mkdir -p "$p" "$c"
-    git archive "$sha^" Tally | tar -x -C "$p"
-    git archive "$sha" Tally | tar -x -C "$c"
+    # Via a file, not a pipe: tar closes its read end at the archive trailer and pipefail turns git's SIGPIPE into exit 141.
+    git archive -o "$work/r-$sha-p.tar" "$sha^" Tally && tar -x -f "$work/r-$sha-p.tar" -C "$p"
+    git archive -o "$work/r-$sha-c.tar" "$sha" Tally && tar -x -f "$work/r-$sha-c.tar" -C "$c"
     python3 "$lint" "$c" --dump > "$work/r-$sha.base"
     python3 "$lint" "$p" --baseline "$work/r-$sha.base" > "$work/r-$sha.out" 2>&1 || rc=$?
     sed 's/^/    | /' "$work/r-$sha.out"
     if [ "$want" = red ]; then
         if [ $rc -eq 1 ] && command grep -E '^    Tally/' "$work/r-$sha.out" | cut -d: -f1 | sed 's/^ *//' \
-            | command grep -qxF -f <(git diff --name-only "$sha^" "$sha" -- Tally); then
+            | command grep -xF -f <(git diff --name-only "$sha^" "$sha" -- Tally) > /dev/null; then
             pass "replay $sha parent red"
         else fail "replay $sha parent: wanted red on a file the fix touched, rc=$rc"; fi
     else

@@ -40,7 +40,7 @@ extension PopoverRootView {
     /// fold read and write one set (`PanelSections`), so they cannot drift.
     func providerSection(_ providerID: String, count: Int) -> some View {
         let foldable = pooledProviderIDs.contains(providerID)
-        let toggle = { if foldable { settings.toggleCollapsed(providerID) } }
+        let toggle = { if foldable { toggleGroup(providerID) } }
         let summaries = fleetSummaries.filter { $0.providerID == providerID && !displayedPools($0).isEmpty }
         // A design capture forces ONE callout (they all publish into a single preference slot), so
         // it forces the first pooled provider's - see `tallyTooltip(blocks:forced:)`.

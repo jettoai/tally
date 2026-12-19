@@ -52,6 +52,11 @@ func runSessionClearChecks() {
           sessionClearRequest(["--session"]) == nil
               && sessionClearRequest(["--session", "1", "--session", "2"]) == nil
               && sessionClearRequest(["--force"]) == nil)
+    check("--composer-only is accepted once, alone or with --session, and not twice",
+          sessionClearRequest(["--composer-only"]) == SessionClearRequest(composerOnly: true)
+              && sessionClearRequest(["--session", "412", "--composer-only"])
+                  == SessionClearRequest(session: "412", composerOnly: true)
+              && sessionClearRequest(["--composer-only", "--composer-only"]) == nil)
     // The line it queues is the one the window repick recognises, named once for all three readers.
     check("the line it sends is the one that closes a window",
           isWindowClearCommand(windowClearCommand)
@@ -148,6 +153,7 @@ func runSessionClearChecks() {
     /// One tick against its own session key, with everything injected.
     func tick(_ request: SessionInputRequest, key: String, state: SupervisedState = .idle,
               agents: Int? = nil, boundary: Snapshot.Account? = nil, draftSuspected: Bool = false,
+              dialog: Bool = true, reopen: String? = nil,
               at offset: TimeInterval = 1) -> (action: SessionInputAction, typed: [String]) {
         var input = SessionInputState(sessionKey: key, servedEpoch: 0, dir: dir)
         try? writeSessionInputRequest(request, sessionKey: key, dir: dir)
@@ -155,10 +161,10 @@ func runSessionClearChecks() {
         let action = applySessionInput(&input, session: state, quiet: .quiet,
                                        turnEnded: { false }, keyboardIdle: true,
                                        relaunchPlanned: false, draftSuspected: draftSuspected,
-                                       waitingOnPerson: false, dir: dir, log: log,
-                                       now: t0.addingTimeInterval(offset),
+                                       waitingOnPerson: false, composerOnlyDialog: dialog,
+                                       dir: dir, log: log, now: t0.addingTimeInterval(offset),
                                        agents: { _ in agents },
-                                       clearBoundary: { boundary }, inject: { text, _ in
+                                       clearBoundary: { boundary }, reopen: { reopen }, inject: { text, _ in
             typed.append(text)
             return .done
         })
@@ -167,6 +173,24 @@ func runSessionClearChecks() {
     let moved = tick(clearRequest(), key: "9410", agents: 2, boundary: healthy)
     check("the tick that moves a session types nothing and hands the account up",
           moved.typed.isEmpty && moved.action.typed == nil && moved.action.moveTo == healthy)
+    // COMPOSER-ONLY HOLDS ON BOTH ENDINGS: with a dialog possible, neither the typed `/clear` nor the
+    // account move nor the provider reopen happens, and the caller is told why.
+    var composerOnlyClear = clearRequest()
+    composerOnlyClear.composerOnly = true
+    let dialogHeld = tick(composerOnlyClear, key: "9411", agents: 2, boundary: healthy)
+    check("a composer-only clear over a possible dialog types nothing and moves nothing",
+          dialogHeld.typed.isEmpty && dialogHeld.action.typed == nil && dialogHeld.action.moveTo == nil
+              && readSessionInputResult(sessionKey: "9411", dir: dir)?.outcome == "refused-dialog")
+    let reopenHeld = tick(composerOnlyClear, key: "9412", reopen: "codex")
+    check("…and does not reopen as another provider either",
+          reopenHeld.typed.isEmpty && reopenHeld.action.reopenAs == nil
+              && readSessionInputResult(sessionKey: "9412", dir: dir)?.outcome == "refused-dialog")
+    let blockedHeld = tick(composerOnlyClear, key: "9413", state: .blocked, dialog: true)
+    check("…nor types into a blocked session",
+          blockedHeld.typed.isEmpty && readSessionInputResult(sessionKey: "9413", dir: dir)?.outcome == "refused-dialog")
+    let quietClear = tick(composerOnlyClear, key: "9414", boundary: nil, dialog: false)
+    check("with no dialog possible the same clear types as usual",
+          quietClear.typed == [windowClearCommand] && readSessionInputResult(sessionKey: "9414", dir: dir)?.outcome == "submitted")
     // A MOVE THE PRE-SPAWN CHECK REFUSES IS NOT REPORTED. The landing answers its caller as it
     // lands, so the check is asked inside the boundary question (Supervisor.swift) and a refusal
     // clears on this account instead: the caller is told what happened, never "moved" for a move
@@ -198,9 +222,9 @@ func runSessionClearChecks() {
     check("…and it reads as delivered, because what was asked for is what happened",
           receipt.map { $0.delivered && sessionInputExitCode($0) == 0 } == true)
     check("…and the caller's wording says what happened rather than claiming a line was typed",
-          sessionInputMessage(receipt!, sessionKey: "9410")
+          said(receipt!, sessionKey: "9410")
               .contains("window closed by moving session 9410")
-              && !sessionInputMessage(receipt!, sessionKey: "9410").contains("sent to session"))
+              && !said(receipt!, sessionKey: "9410").contains("sent to session"))
     let written = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
     check("…and the log carries both the outcome and the agents that went with the child",
           written.contains("pid=9410 input=moved-account")
@@ -345,7 +369,7 @@ func runSessionClearChecks() {
 
     // MARK: - The wiring no value can be asked about
 
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     check("the supervisor source is readable from the clear checks", !loop.isEmpty)
     // THE DECISION IS THE REPICK'S OWN, asked with this session's real gates rather than with a
     // second threshold invented here: same function, same account, same fuse, same quarantine.
@@ -382,14 +406,14 @@ func runSessionClearChecks() {
     // `fresh` to a handoff that ignored it would resume the conversation on the new account -
     // silently delivering the opposite of the clear that was asked for.
     if let start = loop.range(of: "func performHandoff("),
-       let end = loop.range(of: "\n            handoff = true", range: start.upperBound ..< loop.endIndex) {
+       let end = loop.range(of: "\n        handoff = true", range: start.upperBound ..< loop.endIndex) {
         let body = String(loop[start.upperBound ..< end.lowerBound])
         // ONLY `fresh` carries nothing now. A conversation another session is writing is carried as
         // a FORK (`fork: secondHead && !fresh`, HandoffResume.swift), so the history reaches the
         // target without a second writer on the holder's file; a clear still beats it, because the
         // fork is asked for only when `fresh` is not.
         check("a fresh handoff copies nothing to the target and resumes nothing",
-              body.contains("let carrying = fresh ? nil : sessionFile")
+              body.contains("let carrying = fresh || watcher.sessionID(for: \"carry\") == nil ? nil : sessionFile")
                   && body.contains("fork: secondHead && !fresh")
                   && body.contains("shareTranscript(carrying,")
                   && body.contains("sessionID: carrying?.deletingPathExtension().lastPathComponent"))
@@ -401,7 +425,8 @@ func runSessionClearChecks() {
         // beside it, which is nil on both of the reasons above.
         check("…while the handoff log still names the conversation that ended",
               body.contains("let conversation = sessionFile?.deletingPathExtension().lastPathComponent")
-                  && body.contains("logHandoff(sessionID: conversation,"))
+                  && body.contains("let ended = watcher.sessionID(for: \"pin\") == nil ? nil : conversation")
+                  && body.contains("logHandoff(sessionID: ended,"))
         // …and it is not read as a same-account relaunch, which would re-add a `--continue` and
         // pull up the newest conversation on the target: the same context by another route.
         check("…and never re-adds a continue flag",

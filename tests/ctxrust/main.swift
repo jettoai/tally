@@ -19,7 +19,8 @@ try? FileManager.default.createDirectory(at: emptyDir, withIntermediateDirectori
 
 func watcher(_ file: URL, since: Date, forceString: Bool, budget: Int? = nil,
              history: Bool = false) -> TranscriptWatcher {
-    var w = TranscriptWatcher(projectDir: emptyDir, file: file, since: since)
+    var w = TranscriptWatcher(projectDir: emptyDir, file: file, since: since,
+                              resumeID: file.deletingPathExtension().lastPathComponent)
     w.skipsHistoryCheaply = history
     w.forceStringLineView = forceString
     w.auditLog = scratch.appendingPathComponent("audit.log")

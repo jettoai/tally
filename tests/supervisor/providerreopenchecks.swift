@@ -169,8 +169,8 @@ func runProviderReopenChecks() {
     // Measured 2026-10-13: before this, `tally session clear` in a Codex window was refused by the
     // CLI ("monitoring only ... clear ... controls") and never reached the supervisor that reopens.
     check("wiring: a clear to a Codex session rides the send's capability check, not the control refusal",
-          command.contains("if let refusal = sessionSendRefusal(pid: sessionKey, dir: supervisorStateDir) {")
-              && command.contains("if requestIntent != sessionClearIntent, SessionMonitoring.isMarked("))
+          command.contains("if let refusal = sendLineAdmission(pid: sessionKey, dir: supervisorStateDir.path, text: intent.text,")
+              && command.contains("isClear: requestIntent == sessionClearIntent)"))
     let reopenSource = (try? String(contentsOfFile: "TallyCLI/ProviderReopen.swift", encoding: .utf8)) ?? ""
     check("wiring: the reopen execs the argv `providerReopenArgv` builds",
           reopenSource.contains("var argv: [UnsafeMutablePointer<CChar>?] = providerReopenArgv(\n"
@@ -178,7 +178,7 @@ func runProviderReopenChecks() {
     check("wiring: the live precheck passes the reserve answer through to the launcher's decision",
           reopenSource.contains("launchable: { providerLaunchable($0, cwd: cwd, spendReserve: $1) }")
               && reopenSource.contains("stdoutIsTTY: isatty(STDOUT_FILENO) == 1, spendReserve: spendReserve)"))
-    let supervisorSource = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let supervisorSource = supervisorAllFiles()
     let codexSource = (try? String(contentsOfFile: "TallyCLI/CodexSupervisor.swift", encoding: .utf8)) ?? ""
     // Measured 2026-10-13: a supervisor blocked in waitpid stopped reading the PTY and the Codex
     // child hung in exit; the reopen has to signal and keep pumping.

@@ -4,5 +4,6 @@
 # TallyCLI/MCPServe.swift is left out on purpose: its tool descriptions sit next to
 # about 300 lines of JSON-RPC and elicitation logic that should keep codex review.
 Tally/Stores/IntegrationsSkillContent.swift
+Tally/Stores/IntegrationsSkillSessions.swift
 Tally/Stores/IntegrationsTallyCommand.swift
 Tally/Core/PromptHookInput.swift

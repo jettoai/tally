@@ -1,0 +1,304 @@
+{
+ "pane.get w1:p1": {
+  "id": "r5",
+  "result": {
+   "pane": {
+    "agent_status": "unknown",
+    "cwd": "/home/user",
+    "focused": true,
+    "foreground_cwd": "/home/user",
+    "pane_id": "w1:p1",
+    "revision": 0,
+    "scroll": {
+     "max_offset_from_bottom": 0,
+     "offset_from_bottom": 0,
+     "viewport_rows": 40
+    },
+    "tab_id": "w1:t1",
+    "terminal_id": "term_66220a782885f1",
+    "workspace_id": "w1"
+   },
+   "type": "pane_info"
+  }
+ },
+ "pane.get w2:p1": {
+  "id": "r8",
+  "result": {
+   "pane": {
+    "agent_status": "unknown",
+    "cwd": "/home/user",
+    "focused": false,
+    "foreground_cwd": "/home/user",
+    "pane_id": "w2:p1",
+    "revision": 0,
+    "scroll": {
+     "max_offset_from_bottom": 0,
+     "offset_from_bottom": 0,
+     "viewport_rows": 40
+    },
+    "tab_id": "w2:t1",
+    "terminal_id": "term_66220a78298e42",
+    "workspace_id": "w2"
+   },
+   "type": "pane_info"
+  }
+ },
+ "pane.get w3:p1": {
+  "id": "r11",
+  "result": {
+   "pane": {
+    "agent_status": "unknown",
+    "cwd": "/home/user",
+    "focused": false,
+    "foreground_cwd": "/home/user",
+    "pane_id": "w3:p1",
+    "revision": 0,
+    "scroll": {
+     "max_offset_from_bottom": 0,
+     "offset_from_bottom": 0,
+     "viewport_rows": 40
+    },
+    "tab_id": "w3:t1",
+    "terminal_id": "term_66220a7b0adc13",
+    "workspace_id": "w3"
+   },
+   "type": "pane_info"
+  }
+ },
+ "pane.list": {
+  "id": "r3",
+  "result": {
+   "panes": [
+    {
+     "agent_status": "unknown",
+     "cwd": "/home/user",
+     "focused": true,
+     "foreground_cwd": "/home/user",
+     "pane_id": "w1:p1",
+     "revision": 0,
+     "scroll": {
+      "max_offset_from_bottom": 0,
+      "offset_from_bottom": 0,
+      "viewport_rows": 40
+     },
+     "tab_id": "w1:t1",
+     "terminal_id": "term_66220a782885f1",
+     "workspace_id": "w1"
+    },
+    {
+     "agent_status": "unknown",
+     "cwd": "/home/user",
+     "focused": false,
+     "foreground_cwd": "/home/user",
+     "pane_id": "w2:p1",
+     "revision": 0,
+     "scroll": {
+      "max_offset_from_bottom": 0,
+      "offset_from_bottom": 0,
+      "viewport_rows": 40
+     },
+     "tab_id": "w2:t1",
+     "terminal_id": "term_66220a78298e42",
+     "workspace_id": "w2"
+    },
+    {
+     "agent_status": "unknown",
+     "cwd": "/home/user",
+     "focused": false,
+     "foreground_cwd": "/home/user",
+     "pane_id": "w3:p1",
+     "revision": 0,
+     "scroll": {
+      "max_offset_from_bottom": 0,
+      "offset_from_bottom": 0,
+      "viewport_rows": 40
+     },
+     "tab_id": "w3:t1",
+     "terminal_id": "term_66220a7b0adc13",
+     "workspace_id": "w3"
+    }
+   ],
+   "type": "pane_list"
+  }
+ },
+ "pane.process_info w1:p1": {
+  "id": "r4",
+  "result": {
+   "process_info": {
+    "foreground_process_group_id": 18592,
+    "foreground_processes": [
+     {
+      "argv": [
+       "-zsh"
+      ],
+      "argv0": "zsh",
+      "cmdline": "-zsh",
+      "cwd": "/home/user",
+      "name": "zsh",
+      "pid": 18592
+     }
+    ],
+    "pane_id": "w1:p1",
+    "shell_pid": 18592
+   },
+   "type": "pane_process_info"
+  }
+ },
+ "pane.process_info w2:p1": {
+  "id": "r7",
+  "result": {
+   "process_info": {
+    "foreground_process_group_id": 18593,
+    "foreground_processes": [
+     {
+      "argv": [
+       "-zsh"
+      ],
+      "argv0": "zsh",
+      "cmdline": "-zsh",
+      "cwd": "/home/user",
+      "name": "zsh",
+      "pid": 18593
+     }
+    ],
+    "pane_id": "w2:p1",
+    "shell_pid": 18593
+   },
+   "type": "pane_process_info"
+  }
+ },
+ "pane.process_info w3:p1": {
+  "id": "r10",
+  "result": {
+   "process_info": {
+    "foreground_process_group_id": 19210,
+    "foreground_processes": [
+     {
+      "argv": [
+       "-zsh"
+      ],
+      "argv0": "zsh",
+      "cmdline": "-zsh",
+      "cwd": "/home/user",
+      "name": "zsh",
+      "pid": 19210
+     }
+    ],
+    "pane_id": "w3:p1",
+    "shell_pid": 19210
+   },
+   "type": "pane_process_info"
+  }
+ },
+ "pane.read bad": {
+  "error": {
+   "code": "pane_not_found",
+   "message": "pane w9:p9 not found"
+  },
+  "id": "r13"
+ },
+ "pane.read w1:p1": {
+  "id": "r6",
+  "result": {
+   "read": {
+    "format": "text",
+    "pane_id": "w1:p1",
+    "revision": 0,
+    "source": "detection",
+    "tab_id": "w1:t1",
+    "text": "\uf179 \uf015 ~                                                                                                       \uf017 23:04:09\n\u276f\n",
+    "truncated": false,
+    "workspace_id": "w1"
+   },
+   "type": "pane_read"
+  }
+ },
+ "pane.read w2:p1": {
+  "id": "r9",
+  "result": {
+   "read": {
+    "format": "text",
+    "pane_id": "w2:p1",
+    "revision": 0,
+    "source": "detection",
+    "tab_id": "w2:t1",
+    "text": "\uf179 \uf015 ~                                                                                                       \uf017 23:04:09\n\u276f\n",
+    "truncated": false,
+    "workspace_id": "w2"
+   },
+   "type": "pane_read"
+  }
+ },
+ "pane.read w3:p1": {
+  "id": "r12",
+  "result": {
+   "read": {
+    "format": "text",
+    "pane_id": "w3:p1",
+    "revision": 0,
+    "source": "detection",
+    "tab_id": "w3:t1",
+    "text": "",
+    "truncated": false,
+    "workspace_id": "w3"
+   },
+   "type": "pane_read"
+  }
+ },
+ "ping": {
+  "id": "r1",
+  "result": {
+   "capabilities": {
+    "detached_server_daemon": false,
+    "endpoint_protocol_generation": 1,
+    "health_check": true,
+    "live_handoff": true,
+    "surface_interest": true
+   },
+   "protocol": 22,
+   "type": "pong",
+   "version": "0.9.1"
+  }
+ },
+ "workspace.create": {
+  "id": "r2",
+  "result": {
+   "root_pane": {
+    "agent_status": "unknown",
+    "cwd": "/home/user",
+    "focused": false,
+    "foreground_cwd": "/home/user",
+    "pane_id": "w3:p1",
+    "revision": 0,
+    "scroll": {
+     "max_offset_from_bottom": 0,
+     "offset_from_bottom": 0,
+     "viewport_rows": 40
+    },
+    "tab_id": "w3:t1",
+    "terminal_id": "term_66220a7b0adc13",
+    "workspace_id": "w3"
+   },
+   "tab": {
+    "agent_status": "unknown",
+    "focused": false,
+    "label": "1",
+    "number": 1,
+    "pane_count": 1,
+    "tab_id": "w3:t1",
+    "workspace_id": "w3"
+   },
+   "type": "workspace_created",
+   "workspace": {
+    "active_tab_id": "w3:t1",
+    "agent_status": "unknown",
+    "focused": false,
+    "label": "~",
+    "number": 3,
+    "pane_count": 1,
+    "tab_count": 1,
+    "workspace_id": "w3"
+   }
+  }
+ }
+}

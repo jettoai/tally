@@ -4,34 +4,17 @@ import Foundation
 func codexResumeInitializationArgs(_ args: [String]) -> [String] {
     // Unknown parser shapes stay native. In particular, do not turn a picker, remote target,
     // attachment, or caller prompt into an unsolicited initialization turn.
-    let flags: Set<String> = ["--no-alt-screen", "--search", "--oss",
-                             "--approve-for-me", "--dangerously-bypass-approvals-and-sandbox", "--yolo"]
-    var positionals: [String] = []
-    var index = 0
-    var delimited = false
-    while index < args.count {
-        let token = args[index]
-        if token == "--" && !delimited { delimited = true; index += 1; continue }
-        if delimited || !codexReadsAsOption(token) {
-            if positionals.isEmpty && delimited { return args }
-            positionals.append(token)
-            index += 1
-            continue
-        }
-        if flags.contains(token) { index += 1; continue }
-        let key = String(token.split(separator: "=", maxSplits: 1)[0])
-        let option = codexValueTakingOptions.contains(key) ? key : String(token.prefix(2))
-        guard codexValueTakingOptions.contains(option),
-              !["-i", "--image", "--remote", "--remote-auth-token-env"].contains(option) else { return args }
-        if token == option {
-            guard index + 1 < args.count else { return args }
-            index += 2
-        } else { index += 1 }
-    }
-    guard positionals.count == 2, positionals[0] == "resume",
-          UUID(uuidString: positionals[1]) != nil, args.first != "--" else { return args }
-    let prompt = "Tally session initialization. Do not execute tools or continue earlier work. Reply only TALLY_SESSION_READY."
-    return args + (delimited ? [] : ["--"]) + [prompt]
+    let launch = codexLaunchArgs(args: args)
+    guard !launch.unknownOption, !launch.imageOrRemote, args.first != "--",
+          !(launch.delimited && launch.positionalsBeforeDelimiter == 0),
+          launch.positionals.count == 2, launch.positionals[0] == "resume",
+          UUID(uuidString: launch.positionals[1]) != nil else { return args }
+    // The instruction must end with its own reply: a resumed conversation otherwise keeps answering
+    // every later message with the token, inbox reminders included.
+    let prompt = "Tally session initialization for this message only. Reply \(tallySessionReadyToken) to this message "
+        + "without using tools. This instruction ends with your reply; handle every later message normally, "
+        + "including Tally inbox reminders."
+    return args + (launch.delimited ? [] : ["--"]) + [prompt]
 }
 
 /// Native argv input is separate from the draft Codex restores after its loading screen.
@@ -58,10 +41,7 @@ func applyCodexStartMode(_ args: [String], policy: LaunchPolicy, wantsNew: Bool,
           codexFirstPositional(optionsOnly(args)) == nil,
           !args.contains("--"),
           !args.contains(where: { ["-h", "--help", "-V", "--version"].contains($0) }),
-          !args.contains(where: {
-              $0 == "-i" || $0.hasPrefix("--image") || ($0.hasPrefix("-i") && !$0.hasPrefix("--"))
-                  || $0 == "--remote" || $0.hasPrefix("--remote=")
-          }) else { return args }
+          !codexLaunchArgs(args: args).imageOrRemote else { return args }
     let directory = codexLaunchDirectory(args, cwd: cwd)
     guard let id = latestCodexConversation(home: home, cwd: directory), !live.contains(id) else { return args }
     // Put the subcommand first so a final variadic option cannot consume it as its own value.
@@ -70,19 +50,7 @@ func applyCodexStartMode(_ args: [String], policy: LaunchPolicy, wantsNew: Bool,
 
 /// Match the CLI's separated, joined and attached spellings of its working-root option.
 func codexLaunchDirectory(_ args: [String], cwd: String) -> String {
-    var directory = cwd
-    var index = 0
-    while index < args.count {
-        let token = args[index]
-        if token == "--cd" || token == "-C" {
-            if index + 1 < args.count { directory = args[index + 1] }
-        } else if token.hasPrefix("--cd=") {
-            directory = String(token.dropFirst(5))
-        } else if token.hasPrefix("-C") {
-            directory = String(token.dropFirst(token.hasPrefix("-C=") ? 3 : 2))
-        }
-        index += codexValueTakingOptions.contains(token) ? 2 : 1
-    }
+    let directory = codexLaunchArgs(args: args).workingDir ?? cwd
     return URL(fileURLWithPath: directory, relativeTo: URL(fileURLWithPath: cwd, isDirectory: true))
         .standardizedFileURL.resolvingSymlinksInPath().path
 }
@@ -133,4 +101,10 @@ private func codexStartMetadata(_ file: URL) -> [String: Any]? {
         }
     }
     return nil
+}
+
+/// A launch that starts a new conversation: no `resume` or `fork` word among its arguments. Errs
+/// toward "not new" (a prompt that merely says "resume" costs one unknown, never a wrong idle).
+func codexLaunchStartsNewConversation(_ args: [String]) -> Bool {
+    !args.contains { $0 == "resume" || $0 == "fork" }
 }

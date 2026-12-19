@@ -13,6 +13,8 @@ tally_sys = { path = "../sys" }
 # upgrade starts warm and a downgrade still reads it.
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The login claim is published as a digest, so the snapshot never carries an address or a uuid.
+sha2 = "0.10"
 # Swift compares paths as Strings: by grapheme cluster and under canonical equivalence. The few
 # path rules that must agree with what the Swift engine decided use these on non-ASCII input.
 unicode-segmentation = "1.13"

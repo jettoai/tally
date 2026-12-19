@@ -94,6 +94,19 @@ func runCodexMonitoringChecks() {
         staleEnv["TALLY_SUPERVISOR_STARTED_AT"] = String(generation - 1)
         recordCodexSessionHook(payload, environment: staleEnv, reporterPID: getpid(), dir: dir)
         check("old supervisor generation cannot create a binding", !FileManager.default.fileExists(atPath: bindingFile.path))
+        // A TUI thread hosted on a local app-server daemon carries source "vscode". It is not a supervised root;
+        // widening this needs --no-daemon first (B-6134 r3), which must flip this check on purpose.
+        let daemonSid = UUID().uuidString
+        let daemonTranscript = home.appendingPathComponent("sessions/daemon.jsonl")
+        var daemonMeta = try JSONSerialization.data(withJSONObject: ["type": "session_meta", "payload": ["id": daemonSid,
+            "session_id": daemonSid, "source": "vscode", "originator": "codex-tui", "cli_version": "0.174.0"]])
+        daemonMeta.append(10)
+        try daemonMeta.write(to: daemonTranscript)
+        var daemonPayload = payload
+        daemonPayload["session_id"] = daemonSid
+        daemonPayload["transcript_path"] = daemonTranscript.path
+        recordCodexSessionHook(daemonPayload, environment: env, reporterPID: getpid(), dir: dir)
+        check("a daemon-hosted (source vscode) Codex thread cannot bind", !FileManager.default.fileExists(atPath: bindingFile.path))
         recordCodexSessionHook(payload, environment: env, reporterPID: getpid(), dir: dir)
         let binding = try JSONDecoder().decode(CodexSessionBinding.self, from: Data(contentsOf: bindingFile))
         check("root hook binds the actual ancestor generation", binding.sessionID == sid && binding.nonce == "fresh-launch")
@@ -156,6 +169,17 @@ func runCodexMonitoringChecks() {
         check("Codex JSON advertises monitoring-only capabilities", reading.sessions.first?.provider == "codex" && reading.sessions.first?.supportedActions == [])
         check("Codex JSON never invents context usage", reading.accountSessions["codex:fixture"] == nil)
         check("Codex JSON does not publish a Claude socket", reading.sessions.first?.messagingSocket == nil)
+        // Send refusal for a registration with no terminal address: the words depend on whether a session hook has bound a conversation.
+        let bound = sessionSendRefusal(pid: pid, dir: dir)
+        check("a bound Codex session without direct send is told its terminal could not be verified, with no thread id",
+              bound?.hasPrefix("Tally could not verify this Codex window's terminal and native turn lifecycle.") == true
+                  && bound?.contains("<thread-id>") == false && bound?.contains("no verified conversation") == false)
+        try FileManager.default.removeItem(at: bindingFile)
+        let unbound = sessionSendRefusal(pid: pid, dir: dir)
+        check("an unbound Codex window that is not in a first turn is told to send its first prompt there",
+              unbound?.contains("no verified conversation yet") == true
+                  && unbound?.contains("send its first prompt there") == true
+                  && unbound?.contains("<thread-id>") == false && unbound?.hasSuffix("Nothing was queued.") == true)
         clearCodexSupervisorState(pid: pid, dir: dir)
         check("cleanup removes this resident and its event sidecars", try FileManager.default.contentsOfDirectory(atPath: dir.path).isEmpty)
 

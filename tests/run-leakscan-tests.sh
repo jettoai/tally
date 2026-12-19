@@ -25,7 +25,8 @@ gen() {
         echo 'for i in $(seq -w 1 24); do'
         printf '  echo "id%sFakeWidget$i"; echo "path%ssrc/FakeWidget$i.txt"\n' "$TAB" "$TAB"
         echo 'done'
-        printf 'echo "word%squartz lantern"; echo "dir%svault"\n' "$TAB" "$TAB"
+        printf 'echo "word%squartz lantern"; echo "dir%svault"; echo "path%svault/shared.txt"\n' "$TAB" "$TAB" "$TAB"
+        printf 'for p in vault/shared.txt vault/FakeWidget07.txt overlay/probe.txt; do echo "shared-path%s$p"; done\n' "$TAB"
         [ "$1" = noallow ] || printf 'echo "allow%s^README\\.md$%squartz lantern"\n' "$TAB" "$TAB"
         ;;
     esac
@@ -132,6 +133,19 @@ check "private path" 1 "$base" "$(line - src/FakeWidget03.txt 'private path')"
 
 start c6b; commit lib/FakeWidget03Copy.txt harmless
 check "renamed copy" 1 "$base" "$(line - lib/FakeWidget03Copy.txt lib/FakeWidget03Copy.txt)"
+
+# shared-path: an exact path the public tree also has skips the private path and directory refusals only.
+start s1; commit vault/shared.txt harmless
+check "shared path passes" 0 "$base"
+start s2; commit vault/probe.txt harmless
+check "undeclared sibling in the same directory" 1 "$base" "$(line - vault/probe.txt 'private directory')"
+start s3; commit vault/shared.txt 'x FakeWidget07 y'
+check "private id inside a shared path" 1 "$base" "$(line "$sha" vault/shared.txt 'x FakeWidget07 y')"
+start s4; commit vault/FakeWidget07.txt harmless
+check "private id in a shared path's name" 1 "$base" "$(line - vault/FakeWidget07.txt vault/FakeWidget07.txt)"
+start s5; rm -rf "$repo/overlay"; mkdir "$repo/overlay"; cp "$fake/leak-terms" "$repo/overlay/leak-terms"
+commit overlay/probe.txt harmless
+check "overlay/ wins over shared-path" 1 "$base" "$(line - overlay/probe.txt 'path under overlay/')"
 
 start c7; commit README.md 'see quartz lantern'
 check "allowed text in allowed file" 0 "$base"

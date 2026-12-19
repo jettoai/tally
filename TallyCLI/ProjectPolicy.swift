@@ -180,7 +180,19 @@ func clearProjectDefault(_ file: inout ProjectPolicyFile, key: String, provider:
 /// This directory's overrides for one provider, the one-line read every launch surface uses.
 func projectPolicy(_ providerID: String,
                    cwd: String = FileManager.default.currentDirectoryPath) -> ProjectPolicy {
-    loadProjectPolicies().policy(providerID, for: projectPolicyKey(cwd: cwd))
+    launchableProfile(loadProjectPolicies().policy(providerID, for: projectPolicyKey(cwd: cwd)),
+                      providerID: providerID)
+}
+
+/// A stored claude effort the CLI would refuse to start on (`hig`, written before `project set`
+/// checked it) is left out of the launch instead of being passed down as `--effort hig` (B-5936).
+func launchableProfile(_ profile: ProjectPolicy, providerID: String) -> ProjectPolicy {
+    guard providerID == "claude", let effort = profile.effort, !isClaudeEffortName(effort) else { return profile }
+    warn("ignored effort \"\(effort)\" in this project's profile: not an effort name; " +
+         "run tally project set --effort <name>")
+    var launchable = profile
+    launchable.effort = nil
+    return launchable
 }
 
 // MARK: - The overlay
@@ -264,37 +276,4 @@ func projectPolicySummary(_ policy: ProjectPolicy, accountLabel: String? = nil) 
     if let accountID = policy.accountID { parts.append("account \(accountLabel ?? accountID)") }
     if let chrome = policy.chrome { parts.append("chrome \(chrome ? "on" : "off")") }
     return parts.isEmpty ? "nothing set" : parts.joined(separator: " · ")
-}
-
-// MARK: - Launch axis values
-
-/// Whether a value is usable as a launch axis: a model or an effort name, and nothing else.
-///
-/// Letters, digits, dot, underscore, colon and dash, ASCII only - every model and effort name any
-/// provider here has ever used (`opus`, `gpt-5.6-sol`, `us.anthropic.claude-opus-4:1`, `xhigh`) fits
-/// inside that, and nothing a shell reacts to does.
-///
-/// A FULL BEDROCK ARN DOES NOT FIT, and that is a decision rather than an oversight (raised in
-/// review, 2026-08-07, deferred deliberately). Those carry `/`, which this refuses. Widening it for
-/// the model axis alone would put the two entrances that share this rule - `tally project set
-/// --model` and `tally model` - in disagreement about what may be stored; and this is the entrance
-/// half of a shell-injection fix whose other half is `shellSingleQuoted` (LaunchDir.swift), so
-/// loosening one lock for a case nobody has hit is a bad trade. Supporting such an id means
-/// widening BOTH entrances and adding the quoting tests that go with it, which is its own change.
-///
-/// The entrance half of the shell-injection fix whose other half is `shellSingleQuoted`
-/// (LaunchDir.swift, where the mechanism is written down). Quoting alone would leave the profile
-/// itself holding a payload for whichever reader is written next; refusing it here alone would
-/// leave every profile an older build already wrote unquoted. Neither lock covers the other.
-///
-/// A value that is itself a flag is not a model, the same rule `launchPrimaryModel` states for the
-/// same reason (Snapshot.swift): `optionValue` hands back whatever token follows the flag, so
-/// `tally project set --model --account "Claude 4"` read `--account` as the model - and the dash is
-/// a legal character, so everything above waved it through. What got stored was then injected back
-/// as `--model --account`, breaking the launch it was meant to steer. The dash is legal INSIDE a
-/// name (`gpt-5.6-sol`) and never at the front of one.
-func isLaunchAxisValue(_ value: String) -> Bool {
-    !value.isEmpty && !value.hasPrefix("-") && value.allSatisfy {
-        $0.isASCII && ($0.isLetter || $0.isNumber || "._:-".contains($0))
-    }
 }

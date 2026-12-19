@@ -38,6 +38,9 @@ func runHookTally(args: [String] = []) -> Int32 {
     case .account(let name):
         let attempt = attemptSwitch(name: name, cwd: cwd, marker: marker)
         lines = [attempt.message] + attempt.notes
+    case .handoff:
+        let attempt = attemptSwitch(.handoff, cwd: cwd, marker: marker, surface: .promptHook)
+        lines = [attempt.message] + attempt.notes
     case .release:
         lines = [tallyPromptReleaseRefusal]
     case .palette:

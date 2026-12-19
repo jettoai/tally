@@ -60,7 +60,7 @@ func applySessionDirectives(plan: inout RelaunchPlan?,
                             account: Snapshot.Account, providerID: String, launchArgs: [String],
                             primaryModel: inout String?,
                             quarantine: [String: (model: String?, until: Date)],
-                            reserves: AccountReserves = .none,
+                            reserves: AccountReserves = .none, fuseAllows: Bool = true,
                             watcher: inout TranscriptWatcher, gap: ModelGapAttribution,
                             childAge: TimeInterval,
                             keyboardIdle: (TimeInterval) -> Bool,
@@ -102,7 +102,8 @@ func applySessionDirectives(plan: inout RelaunchPlan?,
                      account: account, providerID: providerID, primaryModel: primaryModel,
                      quarantine: quarantine, watcher: &watcher,
                      childAge: childAge, keyboardIdle: keyboardIdle, request: switchRequest,
-                     heldElsewhere: heldElsewhere)
+                     heldElsewhere: heldElsewhere, reserves: reserves, steering: steering,
+                     fuseAllows: fuseAllows)
     // Handed the tick's relaunch as something it may only ADD to: with an account already chosen
     // above, this station folds its pair onto that plan and cannot replace it (`TickPlan`,
     // SupervisorRuntime.swift). The wrap is here rather than around the whole sequence because the
@@ -125,9 +126,10 @@ func applySessionDirectives(plan: inout RelaunchPlan?,
                       keyboardIdle: keyboardIdle, request: modelRequest(model.sessionKey))
     plan = planning.plan
     applyFollowAdoption(plan: &plan, state: &follow, gap: &model.gap,
-                        following: following.gated(by: !model.isPinned),
+                        following: followBeyondPin(following, model.pin),
                         policy: policy, account: account, providerID: providerID,
                         steering: steering,
-                        launchArgs: launchArgs, quarantine: quarantine, reserves: reserves,
-                        watcher: &watcher, keyboardIdle: keyboardIdle)
+                        launchArgs: argsHoldingPin(launchArgs, model.pin), quarantine: quarantine,
+                        reserves: reserves, watcher: &watcher, keyboardIdle: keyboardIdle,
+                        pin: model.pin)
 }

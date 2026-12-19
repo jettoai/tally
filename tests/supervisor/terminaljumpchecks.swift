@@ -304,13 +304,13 @@ func runTerminalJumpChecks() {
             return line
         }.joined(separator: "\n")
     }
-    let cardSource = jumpCode(of: "Tally/Views/SessionCardView.swift")
+    let cardSource = jumpCode(of: "Tally/Views/SessionTableCell.swift")
     // THE ONE LINE THAT CANNOT MOVE INTO THE TASK. An app may activate itself while it is handling
     // a user event; the task runs after that event has been answered, and the surface most of these
     // clicks arrive in never made this app active at all. Asserted as an ORDER, because a
     // `prepare()` called inside the task would still be a call to `prepare()`.
     guard let prepared = cardSource.range(of: "let handover = TerminalJump.prepare()"),
-          let detached = cardSource.range(of: "if !(await TerminalJump.jump(")
+          let detached = cardSource.range(of: "await TerminalJump.jumpOutcome(")
     else {
         check("the card's click was found to read", false)
         return
@@ -318,35 +318,21 @@ func runTerminalJumpChecks() {
     check("the foreground is taken in the press's own turn, before anything is awaited",
           prepared.upperBound < detached.lowerBound)
     check("…and what it took is what the jump is given",
-          cardSource.contains("childPid: row.childPid, from: handover)"))
+          cardSource.contains("childPid: row.childPid, from: handover, allowMark: true)"))
     // B-4194: a jump that landed nowhere is reported, from both places a session is opened.
     check("both callers hand a jump that landed nowhere to the notice",
           cardSource.contains("TerminalJumpNotice.shared.jumpFailed()")
               && jumpCode(of: "Tally/Stores/LoginHealthStore.swift").contains("TerminalJumpNotice.shared.jumpFailed()"))
 
-    // B-4194: the board's "Ghostty is not installed" line, driven through the real jumpFailed and
-    // recheck paths with only LaunchServices' answer replaced (`installedProbe`).
     MainActor.assumeIsolated {
         let notice = TerminalJumpNotice.shared
-        let original = notice.installedProbe
-        func settle(_ task: Task<Void, Never>?) {
-            guard let task else { return }
-            var done = false
-            Task { await task.value; done = true }
-            let deadline = Date().addingTimeInterval(5)
-            while !done, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-        }
-        notice.installedProbe = { true }
-        settle(notice.jumpFailed())
-        check("a jump that landed nowhere says nothing while Ghostty is installed", !notice.ghosttyMissing)
-        notice.installedProbe = { false }
-        settle(notice.jumpFailed())
-        check("a jump that landed nowhere says Ghostty is missing when it is not installed", notice.ghosttyMissing)
-        notice.installedProbe = { true }
-        settle(notice.recheck())
-        check("installing Ghostty takes the line away the next time the board appears", !notice.ghosttyMissing)
-        notice.installedProbe = original
+        notice.jumpFailed()
+        check("a missing terminal is reported independently of which apps are installed", notice.unavailable)
+        notice.clear()
+        check("a subsequent jump clears the previous warning", !notice.unavailable)
     }
+    check("the failure message does not recommend an unrelated terminal",
+          !jumpCode(of: "Tally/Views/SessionBoardView.swift").contains("Install Ghostty"))
 
     let jumpSource = jumpCode(of: "Tally/Core/TerminalJump.swift")
     guard let prepareStart = jumpSource.range(of: "static func prepare() -> Handover {"),
@@ -356,28 +342,41 @@ func runTerminalJumpChecks() {
         return
     }
     let prepare = String(jumpSource[prepareStart.upperBound ..< prepareEnd.lowerBound])
-    // THE ORDER IS THE WHOLE OF IT: a yield is what the holder of the foreground does BEFORE the
-    // target asks for it, so the app has to have taken one first, and both have to happen before
-    // the script's own `activate` goes out.
-    guard let took = prepare.range(of: "NSApp.activate()"),
-          let gave = prepare.range(of: "NSApp.yieldActivation(to: terminal)")
+    // A Ghostty running beside Herdr is not a reason to yield activation to it.
+    check("prepare takes the foreground without guessing a terminal",
+          prepare.contains("NSApp.activate()") && !prepare.contains("yieldActivation"))
+    guard let resolve = jumpSource.range(of: "await desktop.resolve(.focus"),
+          let direct = jumpSource.range(of: "case .direct:"),
+          let owner = jumpSource.range(of: "guard let owner = owningApplication(of: terminalPID)"),
+          let same = jumpSource.range(of: "owner.processIdentifier == ghostty.processIdentifier {"),
+          let gave = jumpSource.range(of: "NSApp.yieldActivation(to: ghostty)"),
+          let device = jumpSource.range(of: "let device = controllingTTY(of: terminalPID)"),
+          let ask = jumpSource.range(of: "await focusGhostty(directory: directory")
     else {
-        check("the handover takes the foreground and yields it", false)
+        check("host routing and the Ghostty ownership guard were found", false)
         return
     }
-    check("the foreground is taken before it is yielded", took.upperBound < gave.lowerBound)
-    // Ghostty is ASKED ABOUT a device only when it publishes one, so an old dictionary costs no
-    // scan at all rather than a scan that raises on every surface.
+    check("only an owned Ghostty is yielded to, marked or searched by checkout",
+          resolve.upperBound < direct.lowerBound && direct.upperBound < owner.lowerBound &&
+          owner.upperBound < same.lowerBound && same.upperBound < gave.lowerBound &&
+          gave.upperBound < device.lowerBound && device.upperBound < ask.lowerBound &&
+          !jumpSource.contains("land(on: ghostty, matched: nil"))
     check("the device is asked about only for a Ghostty that publishes one",
-          jumpSource.contains("readsSurfaceTTY(terminal)"))
-    // …but the device itself is read whatever the version, because the pass that answers TODAY
-    // writes to it rather than asking about it. ONLY FOR A SESSION GHOSTTY OWNS, though: the mark
-    // renames whatever terminal holds that device, and the only titles this app can put back are
-    // the ones it read off Ghostty a moment earlier.
-    check("the device is read whatever the dictionary says, from the verified terminal owner",
-          jumpSource.contains("return controllingTTY(of: terminalPID)"))
-    check("…but only for a session running in the terminal about to be marked",
-          jumpSource.contains("owner.processIdentifier == ghostty.processIdentifier else { return nil }"))
+          jumpSource.contains("readsSurfaceTTY(ghostty) ? device : nil"))
+    check("Herdr needs confirmation of the pane and the frontmost app before clearing unread",
+          jumpSource.contains("guard landed, await desktop.resolve(.confirm, app: herdr) == .pane(id: id)") &&
+          jumpSource.contains("frontmost(is: herdr).landed else { return .fallback }"))
+    check("opening a new tab needs an explicit choice and never marks a turn seen",
+          jumpSource.contains("if let index = choice.selectedSpace, spaces.indices.contains(index)") &&
+          jumpSource.contains("space: spaces[index], helper: frontend") &&
+          jumpSource.contains(#"appendingPathComponent("Contents/Helpers/ty")"#) &&
+          jumpSource.contains("spaces.count == 1") &&
+          jumpSource.contains("spaces.enumerated()") &&
+          jumpSource.contains("space.id == nil") &&
+          jumpSource.contains("!spaces.isEmpty && app?.isTerminated == false") &&
+          jumpSource.contains("if let terminal = choice.selected.flatMap(DesktopTerminal.init(rawValue:)), terminal != .herdr") &&
+          jumpSource.contains("await desktop.offer") &&
+          jumpSource.contains("app: herdr, from: handover)\n                return .fallback"))
     // One line per click has to tell "the wrong tab" from "the wrong repository", and those read
     // identically without the checkout. The LAST COMPONENT of it, because the path itself is the
     // one value this line has always refused to carry.
@@ -459,11 +458,11 @@ func runTerminalJumpChecks() {
     // copy of that judgement is a copy that drifts (`land`).
     check("all three exits are judged rather than assumed",
           jumpSource.components(separatedBy: "await land(on: ").count - 1 == 3)
-    // Both exits that can fail hand the borrowed foreground back through ONE statement of it, and
+    // The exits that can fail hand the borrowed foreground back through ONE statement of it, and
     // that statement refuses when this app no longer holds one - giving a foreground away twice
     // takes the screen from whatever the person moved on to in between.
     check("a click that reached nothing gives the foreground back",
-          jumpSource.components(separatedBy: "handover.giveBack()").count - 1 == 2
+          jumpSource.components(separatedBy: "handover.giveBack()").count - 1 == 3
               && jumpSource.contains("func giveBack() { if NSApp.isActive { previousApp?.activate() } }"))
     // The second road, for the ask that went nowhere: LaunchServices reaches activation by another
     // authorisation than an app-to-app transfer does. Never for an app that has since exited - that

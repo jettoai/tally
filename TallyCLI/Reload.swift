@@ -284,7 +284,7 @@ func applyReloadRequest(plan: inout RelaunchPlan?, epoch: inout Int, notice: ino
     // `watcher.file` is only meaningful after `isQuiet` has run its locate, hence the order here;
     // the child's age covers the pre-transcript window.
     let transcriptQuiet = pending && watcher.isQuiet(bar)
-    let hasTranscript = watcher.file != nil
+    let hasTranscript = watcher.hasOwnTranscript
     let keyboardQuiet = pending && keyboardIdle(bar)
     let quiet = pending && reloadQuiet(transcriptQuiet: transcriptQuiet,
                                        hasTranscript: hasTranscript,

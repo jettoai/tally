@@ -309,6 +309,9 @@ func mcpPickTally(input: MCPHookInput, world: MCPPickerWorld, ask: MCPAsk) -> St
         case .account(let name):
             let attempt = world.applyAccount(.pin(name), input)
             return mcpBlockDecision(mcpAttemptText(attempt.message, notes: attempt.notes))
+        case .handoff:
+            let attempt = world.applyAccount(.handoff, input)
+            return mcpBlockDecision(mcpAttemptText(attempt.message, notes: attempt.notes))
         case .release:
             return mcpBlockDecision(tallyPromptReleaseRefusal)
         case .palette:
@@ -375,11 +378,11 @@ func mcpPickAccount(input: MCPHookInput, world: MCPPickerWorld, ask: MCPAsk) -> 
         return mcpBlockDecision(mcpAttemptText(attempt.message, notes: attempt.notes))
     }
     if !input.isBare {
-        // The value IS the account, and the flag is recognised here so both surfaces answer
-        // `--auto` the same way (`attemptSwitch(name:)` states the rule). A name is passed on as
-        // WRITTEN: a label may contain spaces, and re-parsing it would be a second quoting rule.
+        // The value IS the account, or a reserved flag (`switchIntent(named:)` states the rule). A
+        // name is passed on as WRITTEN: a label may contain spaces, and re-parsing it would be a
+        // second quoting rule.
         let value = input.commandArgs.trimmingCharacters(in: .whitespacesAndNewlines)
-        return queue(value == switchAutoRequest ? .auto : .pin(value))
+        return queue(switchIntent(named: value))
     }
     let (accounts, rows, problem) = world.fleetRows(input)
     // Nothing to choose from is not a dialog with no rows: the text listing already says which of

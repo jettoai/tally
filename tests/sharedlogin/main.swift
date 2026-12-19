@@ -81,17 +81,30 @@ let advisor = source("Tally/Stores/UsageStoreAdvisor.swift")
 check("W1 the duplicates leave `active` before the poll (Claude only)",
       store.contains("if provider.id == ClaudeAccounts.providerID { (active, shared) = await splitSharedLogins(active) }")
           && store.range(of: "splitSharedLogins(active)")!.lowerBound
-              < store.range(of: "launchHomes[account.id] = home")!.lowerBound)
-check("W2 duplicate rows join after the last-good fold, never inside it",
-      store.contains(".map(applyLastGood)\n            + sharedLoginRows(shared, enabledProviders: enabledNow)"))
+              < store.range(of: "launchFacts += await")!.lowerBound)
+check("W2 duplicate rows join after the last-good fold, never inside it (and the dormant rows before them are not folded either)",
+      store.contains("+ dormantRows(dormant, enabledProviders: enabledNow)\n            + sharedLoginRows(shared, enabledProviders: enabledNow)")
+          && !store.contains("dormantRows(dormant, enabledProviders: enabledNow).map(applyLastGood)"))
 check("W3 the duplicates are what LoginStatusStore skips when it remembers",
-      rows.contains("identities.sharedLoginDuplicates = Set(kept.keys)")
+      source("Tally/Stores/UsageStore+LaunchHomes.swift").contains("login.sharedLoginDuplicates = Set(answer.duplicates.keys)")
           && login.contains("for entry in named where !sharedLoginDuplicates.contains(entry.accountID)"))
 check("W4 memory is read before anything this round writes",
       rows.contains("rememberedEmail: identities.rememberedEmail(account.id)"))
 check("W5 the duplicate row carries the kept id", rows.contains("row.sameAccountAs = keptID"))
 check("W6 the app advisor counts no duplicate as a seat",
-      advisor.contains("let live = Set(accounts.filter { SharedLogin.isSeat($0.sameAccountAs) }.map(\\.id))"))
+      advisor.contains("let live = Set(accounts.filter { SharedLogin.isSeat($0.sameAccountAs) && !$0.noSubscription }.map(\\.id))"))
+
+let accountRows = source("Tally/Stores/UsageStore+AccountRows.swift")
+let rowOps = source("Tally/Stores/UsageStore+RowOperations.swift")
+check("W7 a duplicate home is never read: readAccount refuses it, so no landing can wash `sameAccountAs` off its row",
+      accountRows.range(of: "!LoginStatusStore.shared.sharedLoginDuplicates.contains(account.id),")
+          .map { guardAt in
+              guardAt.lowerBound > accountRows.range(of: "private func readAccount(")!.lowerBound
+                  && guardAt.lowerBound < accountRows.range(of: "case .started(let generation) = ledger.retry")!.lowerBound
+          } == true)
+check("W8 'Update this account' is told the duplicate fact, and the reason is worded in the menu",
+      rowOps.contains("sharedLoginDuplicate: LoginStatusStore.shared.sharedLoginDuplicates.contains(accountID)")
+          && source("Tally/Views/AccountCardMenu.swift").contains("case .sharedLoginDuplicate: L(\"Shares another home's login, counted once\")"))
 
 if failures > 0 {
     print("\(failures) FAILED")

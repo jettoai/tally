@@ -234,7 +234,7 @@ func runStandDownChecks() {
 
     // Both halves have to be in the tick, in that order, or the restore gives back a value the
     // planners had already overwritten.
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     check("the supervisor source is readable from the stand-down checks", !loop.isEmpty)
     func at(_ needle: String) -> Int? {
         loop.range(of: needle).map { loop.distance(from: loop.startIndex, to: $0.lowerBound) }

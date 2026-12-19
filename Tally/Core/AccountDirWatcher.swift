@@ -157,6 +157,12 @@ final class AccountDirWatcher {
     /// and run once the in-flight one lands, over whatever the roots are by then.
     private var streamStarting = false
     private var restartStream = false
+    /// Whether the owner still wants events: set by `start()`, cleared by `stop()`. A stop cannot
+    /// reach a stream whose start is still in flight (it is created and started off the main thread
+    /// and only adopted or dropped once that hop lands), and such a stream delivers events until it
+    /// is dropped, some of them already queued for the main actor. Refusing them at the one entry
+    /// point is what makes a stop final, whichever stream they came from (B-4804).
+    private var watching = false
 
     init(roots: [URL],
          shallowRoots: [URL] = [],
@@ -182,6 +188,7 @@ final class AccountDirWatcher {
 
     /// Begin watching. Safe to call twice; a second call is ignored.
     func start() {
+        watching = true
         startShallowWatches()
         startStream()
     }
@@ -285,6 +292,7 @@ final class AccountDirWatcher {
     /// call on a watcher that never started; `start()` afterwards is a fresh stream, which is what
     /// makes re-pointing one at a different set of roots a stop-then-start rather than a leak.
     func stop() {
+        watching = false
         generation += 1
         streamEpoch += 1
         restartStream = false
@@ -294,8 +302,11 @@ final class AccountDirWatcher {
         box.cancelSources()
     }
 
-    /// Called only once a path has already passed `isInteresting`.
-    private func handle() {
+    /// Called only once a path has already passed `isInteresting`. Not private so the suite can
+    /// deliver an event directly, without having to win a race against a real stream to test it.
+    func handle() {
+        // A stopped watcher ignores whatever its streams still deliver (see `watching`).
+        guard watching else { return }
         // Coalesce: a login writes a burst, and the answer is only interesting once it settles.
         debounceTask?.cancel()
         debounceTask = Task { [weak self, debounce] in

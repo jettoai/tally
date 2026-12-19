@@ -43,14 +43,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // gone once the image is ejected. It offers the move and that is the whole of this launch
         // (MoveToApplicationsWindowController).
         if MoveToApplicationsWindowController.shared.showIfNeeded() { return }
+        // Before anything that can write the launch policy file: building this store wires which
+        // accounts are switched off into it (`SettingsStore.init`), so no first write lists one as usable.
+        _ = SettingsStore.shared
         // First, before anything puts a window up: that window taking key is itself a focus change
         // a supervisor must be able to explain (FocusEventRecorder).
         FocusEventRecorder.shared.install()
+        TerminalPreference.shared.install()
         // Opt-in error reporting, before the initialisation below that could crash. Does nothing
         // (no SDK call at all) unless the user turned it on in Settings.
         ErrorReporting.startIfEnabled()
         ErrorReporting.sendProbeIfAsked()
         openPanelForCapture()
+        ConfirmProbe.runIfAsked()
         // The motion samples, when a launch asks for them: a window of its own, gated inside the
         // controller on the same terms every other observation flag is (`MotionDemoWindow`).
         MotionDemoWindowController.shared.showIfAsked()
@@ -58,10 +63,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // clicked a banked-reset hint that launched it), and the action button only exists if its
         // category was registered before the alert landed.
         NotificationRouter.shared.install()
+        // A window that needs the person (a confirmed permission prompt or question) gets one notification.
+        SessionWaitNotifierLoop.shared.start()
         // `tally redeem` requests: answered with notReady until the first refresh lands.
         RedeemRequestStore.shared.install()
         // `tally forensics setup|remove` requests: the password window for the root evidence helper.
         ForensicsHelperStore.shared.install()
+        // The CLI's knock when Claude in Chrome's reach changes; the refresh loop is the backstop.
+        ChromeSettingNotifier.shared.install()
         // The login shell's PATH, read in the background before the first refresh asks for a
         // CLI that only that PATH can find (CLISearchPath).
         CLISearchPath.shared.warm()
@@ -121,6 +130,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 || SettingsWindowController.shared.isWindowOpen || isPanelCaptureLaunch,
             hadLaunchedBefore: hadLaunchedBefore, activating: mayTakeForeground)
         TallyCommandWindowController.shared.showPreviewIfRequested()
+        // The one-time notice before Tally may press Copy in Claude Code's ownership dialog
+        // (OwnerCopyNotice). After the launch returns, because it is a modal alert; a launch that
+        // exists to be looked at asks nothing of the user and writes nothing of theirs.
+        DispatchQueue.main.async {
+            if mayTakeForeground { OwnerCopyNotice.showIfNeeded() } else { OwnerCopyNotice.showPreviewIfRequested() }
+        }
         // Design-preview hook (demo/dev only): -TallyUpdateChip 0.15.0 renders the header's
         // update chip without a live feed (-TallyUpdateChipReady YES for the downloaded state,
         // -TallyUpdateChipBusy updating|restarting for the two working faces), so the nudge can be
@@ -297,6 +312,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// NOT float: the panel's level is the pin setting's answer in every build (`PanelPinLevel`,
     /// B-1056), so a capture launch stands at the ordinary window level like any unpinned panel.
     private func openPanelForCapture() {
+        if DemoUsage.isActive || BuildVariant.isDev,
+           let mode = UserDefaults.standard.string(forKey: "TallyEdgeStripCapture") {
+            return EdgeStripController.shared.showForCapture(mode)
+        }
         guard isPanelCaptureLaunch else { return }
         PinnedPanelController.shared.show(atTopLeft: CGPoint(x: 120, y: 160))
     }
@@ -378,6 +397,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppTermination.begin()
         MainWindowController.shared.persistRestoreState()
         SettingsWindowController.shared.persistRestoreState()
+        // A last-good cache write queued in the last seconds (a removed account, a finished round)
+        // must land before the process exits, or the next launch opens on the old numbers.
+        // A removal still inside its ten seconds is carried out now (PendingRemovalStore), before the
+        // cache flush so the last-good entry it forgets is part of what lands.
+        PendingRemovalStore.shared.flushForQuit()
+        LastGoodCache.flushWrites()
         return .terminateNow
     }
 

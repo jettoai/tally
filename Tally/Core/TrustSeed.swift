@@ -179,7 +179,7 @@ func removeSeededFolderTrust(from target: URL) -> Int {
     return paths.count
 }
 
-// MARK: Folder trust for a relaunch Tally itself decided on
+// MARK: Folder trust the user has already given (a relaunch, or a sibling account)
 
 /// Mark `directory` trusted in the state file of `home`, so a child this program restarts is not
 /// asked a question the session it continues has already lived past.
@@ -194,10 +194,14 @@ func removeSeededFolderTrust(from target: URL) -> Int {
 /// behind that dialog for three minutes with nobody at the machine, and every line the supervisor
 /// types into a session would have queued behind it too.
 ///
-/// So this is for RELAUNCHES ONLY (TallyCLI/Supervisor.swift): a directory whose session is already
-/// running in it, restarted by a decision of Tally's rather than of the user's. Their own first
-/// launch is left to Claude Code untouched, which is the line this must not cross. Tally never
-/// answers a trust question the user has not already answered by being there.
+/// So this is for TWO CASES ONLY, and in both the user has already answered. A RELAUNCH
+/// (TallyCLI/Supervisor.swift): a directory whose session is already running in it, restarted by a
+/// decision of Tally's rather than of the user's. And a FIRST LAUNCH, on one account, of a folder
+/// the user accepted on ANOTHER (`folderTrustVoucher` below): the dialog would ask the same person
+/// the same question about the same folder, and a sibling account's state file holds their yes. A
+/// folder no account has an answer for is still left to Claude Code untouched, and so is any folder
+/// this account has a refusal for along the walk. That is the line this must not cross: Tally never
+/// answers a trust question the user has not already answered, by being there or on another account.
 ///
 /// THE KEY IS THE REALPATH OF THE DIRECTORY ITSELF, which is sufficient whatever Claude Code picks
 /// as its own project key. Its walk (read out of 2.1.258) starts at the realpath of the cwd and
@@ -251,7 +255,7 @@ func removeSeededFolderTrust(from target: URL) -> Int {
 /// serialisation, and a lock here would be a lock the program that owns the file does not take.
 @discardableResult
 func seedFolderTrust(forDirectory directory: String, inConfigDir home: URL) -> Bool {
-    let key = URL(fileURLWithPath: directory).resolvingSymlinksInPath().path
+    let key = claudeRealPath(directory)
     let file = claudeStateFile(forConfigDir: home)
     var root: [String: Any] = [:]
     // `lstat`, so a symlink answers for itself rather than for what it leads to. Two questions are
@@ -289,4 +293,65 @@ func seedFolderTrust(forDirectory directory: String, inConfigDir home: URL) -> B
     try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
                                              withIntermediateDirectories: true)
     return (try? body.write(to: file, options: .atomic)) != nil
+}
+
+// MARK: Whether a sibling account has already answered
+
+/// The paths Claude Code's trust walk consults for `directory`, nearest first: the directory's own
+/// key (spelled exactly as `seedFolderTrust(forDirectory:inConfigDir:)` keys it), then each parent,
+/// stopping at the first one that holds a `.git` entry (a directory, or the file a worktree has) and
+/// otherwise at `/`, which is how far the walk climbs outside a repository.
+func trustWalkPaths(forDirectory directory: String) -> [String] {
+    var path = claudeRealPath(directory)
+    var walk: [String] = []
+    while true {
+        walk.append(path)
+        var info = stat()
+        if path == "/" || lstat(path + "/.git", &info) == 0 { return walk }
+        let parent = (path as NSString).deletingLastPathComponent
+        if parent.isEmpty || parent == path { return walk }
+        path = parent
+    }
+}
+
+/// What one config home's state file says about trust along a walk.
+enum FolderTrustAnswer: Equatable { case accepted, declined, unrecognised, unanswered }
+
+/// The answer at the NEAREST path along `walk` that carries `hasTrustDialogAccepted`, `.unanswered`
+/// when none does (no state file at all included), and nil when there is a file this cannot read or
+/// parse: an unanswered question is not an empty file. Reads that one field and nothing else; the
+/// rest of the document, the account's identity included, is parsed in memory and never kept,
+/// copied, or logged.
+func folderTrustAnswer(along walk: [String], inConfigDir home: URL) -> FolderTrustAnswer? {
+    let file = claudeStateFile(forConfigDir: home)
+    var info = stat()
+    guard lstat(file.path, &info) == 0 else { return errno == ENOENT ? .unanswered : nil }
+    guard let raw = try? Data(contentsOf: file),
+          let root = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any]
+    else { return nil }
+    guard let projectsValue = root["projects"] else { return .unanswered }
+    guard let projects = projectsValue as? [String: Any] else { return .unrecognised }
+    for path in walk {
+        guard let value = projects[path] else { continue }
+        guard let entry = value as? [String: Any] else { return .unrecognised }
+        guard let flag = entry["hasTrustDialogAccepted"] else { continue }
+        switch flag as? Bool {
+        case true?: return .accepted
+        case false?: return .declined
+        case nil: return .unrecognised
+        }
+    }
+    return .unanswered
+}
+
+/// The sibling whose own answer lets a first launch of `directory` on `target` skip the trust
+/// dialog, or nil. Exactly one shape qualifies: `target` has NO answer anywhere along the walk, and
+/// a sibling's nearest answer is yes. A refusal on the target, a value it does not recognise, or a
+/// target it cannot read, anywhere along the walk, and this declines. A sibling whose nearest answer
+/// is a refusal does not vouch, even when a path further up says yes. No sibling with an answer
+/// means no seed: the user's own first answer is still Claude Code's to ask for.
+func folderTrustVoucher(forDirectory directory: String, target: URL, siblings: [URL]) -> URL? {
+    let walk = trustWalkPaths(forDirectory: directory)
+    guard folderTrustAnswer(along: walk, inConfigDir: target) == .unanswered else { return nil }
+    return siblings.first { folderTrustAnswer(along: walk, inConfigDir: $0) == .accepted }
 }

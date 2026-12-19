@@ -75,7 +75,7 @@ extension DemoUsage {
     /// 12% left (88% used) (resets in 6.5 hours) beside Team at 97% left (resets in 6 days), whose plan-weighted
     /// pool reads 16%. `-TallyDemoCodexPair unpublished` swaps the Team seat for Business Premium,
     /// a plan with no published multiple, so the pool cannot be combined. Every other provider's
-    /// fixtures stay as they are; without the flag nothing here does anything.
+    /// fixtures stay as they are. The promax variant shows the full Pro 500 label.
     static func applyingCodexPair(_ fixtures: [AccountUsage], now: Date) -> [AccountUsage] {
         #if DEBUG
         guard isActive, let mode = UserDefaults.standard.string(forKey: "TallyDemoCodexPair")?.lowercased(),
@@ -86,7 +86,8 @@ extension DemoUsage {
             : codex("codex2", plan: "Team", planKey: "team", email: "sam2@example.com",
                     weekly: 3, weeklyResetDays: 6, resets: 0, now: now)
         return fixtures.filter { $0.providerID != "codex" }
-            + [codex("codex1", plan: "Pro 200", planKey: "pro", email: "sam@example.com",
+            + [codex("codex1", plan: mode == "promax" ? "Pro 500" : "Pro 200",
+                     planKey: mode == "promax" ? "promax" : "pro", email: "sam@example.com",
                      weekly: 88, weeklyResetDays: 6.5 / 24, resets: 0, now: now), second]
         #else
         return fixtures

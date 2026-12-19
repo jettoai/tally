@@ -71,7 +71,7 @@ func resolveProviderExecutable(_ name: String,
 
 /// An existing, executable, non-directory file. The directory test is not pedantry: a searchable
 /// directory passes `access(X_OK)`, and PATH walkers skip those rather than trying to run them.
-private func isRunnableFile(_ path: String) -> Bool {
+func isRunnableFile(_ path: String) -> Bool {
     var isDirectory: ObjCBool = false
     guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory),
           !isDirectory.boolValue else { return false }

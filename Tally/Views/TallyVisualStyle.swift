@@ -40,12 +40,20 @@ enum TallyColor {
             ? MeterColor.rgb(0xD4D4D8)
             : MeterColor.rgb(0x3A3A3C)
     })
+    /// The header's update chip, both faces (update found, update downloaded): an action blue, not a
+    /// state colour. Dark #1A6FE8 reads about 4.2:1 against the dark panel and white text reads 4.68:1
+    /// on it; light #0064D2 reads 5.59:1 both ways (B-5397, Albert picked this blue on 2026-11-25).
+    static let update = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? MeterColor.rgb(0x1A6FE8)
+            : MeterColor.rgb(0x0064D2)
+    })
     static let critical = Color(nsColor: MeterColor.dynamic { $0.critical })
-    /// Spent: 100% used. Drawn with a red groove as well, so it reads apart from `critical` by shape.
+    /// Spent: 100% used. A dim grey, with a grey groove as well: switched off, not an alarm.
     static let exhausted = Color(nsColor: MeterColor.dynamic { $0.exhausted })
-    /// A meter figure from critical on (`MetricSeverity.figureInk`).
+    /// A critical meter figure (`MetricSeverity.figureInk`); a spent one stays in the surface's quiet text.
     static let alarmInk = Color(nsColor: MeterColor.dynamic { $0.alarmInk })
-    /// The groove under a bar or ring, and a spent window's red one.
+    /// The groove under a bar or ring, and a spent window's grey one.
     static let groove = Color(nsColor: MeterColor.dynamic(alpha: { $0.grooveAlpha }) { $0.grooveHex })
     static let exhaustedGroove = Color(nsColor: MeterColor.dynamic(alpha: { $0.exhaustedGrooveAlpha }) { $0.exhausted })
     /// THE STATE AXIS'S GREEN: something is alive and running, and nobody has to do anything about
@@ -112,9 +120,9 @@ extension MetricSeverity {
     }
 
     /// The figure's ink from critical on; nil leaves the surface's own text colour.
-    var figureInk: Color? { isAtOrPastCritical ? TallyColor.alarmInk : nil }
+    var figureInk: Color? { self == .critical ? TallyColor.alarmInk : nil }
 
-    /// The groove under this state's bar or ring: neutral, or red when the window is spent.
+    /// The groove under this state's bar or ring: neutral, or dim grey when the window is spent.
     var groove: Color { self == .exhausted ? TallyColor.exhaustedGroove : TallyColor.groove }
 
     /// The 22pt rings' track opacity (menu bar, pinned panel).

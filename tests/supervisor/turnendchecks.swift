@@ -222,6 +222,88 @@ func runTurnEndChecks() {
           !sessionTurnEnded(pid: "7010",
                             watcher: TranscriptWatcher(projectDir: project, since: t0), dir: state))
 
+    // MARK: - The turn has settled, which a model pick waits for (B-5943)
+
+    /// One turn-close record, main chain unless told otherwise.
+    func close(_ subtype: String, _ stamp: String, sidechain: Bool = false,
+               extra: String = "") -> String {
+        #"{"isSidechain":\#(sidechain),"type":"system","subtype":"\#(subtype)","timestamp":"\#(stamp)"\#(extra)}"#
+    }
+    func closeIs(_ lines: [String], _ offset: TimeInterval) -> Bool {
+        guard let found = newestTurnClose(inTail: transcriptText(lines)) else { return false }
+        return abs(found.timeIntervalSince(now.addingTimeInterval(offset))) < 0.002
+    }
+    let answer = turn[1]
+    check("a main-chain turn_duration is a turn close",
+          closeIs([answer, close("turn_duration", at(-2))], -2))
+    check("…and so is a stop_hook_summary that let the turn stop",
+          closeIs([answer, close("stop_hook_summary", at(-2))], -2))
+    check("…but not a subagent's",
+          newestTurnClose(inTail: transcriptText([answer, close("turn_duration", at(-2),
+                                                                sidechain: true)])) == nil)
+    check("…nor a stop_hook_summary another hook used to block the stop, which continues the turn",
+          newestTurnClose(inTail: transcriptText([
+              answer, close("stop_hook_summary", at(-2), extra: #","preventedContinuation":true"#),
+          ])) == nil)
+    check("a tail with no close record in it has none", newestTurnClose(inTail: transcriptText([
+        turn[0], answer, #"{"type":"file-history-snapshot","messageId":"m1","snapshot":{}}"#,
+    ])) == nil)
+    let halfWritten = #"{"isSidechain":false,"type":"system","subtype":"turn_duration","timestamp":"\#(at(-1))""#
+    check("a half-written last line is skipped rather than counted",
+          closeIs([answer, close("turn_duration", at(-5)), halfWritten], -5)
+              && newestTurnClose(inTail: transcriptText([answer, halfWritten])) == nil)
+
+    // THE SHAPE OF THE TWO FAILURES (geo transcript 9e5d2d97 lines 297 to 299): the last answer,
+    // this supervisor's boundary half a second later, and the close 3.6 seconds after that while
+    // the other Stop hooks ran. A pick released inside that window lost its confirmation line.
+    let geoAnswer = #"{"isSidechain":false,"type":"assistant","timestamp":"2026-12-01T10:22:02.948Z","message":{"model":"claude-opus-5-5"}}"#
+    let geoSummary = #"{"isSidechain":false,"type":"system","subtype":"stop_hook_summary","timestamp":"2026-12-01T10:22:06.604Z","hookCount":22}"#
+    let geoDuration = #"{"isSidechain":false,"type":"system","subtype":"turn_duration","timestamp":"2026-12-01T10:22:06.607Z","durationMs":351922}"#
+    let geoBoundary = SessionTurnEnd(at: parseISO("2026-12-01T10:22:03.500Z")!, sessionID: "geo")
+    let geoBorn = parseISO("2026-12-01T10:00:00.000Z")!
+    func geo(_ lines: [String]) -> (ended: Bool, settled: Bool) {
+        let tail = transcriptText(lines)
+        let newest = newestMainChainMessage(inTail: tail)
+        return (turnEndStillStands(geoBoundary, transcript: "geo", newestMessageAt: newest,
+                                   childStartedAt: geoBorn, forked: false),
+                turnSettledStillStands(geoBoundary, transcript: "geo", newestMessageAt: newest,
+                                       closedAt: newestTurnClose(inTail: tail),
+                                       childStartedAt: geoBorn, forked: false))
+    }
+    check("inside the Stop hooks the turn has ended but has not settled, which is the failing window",
+          geo([geoAnswer]) == (ended: true, settled: false))
+    check("…and once the close is written it has done both",
+          geo([geoAnswer, geoSummary, geoDuration]) == (ended: true, settled: true))
+
+    func settles(_ event: SessionTurnEnd? = SessionTurnEnd(at: ended, sessionID: "live"),
+                 transcript: String? = "live", newest: Date? = ended.addingTimeInterval(-3),
+                 closedAt: Date? = ended.addingTimeInterval(2), childStartedAt: Date = born,
+                 forked: Bool = false) -> Bool {
+        turnSettledStillStands(event, transcript: transcript, newestMessageAt: newest,
+                               closedAt: closedAt, childStartedAt: childStartedAt, forked: forked)
+    }
+    check("a close after the boundary settles the turn", settles())
+    check("…a close older than the boundary is the turn before and does not",
+          !settles(closedAt: ended.addingTimeInterval(-1)))
+    check("…and no close at all does not", !settles(closedAt: nil))
+    check("every boundary the ended test refuses is refused here too",
+          !settles(transcript: "cleared") && !settles(forked: true) && !settles(nil)
+              && !settles(childStartedAt: ended.addingTimeInterval(0.001)) && !settles(newest: nil)
+              && !settles(newest: ended.addingTimeInterval(0.5)))
+    // Through the real reading: `turn` carries both close records two seconds after its boundary.
+    // Sessions of their own, since `restarted` above has already rewritten "sess-live".
+    writeSessionTurnEnd(SessionTurnEnd(at: now.addingTimeInterval(-4), sessionID: "sess-closed"),
+                        pid: "7013", dir: state)
+    writeSessionTurnEnd(SessionTurnEnd(at: now.addingTimeInterval(-4), sessionID: "sess-hooks"),
+                        pid: "7014", dir: state)
+    let closedTurn = liveSession("sess-closed", lines: turn)
+    let hooksRunning = liveSession("sess-hooks", lines: Array(turn.prefix(2)))
+    check("the reading settles a session whose close records are written",
+          sessionTurnSettled(pid: "7013", watcher: closedTurn, dir: state))
+    check("…and not one still inside its Stop hooks, which has ended all the same",
+          !sessionTurnSettled(pid: "7014", watcher: hooksRunning, dir: state)
+              && sessionTurnEnded(pid: "7014", watcher: hooksRunning, dir: state))
+
     // MARK: - What it changes at the gate, and what it does not
 
     check("a session the board calls working is typed into when its turn has been reported over",
@@ -243,13 +325,14 @@ func runTurnEndChecks() {
     // MARK: - End to end: the board's own reading, and the tick behind it
 
     /// The state this tick publishes for a session, through the real publisher.
-    func publish(_ watcher: inout TranscriptWatcher, pid: String) -> SessionTick {
+    func publish(_ watcher: inout TranscriptWatcher, pid: String, registry: String = "busy") -> SessionTick {
         var writer = SessionStateWriter()
         return syncSessionState(&writer, pid: pid,
                                 project: PickProject(name: "p", path: project.path),
-                                accountID: "claude:.claude", childPid: nil, model: nil,
+                                accountID: "claude:.claude", childPid: 70001, model: nil,
                                 supervisorVersion: nil,
-                                watcher: &watcher, keyboardBurstAt: nil, dir: state)
+                                watcher: &watcher, keyboardBurstAt: nil, dir: state,
+                                configHome: testRegistryHome(registry))
     }
     /// One tick of the input gate with a request already waiting, answering what was typed.
     func tick(_ pid: String, board: SessionTick, turnEnded: Bool) -> [String] {
@@ -277,17 +360,17 @@ func runTurnEndChecks() {
           tick("7021", board: board, turnEnded: false).isEmpty)
     check("…while the fact channel gets it typed on this very tick",
           tick("7022", board: board, turnEnded: true) == ["/clear"])
-    // AND THE INFERENCE BEHIND IT IS UNTOUCHED. The same session 30 seconds later reads idle from
-    // silence alone and is typed into with no fact channel at all, which is every machine that has
-    // not registered these hooks.
+    // AND THE SECOND ROUTE STILL WORKS. The same session 30 seconds later, with Claude Code's own
+    // registry saying `idle`, is typed into with no fact channel at all, which is every machine that
+    // has not registered these hooks.
     var settled = liveSession("sess-fresh", lines: turn)
     let quietFile = project.appendingPathComponent("sess-fresh")
         .appendingPathComponent("sess-fresh.jsonl")
     try? FileManager.default.setAttributes(
         [.modificationDate: now.addingTimeInterval(-sessionStateQuietSeconds - 5)],
         ofItemAtPath: quietFile.path)
-    let after = publish(&settled, pid: "7023")
-    check("thirty seconds of silence still publishes idle on its own",
+    let after = publish(&settled, pid: "7023", registry: "idle")
+    check("thirty seconds of silence with the registry idle publishes idle on its own",
           after.state == .idle && after.quiet == .quiet)
     check("…and the line is typed with nothing from this channel at all",
           tick("7024", board: after, turnEnded: false) == ["/clear"])
@@ -299,7 +382,7 @@ func runTurnEndChecks() {
     // which is the failure `SessionRosterStore.install()` names about a missed registration. The
     // loop itself is a `while true` inside a process that spawns children, so the source carries it
     // - the technique the preventive station and the self-update fold already use.
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     check("the poll loop was really read", loop.contains("let action = applySessionInput("))
     // READ OFF THIS CALL rather than off the whole file, for the reason the neighbouring suite
     // learned by mutation: a file-wide search for an argument name is satisfied by somebody else's
@@ -315,10 +398,22 @@ func runTurnEndChecks() {
         let call = String(loop[start.lowerBound ..< end.upperBound])
         check("the gate is asked this session's own turn-end fact rather than a constant",
               call.contains("turnEnded: turnOver")
-                  && loop.contains("let turnOver = { sessionTurnEnded(pid: supervisorPID, "
+                  && loop.contains("let turnOver = { [self] in sessionTurnEnded(pid: supervisorPID, "
+                      + "watcher: watcher) }"))
+        check("…and a model pick is asked this session's own turn-close fact (B-5943)",
+              call.contains("turnSettled: turnSettled")
+                  && loop.contains("let turnSettled = { [self] in sessionTurnSettled(pid: supervisorPID, "
                       + "watcher: watcher) }"))
     } else {
         check("the gate is asked this session's own turn-end fact rather than a constant", false)
+    }
+    // The overload revert's one act is opening `/model`, so it waits for the close as well.
+    if let start = loop.range(of: "let reverted = applyOverloadRevert("),
+       let end = loop.range(of: "keyboardIdle: composerIdle", range: start.upperBound ..< loop.endIndex) {
+        check("the overload revert is asked the turn-close fact, not the bare turn end",
+              String(loop[start.lowerBound ..< end.upperBound]).contains("turnEnded: turnSettled"))
+    } else {
+        check("the overload revert is asked the turn-close fact, not the bare turn end", false)
     }
 
     try? FileManager.default.removeItem(at: root)

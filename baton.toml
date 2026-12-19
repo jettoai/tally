@@ -1,0 +1,61 @@
+schema = 1
+
+[mainline]
+ref = "main"
+
+# Territories: one line owns one area, so parallel lines do not touch the same files.
+# Areas follow how work is actually split in this repo (app UI, core and stores,
+# supervisor and CLI, tests, release tooling, docs).
+
+[territory]
+version = 1
+fallback = 'integration'
+
+[territory.away]
+assign = "off"
+open_max = 0
+
+[[territory.area]]
+id = 'ui'
+name = 'App UI'
+globs = ['Tally/Views/**', 'Tally/MenuBar/**', 'Tally/App/**', 'Tally/Resources/**']
+keywords = ['panel', 'settings', 'onboarding', 'menu bar', 'view']
+
+[[territory.area]]
+id = 'core'
+name = 'Core, providers and stores'
+globs = ['Tally/Core/**', 'Tally/Providers/**', 'Tally/Stores/**']
+keywords = ['provider', 'usage', 'store', 'cache', 'login', 'forensics']
+
+[[territory.area]]
+id = 'cli'
+name = 'CLI and supervisor'
+globs = ['TallyCLI/**', 'rust/**']
+keywords = ['supervisor', 'cli', 'session', 'rust']
+
+[[territory.area]]
+id = 'tests'
+name = 'Test suites'
+globs = ['tests/**']
+keywords = ['tests', 'suite']
+
+[[territory.area]]
+id = 'release'
+name = 'Release and build'
+globs = ['scripts/**', 'Config/**', 'assets/**', 'project.yml', 'ExportOptions.plist']
+keywords = ['dmg', 'release', 'build', 'scripts', 'assets']
+
+[[territory.area]]
+id = 'docs'
+name = 'Docs'
+globs = ['docs/**', 'README*.md']
+keywords = ['docs', 'readme']
+
+[[territory.area]]
+id = 'integration'
+name = 'Integration (all other files)'
+
+[agent]
+summary = "macOS menu bar meter for AI subscription usage across Claude and Codex accounts"
+owns = ["Account quota readout and switching", "Session supervisor and launcher CLI", "Background job health checks"]
+needs = []

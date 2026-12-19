@@ -1,0 +1,4 @@
+#!/bin/bash
+# my wrapper
+# tally-shim v6: quoted in a comment
+exec real-claude "$@"

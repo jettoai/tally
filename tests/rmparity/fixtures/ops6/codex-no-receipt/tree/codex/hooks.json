@@ -1,0 +1,5 @@
+{
+  "hooks": {
+    "Stop": [{"matcher": "", "hooks": [{"type": "command", "command": "/usr/bin/user-hook", "timeout": 9}]}]
+  }
+}

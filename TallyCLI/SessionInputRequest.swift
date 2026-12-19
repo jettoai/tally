@@ -97,7 +97,7 @@ struct SessionInputRequest: Codable, Equatable {
     /// rest of two and a half minutes, and the next legitimate send there was refused as a
     /// duplicate - measured at up to 144s (codex review of 0c9798b).
     ///
-    /// The supervisor copies it onto the answer, which is where it is read (`sessionInputOccupant`).
+    /// The supervisor copies it onto the answer, which is where `enqueue_vacant` reads it.
     /// OPTIONAL AND ADDITIVE, the rule this whole channel is under: a request from a CLI that
     /// predates the field decodes with nil, and nil means the longest wait, which is exactly the
     /// behaviour that stood before it existed.
@@ -135,12 +135,37 @@ struct SessionInputRequest: Codable, Equatable {
     /// one for such a supervisor (`sessionInputComposerOnlyUnsupported`) instead of relying on it.
     /// nil, never false, when unset, so a request without the flag encodes byte for byte as before.
     var composerOnly: Bool?
+    /// WHICH MODEL AND LEVEL A `tally session model` PICKS, nil on every other request. Carried next
+    /// to `intent == sessionModelRequestIntent` (`text` is only the `/model` it opens). ADDITIVE AND
+    /// NOT SAFE TO DEGRADE: a supervisor that predates it would type `/model` and leave the menu open,
+    /// so the command refuses to queue for one (`sessionModelPickUnsupported`). nil when unset, so a
+    /// request without them encodes byte for byte as before.
+    var model: String?
+    var effort: String?
+    /// The window this line was resolved against (SessionInputPin.swift); nil when no address was named.
+    var pin: SessionInputPin?
+    /// `tally send --wait`: the caller will judge a turn from this line, so the receipt must carry the
+    /// evidence of who pressed Return (`SessionWaitEvidence`). nil on every other request, so those
+    /// encode byte for byte as before.
+    var waitTurn: Bool?
+    /// THE INSTANT THE CALLER STOPS WAITING, as wall-clock milliseconds since the unix epoch, and nil
+    /// when it did not say. Written by `tally send --wait`, which hands the line the very instant its
+    /// own wait ends at (`FfiSendWait.deadlineMs`) instead of a count of rounded seconds: the supervisor
+    /// refuses the line at `now >= deadlineMs` and no byte is written after it (`FfiWritePermit.check`).
+    /// ADDITIVE: a supervisor that predates it ignores the key and keeps `life`, which is why the command
+    /// still withdraws the line itself when its wait ends unanswered.
+    var deadlineMs: Int64?
 }
 
 /// What became of one request, in the vocabulary both ends share.
 enum SessionInputOutcome: String {
     /// Typed and sent.
     case submitted
+    /// The first prompt of a window with no conversation yet, pasted whole and given its Return (CodexFirstPrompt.swift).
+    /// No native prompt is read back: the first turn is waited for by whoever asked, and the answer says so.
+    case firstSent = "first-sent"
+    /// The same, with the paste whole and the Return not pressed: the text is left in the composer as a draft.
+    case firstPasted = "first-pasted"
     /// Input was written, but the provider did not confirm the matching prompt. Do not auto-retry.
     case unconfirmedInput = "unconfirmed-input"
     /// The composer may contain unsent input that cannot safely be overwritten.
@@ -182,11 +207,29 @@ enum SessionInputOutcome: String {
     /// clear instead would leave it on the wrong provider, so it is refused; `detail` says why and
     /// what to do. A CLI that predates it prints the word verbatim and exits non-zero.
     case refusedReopenHeld = "refused-reopen-held"
+    /// `tally session model` set the model (and level) for this window only; `detail` is the
+    /// confirmation line Claude Code printed.
+    case modelSet = "model-set"
+    /// The /model menu has no entry for the name asked (or two), nothing was changed; `detail` is the
+    /// menu text, which is the only way a caller learns what it offers.
+    case refusedModelMissing = "refused-model-missing"
+    /// The menu could not be read or driven (not in tmux, did not open, no confirmation); `detail`
+    /// says which, and what was last on screen.
+    case refusedModelScreen = "refused-model-screen"
+    /// NOTHING WAS TYPED: the window runs outside tmux, so its screen cannot be read. Its own word
+    /// because a caller must tell it from a menu that did not open (`tally session model` exits 7).
+    case refusedModelNoTmux = "refused-model-no-tmux"
+    /// The menu saved the pick as the default for new sessions, which writes the shared settings.
+    /// Detected after the fact; a person has to look at settings.json.
+    case modelSavedDefault = "model-saved-default"
+    /// NOTHING WAS TYPED: the window this line was addressed to is not the one now at the address
+    /// (another child or conversation, a reused pid, a passed deadline). Never retried or re-resolved.
+    case staleTarget = "stale-target"
 
     /// Whether this outcome means what the caller asked for happened. Two words rather than one
     /// since 2026-08-18: a line typed and sent, and a window closed by moving the session that was
     /// asked to close it.
-    var delivered: Bool { self == .submitted || self == .movedAccount || self == .reopenedProvider }
+    var delivered: Bool { sendDeliveryOutcome(outcome: rawValue) }
 }
 
 /// The supervisor's answer to one request.
@@ -208,21 +251,35 @@ struct SessionInputResult: Codable, Equatable {
     /// (`SessionInputRequest.waitSeconds` states why it travels). nil when it did not say, which
     /// reads as the longest wait any caller makes.
     var waitSeconds: Int?
+    /// The /model menu as it stood when a pick was refused with it open, for `--json`; nil otherwise.
+    var menuText: String? = nil
+    /// What a `--wait` line's Return proved (`SessionWaitEvidence`); nil for every other receipt and for
+    /// a supervisor that predates it, which a waiting caller reads as "no evidence".
+    var waitEvidence: SessionWaitEvidence? = nil
+    /// True when a syscall of this request's permit was accepted and the receipt is not a clean delivery
+    /// (uncertain, failed, or written whole but never confirmed): the terminal may hold bytes this request
+    /// typed. Written only when true, so a CLI that predates it reads nil and one that has it reads
+    /// "nothing known to be written".
+    var writeMayHaveOccurred: Bool? = nil
+    /// What the writes left in the terminal, from the Rust permit: "nothing", "partial" or "whole" (a string
+    /// as `outcome` is); nil from a supervisor that predates it, so a reader falls back to `writeMayHaveOccurred`.
+    var written: String? = nil
 
     /// The outcome this names, or nil when it is a word this build has never heard of.
     var resolved: SessionInputOutcome? { SessionInputOutcome(rawValue: outcome) }
 
     /// Whether the text reached the session. FAIL-CLOSED on an unfamiliar word: a caller deciding
     /// whether to retry must not read "I do not know that outcome" as "it landed".
-    var delivered: Bool { resolved?.delivered ?? false }
+    var delivered: Bool { sendDeliveryOutcome(outcome: outcome) }
 }
 
 func sessionInputFile(sessionKey: String, dir: URL = sessionInputDir) -> URL {
-    dir.appendingPathComponent(sessionKey)
+    sessionInputSlotFile(.plain, sessionKey: sessionKey, dir: dir)
 }
 
+/// The shared answer file of a supervisor, named by the Rust crate (`send_answer_names`).
 func sessionInputResultFile(sessionKey: String, dir: URL = sessionInputDir) -> URL {
-    dir.appendingPathComponent(sessionKey + sessionInputResultSuffix)
+    dir.appendingPathComponent(sendAnswerNames(kind: .plain, supervisorKey: sessionKey, requestId: "")[0])
 }
 
 // MARK: - The format, pure
@@ -242,8 +299,6 @@ func parseSessionInput<Record: Decodable>(_ data: Data, as type: Record.Type = R
     -> Record? {
     try? JSONDecoder().decode(Record.self, from: data)
 }
-
-// MARK: - Reading and writing
 
 // MARK: - Kept to this user
 
@@ -380,27 +435,28 @@ func sessionInputPOSIXError(_ code: Int32) -> NSError {
 /// This session's pending request, or nil when there is none (or it cannot be read).
 func readSessionInputRequest(sessionKey: String, dir: URL = sessionInputDir)
     -> SessionInputRequest? {
-    guard let data = try? Data(contentsOf: sessionInputFile(sessionKey: sessionKey, dir: dir))
-    else { return nil }
-    return parseSessionInput(data)
+    readSessionInputSlot(sessionKey: sessionKey, dir: dir)?.request
 }
 
-/// Stamp a request for one session. Atomic and private, on the terms `writeSessionInputPrivately`
-/// states: a supervisor polling mid-write reads either the previous request or this one, never half
-/// of either, and no other account on this machine reads either.
+/// Stamp a request for one session. Atomic and private (`writeSessionInputPrivately`): a supervisor
+/// polling mid-write reads either the previous request or this one, and no other account reads either.
 func writeSessionInputRequest(_ request: SessionInputRequest, sessionKey: String,
                               dir: URL = sessionInputDir) throws {
     guard let data = sessionInputData(request) else {
         throw CocoaError(.coderInvalidValue)
     }
-    try writeSessionInputPrivately(data, to: sessionInputFile(sessionKey: sessionKey, dir: dir),
-                                   in: dir)
+    try makeSessionInputDirectory(dir, log: sessionInputLog)
+    guard sendSlotEnqueue(dir: dir.path, kind: .plain, supervisorKey: sessionKey, bytes: data,
+                          nowMs: Int64(request.epoch), maxAgeMs: Int64(sessionInputQueuedLife * 1000)) == .written
+    else { throw CocoaError(.fileWriteUnknown) }
 }
 
 /// The request is served: unlink it. The served stamp in memory is what makes the decision
 /// idempotent; this only keeps the directory from collecting husks.
 func clearSessionInputRequest(sessionKey: String, dir: URL = sessionInputDir) {
-    try? FileManager.default.removeItem(at: sessionInputFile(sessionKey: sessionKey, dir: dir))
+    if let slot = readSessionInputSlot(sessionKey: sessionKey, dir: dir) {
+        removeSessionInputRequest(slot, dir: dir)
+    }
 }
 
 /// The answer waiting for this session, or nil when there is none.
@@ -435,28 +491,4 @@ func writeSessionInputResult(_ result: SessionInputResult, sessionKey: String,
 /// The answer has been read: unlink it, so the next request cannot find this one waiting.
 func clearSessionInputResult(sessionKey: String, dir: URL = sessionInputDir) {
     try? FileManager.default.removeItem(at: sessionInputResultFile(sessionKey: sessionKey, dir: dir))
-}
-
-/// Drop ANSWERS addressed to supervisors that are gone.
-///
-/// Its own loop beside `sweepDeadSessionRequests` rather than a call to it, and the reason is
-/// written on that function: it reads a file name as a pid outright, so nothing in the directories
-/// it sweeps may be suffixed - a rule this channel breaks by holding two documents per session.
-/// Pointing it here would make its naming contract this directory's, and the request husks it does
-/// sweep would start depending on a suffix rule it never agreed to. So each function reads exactly
-/// the names it owns: that one the bare pids, this one the `.result` neighbours.
-///
-/// Swept by the command as it writes, which is the only moment anything here grows. A result the
-/// command read is unlinked by the command; this is for the ones nobody came back for (a caller
-/// killed mid-wait, a wait that timed out).
-func sweepDeadSessionInputResults(dir: URL = sessionInputDir) {
-    let files = (try? FileManager.default.contentsOfDirectory(at: dir,
-        includingPropertiesForKeys: nil)) ?? []
-    for file in files {
-        let name = file.lastPathComponent
-        guard name.hasSuffix(sessionInputResultSuffix) else { continue }
-        let stem = String(name.dropLast(sessionInputResultSuffix.count))
-        guard let pid = pid_t(stem), !supervisorAlive(pid) else { continue }
-        try? FileManager.default.removeItem(at: file)
-    }
 }

@@ -5,6 +5,8 @@ import Foundation
 /// Returns nil for a word that is not one of ours, which the caller reads as "not handled here".
 func runHookSubcommand(_ word: String, _ rest: [String]) -> Int32? {
     switch word {
+    case "claude-session-hook":   // internal: the SessionStart reporter a supervisor injects (ClaudeSessionBridge.swift)
+        return runClaudeSessionHook()
     case "hook-tally":    // internal: the `/tally` prompt hook (TallyHook.swift)
         return runHookTally(args: rest)
     // internal: the PATH shim's reserve check on a hand-exported home (LaunchDir.swift)

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-no-pipe-buildup",
+  "items": [
+    { "id": "rn-no-pipe-buildup", "decision": "列出", "impact": "任務中斷", "kind": "修正",
+      "basis": "Each start, update and reopen of a window left pipes open in the background until the session ended; after days with many windows, the Mac had too little pipe memory left and other commands failed.",
+      "title": "Leaving Claude windows open through Tally for days no longer makes other commands on your Mac fail with a broken pipe error.",
+      "rejudge": [{ "term": "Claude", "conclusion": "Kept: the change applies to this provider's windows or accounts only, so the reader needs the name to know which ones." }] }
+  ]
+}

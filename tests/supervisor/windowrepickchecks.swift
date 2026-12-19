@@ -194,7 +194,11 @@ func runWindowRepickChecks() {
             [.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: file.path)
         // `since` in the future keeps the fork scan out of this: these fixtures are about the
         // repick's own gates, and `launch` is what every other supervisor fixture uses for it.
-        return TranscriptWatcher(projectDir: dir, file: file, since: launch)
+        // A session whose launch was told its id (c11: only a located session is movable, and the
+        // launch naming it is the plainest witness), the same fixture otherwise.
+        var watcher = TranscriptWatcher(projectDir: dir, file: file, since: launch)
+        watcher.resumeID = id
+        return watcher
     }
 
     /// That session writing to its own transcript, `secondsAgo` seconds ago: what a turn typed into
@@ -666,7 +670,7 @@ func runWindowRepickChecks() {
     // AND THE TICK HANDS IT THE BOARD'S OWN READING rather than a literal or a second opinion. That
     // reading is the fold of the notice hook, the open question and the quiet scan
     // (SessionStateSync.swift), and it is why the board is now decided ABOVE this station.
-    let tickSource = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let tickSource = supervisorAllFiles()
     check("the supervisor source is readable from the preventive-station checks",
           !tickSource.isEmpty)
     // READ OFF THE CALL, NOT THE FILE. The turn-boundary station a hundred lines below is handed
@@ -680,7 +684,7 @@ func runWindowRepickChecks() {
         }
     } ?? ""
     check("the preventive station is handed the hard-wait reading",
-          preventiveCall.contains("blocked: board.waitingOnPerson"))
+          preventiveCall.contains("blocked: board.holdsRestart"))
     // AND NOT THE BOARD'S OWN WORD, which is the regression this narrowing repaired: `blocked`
     // covers the `idle_prompt` an idle session carries, and this mover waits 120 seconds for
     // exactly that idleness, so the word refused every rebalance it was ever asked about.
@@ -732,7 +736,7 @@ func runWindowRepickChecks() {
     // rule out: a line that was never typed closed no window, and a mover armed on it would sit
     // waiting for a clear that is not coming.
     check("a line the terminal refused arms nothing",
-          served("/clear", inject: .failed(EPERM)) == nil)
+          served("/clear", inject: .failed(EPERM, .nothing)) == nil)
     check("a line still waiting on the session's own turn arms nothing",
           served("/clear", state: .working, quiet: .busy) == nil)
     var armedByGate = WindowRepickState()
@@ -826,13 +830,14 @@ func runWindowRepickChecks() {
         .appendingPathComponent("tally-residue-board-\(UUID().uuidString)")
     try! FileManager.default.createDirectory(at: boardDir, withIntermediateDirectories: true)
     func selfSend(_ watcher: inout TranscriptWatcher, pid: String,
-                  age: TimeInterval) -> SessionInputDecision {
+                  age: TimeInterval, registry: String = "busy") -> SessionInputDecision {
         var writer = SessionStateWriter()
         let board = syncSessionState(&writer, pid: pid,
                                      project: PickProject(name: "p", path: boardDir.path),
-                                     accountID: "claude:.claude", childPid: nil, model: nil,
+                                     accountID: "claude:.claude", childPid: 70001, model: nil,
                                      supervisorVersion: nil,
-                                     watcher: &watcher, keyboardBurstAt: nil, dir: boardDir)
+                                     watcher: &watcher, keyboardBurstAt: nil, dir: boardDir,
+                                     configHome: testRegistryHome(registry))
         let asked = Date().addingTimeInterval(-age)
         return sessionInputDecision(
             request: SessionInputRequest(epoch: Int(asked.timeIntervalSince1970 * 1000),
@@ -864,7 +869,8 @@ func runWindowRepickChecks() {
                          + "its \(Int(sessionInputQueuedLife))s life had run out"))
     var afterFix = residueWatcher(callAge: openTurnMaxSeconds + 120, subagentAge: 5,
                                   childLaunchedAt: realNow.addingTimeInterval(-1))
-    if case .inject = selfSend(&afterFix, pid: "9921", age: 1) {
+    // Residue, not dispatch: the registry of the live child says it is idle.
+    if case .inject = selfSend(&afterFix, pid: "9921", age: 1, registry: "idle") {
         check("read with the child's own start, the same session is typed into", true)
     } else {
         check("read with the child's own start, the same session is typed into", false)
@@ -885,21 +891,24 @@ func runWindowRepickChecks() {
     // for a real defect. Together they clear the boundary by 9.2e15, which is deterministic.
     let poisoned = SessionInputResult(epoch: Int.max, outcome: "submitted", detail: nil,
                                       waitSeconds: Int.max)
-    let refusal = sessionInputBusyRefusal(.answer(poisoned), sessionKey: "9930")
+    let poisonDir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("tally-poisoned-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: poisonDir, withIntermediateDirectories: true)
+    writeSessionInputResult(poisoned, sessionKey: "9930", dir: poisonDir)
+    let refusal = (try? writeSessionInputExact(SessionInputRequest(epoch: 1, text: "x"), sessionKey: "9930",
+                                               dir: poisonDir))?.busyMessage ?? ""
+    try? FileManager.default.removeItem(at: poisonDir)
     check("a poisoned wait prints a sentence instead of trapping", refusal.contains("9930"))
     check("…and the number it prints is the clamp, absurd enough to read as the diagnosis it is",
           refusal.contains("\(Int.max)s"))
-    let negative = SessionInputResult(epoch: 0, outcome: "submitted", detail: nil,
-                                      waitSeconds: nil)
-    check("and a stamp from 1970 reads as no time left, as it always did",
-          sessionInputBusyRefusal(.answer(negative), sessionKey: "9930").contains(" 0s "))
+    // A stamp from 1970 reading as no time left is asserted where the sentence is built (preflight.rs tests).
 
     // MARK: - 34c. The loop wiring
 
     // The station's placement in the tick is not reachable from a test (it lives in a `while true`
     // inside a process that spawns children), so the source carries it - the technique the
     // rebalance, the follow dead end and the self-update fold all use.
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
+    let loop = supervisorAllFiles()
     check("the supervisor source is readable from the window repick checks", !loop.isEmpty)
     check("the tick runs the preventive station", loop.contains("applyProactiveMoves("))
     // AND HANDS IT THIS TICK'S OWN DRAFT READING, which is the trigger end of the invariant the
@@ -948,12 +957,16 @@ func runWindowRepickChecks() {
     check("…and it is told which conversation the session was in when the line went out",
           loop.contains("transcript: watcher.transcriptSessionID)"))
     // Per child: a relaunch replaces the conversation, so an arm against the old one is answered.
-    if let declaration = loop.range(of: "var windowRepick = WindowRepickState()"),
-       let childLoop = loop.range(of: "while true {"),
-       let poll = loop.range(of: "while child.isRunning {") {
+    // The child loop is `run()` (its first statement starts a child, and it then polls), and the start
+    // of a child is the function the declaration is in: so the declaration is rebuilt for each pass.
+    let childFile = supervisorFile("SupervisorChild")
+    if let declaration = childFile.range(of: "let windowRepick = WindowRepickState()"),
+       let startOfChild = childFile.range(of: "func startChild() {"),
+       childFile.contains("while true {\n            startChild()"),
+       childFile.contains("pumpClaudeSupervisor(isRunning:") {
         check("the arm lives with the child it belongs to, not with the session",
-              childLoop.lowerBound < declaration.lowerBound
-                  && declaration.lowerBound < poll.lowerBound)
+              startOfChild.upperBound < declaration.lowerBound
+                  && !supervisorFile("Supervisor").contains("WindowRepickState()"))
     } else {
         check("the window repick's state was found in the tick", false)
     }

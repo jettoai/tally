@@ -230,9 +230,9 @@ check("A12d the store routes every provider's round through the cadence at once,
       store.contains("ProbeCadence.fetchRounds(rounds, previous: accounts,")
           && store.contains("serial: provider.id == ClaudeAccounts.providerID")
           && !store.contains("group.addTask") && !store.contains("ProbeCadence.fetchRound("))
-let launchLoop = store.components(separatedBy: "for account in active {").dropFirst().first ?? ""
-check("A13 every enabled account still reaches the launchable homes, due or not",
-      launchLoop.prefix(400).contains("launchHomes[account.id] = home"))
+check("A13 every discovered account of an enabled provider still reaches the launch homes, due or not",
+      store.contains("launchFacts += await Task.detached(priority: .utility) { Self.captureLaunchFacts(found) }.value")
+          && store.contains("publishLaunchHomes(launchFacts, ticket: launchTicket)"))
 
 
 // MARK: - Rows land as their probes return (B-1745)
@@ -316,6 +316,84 @@ let roundLog = (try? String(contentsOfFile: "Tally/Stores/UsageStore+RoundLog.sw
 check("A20 the probe and round lines carry ids and timings, never an email",
       cadence.contains("probe provider=") && roundLog.contains("round trigger=")
           && !(cadence + roundLog).contains("accountEmail"))
+
+
+// MARK: - One cap on Claude probes, shared by the round and a single-row Retry
+
+final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool { lock.lock(); defer { lock.unlock() }; return value }
+    func set() { lock.lock(); value = true; lock.unlock() }
+}
+let gate = ClaudeProbeGate(limit: 2)
+await gate.acquire()
+await gate.acquire()
+let thirdRan = Flag()
+let heldBefore = await gate.inFlight
+let third = Task { await gate.acquire(); thirdRan.set() }
+try? await Task.sleep(nanoseconds: 150_000_000)
+let heldWhileWaiting = await gate.inFlight
+check("A21 the third probe waits while two hold the places (a Retry pressed mid-round adds no process)",
+      !thirdRan.isSet && heldBefore == 2 && heldWhileWaiting == 2)
+await gate.release()
+await third.value
+let heldAfterHandOver = await gate.inFlight
+check("A22 a release hands the place straight to the waiter, so the count never dips under what runs",
+      thirdRan.isSet && heldAfterHandOver == 2)
+await gate.release(); await gate.release()
+let heldAtEnd = await gate.inFlight
+check("A23 and every place comes back", heldAtEnd == 0)
+check("A24 the serial Claude lanes and the single-row Retry both take a place; other providers do not",
+      cadence.contains("timedFetch(provider, account, userInitiated: userInitiated, gated: true)")
+          && cadence.contains("if gated { await ClaudeProbeGate.shared.acquire() }")
+          && cadence.contains("if gated { await ClaudeProbeGate.shared.release() }")
+          && cadence.contains("userInitiated: Bool, gated: Bool = false"))
+
+
+// MARK: - Update this account: the row hears the queue (ClaudeProbeGate events, Rust phase)
+
+final class GateEvents: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [ClaudeProbeGate.Event] = []
+    var list: [ClaudeProbeGate.Event] { lock.lock(); defer { lock.unlock() }; return items }
+    func add(_ e: ClaudeProbeGate.Event) { lock.lock(); items.append(e); lock.unlock() }
+}
+let rowGate = ClaudeProbeGate(limit: 2)
+let rowLedger = FfiAccountLedger()
+await rowGate.acquire(); await rowGate.acquire()  // both Claude places held by stuck reads
+var pressStarts = 0
+for _ in 0..<3 { if case .started = rowLedger.retry(accountId: "claude:a") { pressStarts += 1 } }
+check("A25 three presses on one row start one read (the other two fold into it)", pressStarts == 1)
+var rowPhase = accountReadApply(phase: .idle, event: .accepted)
+check("A26 the press shows Reading at once, before the gate has said anything", rowPhase == .reading)
+let rowEvents = GateEvents()
+let queued = Task { await rowGate.acquire { rowEvents.add($0) } }
+try? await Task.sleep(nanoseconds: 150_000_000)
+let heldWhileQueued = await rowGate.inFlight
+check("A27 a full gate reports waiting and nothing else, and holds at two",
+      rowEvents.list == [.waiting] && heldWhileQueued == 2)
+rowPhase = accountReadApply(phase: rowPhase, event: .queuedForClaudeSlot)
+check("A28 the row then says it waits for a Claude slot", rowPhase == .waitingForClaudeSlot)
+await rowGate.release()
+await queued.value
+let heldAfterRowHandOver = await rowGate.inFlight
+rowPhase = accountReadApply(phase: rowPhase, event: .slotAcquired)
+check("A29 a freed place is handed over (acquired reported, still two running) and the row turns to reading",
+      rowEvents.list == [.waiting, .acquired] && heldAfterRowHandOver == 2 && rowPhase == .readingWithSlot)
+check("A30 a queued report that crosses actors late cannot send a row that holds a place back to waiting",
+      accountReadApply(phase: .readingWithSlot, event: .queuedForClaudeSlot) == .readingWithSlot)
+await rowGate.release(); await rowGate.release()
+let freeEvents = GateEvents()
+await rowGate.acquire { freeEvents.add($0) }
+await rowGate.release()
+let heldAtRowEnd = await rowGate.inFlight
+check("A31 a free place reports acquired alone, and every place is back at the end",
+      freeEvents.list == [.acquired] && heldAtRowEnd == 0)
+let rowOps = (try? String(contentsOfFile: "Tally/Stores/UsageStore+RowOperations.swift", encoding: .utf8)) ?? ""
+check("A32 only Claude waits on the gate: any other provider reads at once and the row uses the one shared gate",
+      rowOps.contains("guard provider.id == ClaudeAccounts.providerID else {\n            trace?.mark(.acquire)  // nothing to wait for: the executor takes it at once\n            return await ProbeCadence.timedFetch(provider, account, userInitiated: userInitiated)\n        }")
+          && rowOps.contains("ClaudeProbeGate.shared.acquire") && !rowOps.contains("ClaudeProbeGate("))
 
 print(failed == 0 ? "ALL \(passed) PASS" : "\(failed) FAILED")
 exit(failed == 0 ? 0 : 1)

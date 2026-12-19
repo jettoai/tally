@@ -36,6 +36,16 @@ func planSplitChecks() {
         expect(MenuBarSegments.planTags(["Pro", "Pro Max"]) == ["Pro": "Pro", "Pro Max": "Pro "],
                "plan tags: a name that prefixes another keeps its full spelling")
     }
+    // An account with no plan is in no pool's tally: not capacity, not a failed member.
+    do {
+        var noPlan = account("noplan", provider: "claude", metrics: [])
+        noPlan.noSubscription = true
+        let live = [account("a", provider: "claude", metrics: [metric(.weeklyAll, used: 20)]),
+                    account("b", provider: "claude", metrics: [metric(.weeklyAll, used: 40)])]
+        let groups = MenuBarSegments.poolGroups(live + [noPlan], summaries: stripSummaries(live))
+        expect(groups.flatMap { $0.members.map(\.id) } == ["a", "b"], "no plan: the hover's pool lists only accounts with a plan")
+        expect(MenuBarSegments.poolGroups([noPlan], summaries: []).isEmpty, "no plan: a provider with only such accounts has no pool group")
+    }
     do {
         let hoverSource = readSource("Tally/Stores/UsageStorePresentation.swift")
         expect(hoverSource.contains("MenuBarSegments.poolGroups(orderedAccounts, summaries: menuBarPools)")

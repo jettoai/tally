@@ -265,14 +265,15 @@ struct PageSectionTitle<Icon: View>: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            if let icon { icon.font(.system(size: PageType.sectionIcon)).frame(width: 18) }
+            if let icon {
+                icon.font(.system(size: PageType.sectionIcon)).frame(width: 18).foregroundStyle(.secondary)
+            }
             Text(title).font(.system(size: PageType.sectionTitle, weight: .semibold))
             if let count {
-                Text("\(count)").font(.system(size: PageType.count).monospacedDigit()).foregroundStyle(.tertiary)
+                Text("\(count)").font(.system(size: PageType.count).monospacedDigit()).foregroundStyle(.secondary)
             }
             Rectangle().fill(Color.primary.opacity(0.1)).frame(height: 1 / displayScale)
         }
-        .foregroundStyle(.secondary)
         .frame(height: 20)
     }
 }

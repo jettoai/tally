@@ -95,10 +95,9 @@ extension IntegrationsStore {
     /// as the skill treats a foreign skill file: existence and readability stay distinct, so an
     /// unreadable file throws rather than being overwritten unseen. Returns true when it changed.
     static func upsertPromptCommand(in file: URL, command: PromptCommand) throws -> Bool {
-        if FileManager.default.fileExists(atPath: file.path) {
-            let existing = try String(contentsOf: file, encoding: .utf8)
+        if let existing = try receiptText(file) {
             if existing == command.markdown { return false }   // already ours - idempotent
-            guard existing.contains("tally-command v") else {
+            guard promptCommandFileIsOurs(existing) else {
                 throw NSError(domain: "tally", code: 4, userInfo: [
                     // The FILE NAME is an argument, never part of the key: interpolating it built
                     // a key that only exists in the catalog for whatever the command was called
@@ -119,8 +118,7 @@ extension IntegrationsStore {
     /// Reverses `upsertPromptCommand`: removes only a file that IS ours, then the commands folder
     /// when nothing else lives in it. A user's own file of the same name survives untouched.
     static func removePromptCommand(in file: URL) throws {
-        guard let existing = try? String(contentsOf: file, encoding: .utf8),
-              existing.contains("tally-command v") else { return }
+        guard try receiptFileCarries(file, promptCommandFileIsOurs) else { return }
         try FileManager.default.removeItem(at: file)
         let dir = file.deletingLastPathComponent()
         if let leftovers = try? FileManager.default.contentsOfDirectory(atPath: dir.path),
@@ -144,13 +142,26 @@ extension IntegrationsStore {
     /// shelter the next.
     static func removePromptCommandEveryName(in file: URL, command: PromptCommand) throws {
         var failure: Error?
-        let home = file.deletingLastPathComponent().deletingLastPathComponent()
-        for candidate in [file] + command.formerNames.map({ promptCommandFile(inHome: home,
-                                                                              named: $0) }) {
+        for candidate in promptCommandRemovalTargets(for: file, command: command) {
             do { try removePromptCommand(in: candidate) } catch { failure = failure ?? error }
         }
         if let failure { throw failure }
     }
+
+    /// Every file a removal takes for one recorded path: the file itself and the sibling each former
+    /// name would have written. The ONE list, read by the removal above and by `SkillReceipts.outstanding`.
+    nonisolated static func promptCommandRemovalTargets(for file: URL, command: PromptCommand) -> [URL] {
+        let home = file.deletingLastPathComponent().deletingLastPathComponent()
+        return [file] + command.formerNames.map { promptCommandFile(inHome: home, named: $0) }
+    }
+
+    /// Whether a remembered command path still owes a removal, under any name it has had.
+    nonisolated static func promptCommandPathOutstanding(_ path: String, command: PromptCommand) -> Bool {
+        promptCommandRemovalTargets(for: URL(fileURLWithPath: path), command: command)
+            .contains { receiptTextOutstanding($0.path, isOurs: promptCommandFileIsOurs) }
+    }
+
+    nonisolated static func promptCommandFileIsOurs(_ text: String) -> Bool { text.contains("tally-command v") }
 
     // MARK: - Installed as one unit with the skill
 
@@ -333,33 +344,39 @@ extension IntegrationsStore {
     func removePromptCommands(forSkillFiles files: [URL]) {
         let homes = Self.homesCarrying(files, population: [])
         for command in Self.promptCommands {
-            for file in Self.installedFiles(homes.map {
+            // Each receipt keeps only the files that would not come out, so a later Remove retries
+            // them; what went leaves the receipt.
+            let commandFiles = Self.installedFiles(homes.map {
                 Self.promptCommandFile(inHome: $0, command: command)
-            }, manifest: command.commandManifest) {
-                do { try Self.removePromptCommandEveryName(in: file, command: command) } catch {
-                    lastError = error.localizedDescription
-                }
+            }, manifest: command.commandManifest)
+            let commandPass = Self.removalPass(commandFiles.map(\.path), owes: {
+                Self.promptCommandPathOutstanding($0, command: command)
+            }) {
+                try Self.removePromptCommandEveryName(in: URL(fileURLWithPath: $0), command: command)
             }
-            for file in Self.installedFiles(homes.map { $0.appendingPathComponent("settings.json") },
-                                            manifest: command.hookManifest) {
-                do { _ = try Self.removePromptHookEveryName(in: file, hook: command) } catch {
-                    lastError = error.localizedDescription
-                }
+            if let failure = commandPass.failure { lastError = failure.localizedDescription }
+            let hookFiles = Self.installedFiles(homes.map { $0.appendingPathComponent("settings.json") },
+                                                manifest: command.hookManifest)
+            let hookPass = Self.removalPass(hookFiles.map(\.path), owes: {
+                Self.promptHookPathOutstanding($0, hook: command)
+            }) {
+                _ = try Self.removePromptHookEveryName(in: URL(fileURLWithPath: $0), hook: command)
             }
-            recordManifest(command.commandManifest, paths: nil)
-            recordManifest(command.hookManifest, paths: nil)
+            if let failure = hookPass.failure { lastError = failure.localizedDescription }
+            recordManifest(command.commandManifest, paths: commandPass.remembered)
+            recordManifest(command.hookManifest, paths: hookPass.remembered)
         }
         // The server the hooks called, from every state file an install could have reached. Through
         // the same manifest union as the halves above, and for the same reason: an account that
         // logged out since install is no longer discovered, and its registration is still on disk
         // naming a bundle that is about to be gone.
-        for file in Self.installedFiles(homes.map { claudeStateFile(forConfigDir: $0) },
-                                        manifest: Self.mcpServerManifest) {
-            do { try Self.removeMCPServer(in: file) } catch {
-                lastError = error.localizedDescription
-            }
+        let serverFiles = Self.installedFiles(homes.map { claudeStateFile(forConfigDir: $0) },
+                                              manifest: Self.mcpServerManifest)
+        let serverPass = Self.removalPass(serverFiles.map(\.path), owes: Self.mcpServerPathOutstanding) {
+            _ = try Self.removeMCPServer(in: URL(fileURLWithPath: $0))
         }
-        recordManifest(Self.mcpServerManifest, paths: nil)
+        if let failure = serverPass.failure { lastError = failure.localizedDescription }
+        recordManifest(Self.mcpServerManifest, paths: serverPass.remembered)
         // Nothing left to watch: the same call stops the stream rather than leaving one running
         // over a directory this app has no business in any more.
         refreshSettingsWatcher()

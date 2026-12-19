@@ -74,6 +74,7 @@ struct FsUsageSummary: Equatable, Sendable {
     var unparsed: Int              // complete timestamped lines with no `name.tid` at the end
     var span: Double?              // seconds between the first and the last of those lines
     var cut: Bool                  // the helper's 10 MB cap ended the segment mid-line
+    var filtered = false           // the helper kept only change calls (B-5369): events equals changes, lines counts kept lines
 }
 
 /// The probes' answers, one slot each, written from several threads at once.
@@ -160,18 +161,10 @@ enum ProcessForensicsLogic {
 
     // MARK: - fs_usage ranking
 
-    /// Must equal the `head -c` value in ProcessForensicsPrivilege.wrapperScript (a test compares the two).
-    static let fsUsageCap = 10_485_760
+    /// The helper's fs_usage window in seconds, and the span under which the ranking is labelled a short-window lead.
+    private static let fsUsageWindow = 10.0
+    private static let fsUsageShortBelow = 9.5
 
-    /// fs_usage calls that make fseventsd work: they create, rename, delete or re-attribute a file. The
-    /// intersection of the candidate list with `strings /usr/bin/fs_usage` (all 29 present on 2026-11-16);
-    /// re-derive with: for c in <candidates>; do strings /usr/bin/fs_usage | command grep -qx "$c" && echo "$c"; done
-    private static let fsUsageChangeCalls: Set<String> = [
-        "chmod", "chown", "exchangedata", "fchmod", "fchown", "fremovexattr", "fsetattrlist", "fsetxattr", "ftruncate",
-        "futimes", "lchown", "link", "linkat", "mkdir", "mkdirat", "mkfifo", "removexattr", "rename", "renameat", "rmdir",
-        "setattrlist", "setxattr", "symlink", "symlinkat", "truncate", "unlink", "unlinkat", "utimes"]
-    /// These count only when the flag column `(_WC_T_...)` says write (2nd cell W), create (3rd C) or truncate (5th T).
-    private static let fsUsageOpenCalls: Set<String> = ["open", "openat", "guarded_open_np"]
     /// fs_usage's own readers: never the cause, whatever their lines say.
     private static let fsUsageSelf: Set<String> = ["fs_usage", "sample"]
 
@@ -215,10 +208,11 @@ enum ProcessForensicsLogic {
         guard let eol = text[markerStart...].firstIndex(of: "\n") else {
             return FsUsageSummary(writers: [], lines: 0, unparsed: 0, span: nil, cut: false)
         }
+        let filtered = text[markerStart..<eol].contains("change calls only")
         var segment = text[text.index(after: eol)...]
         if segment.hasPrefix("=== ") { segment = segment[..<segment.startIndex] }
         else if let next = segment.range(of: "\n=== ") { segment = segment[..<segment.index(after: next.lowerBound)] }
-        let cut = !segment.isEmpty && (segment.utf8.last != 10 || segment.utf8.count >= fsUsageCap)
+        let cut = !segment.isEmpty && (segment.utf8.last != 10 || segment.utf8.count >= ProcessForensicsPrivilege.fsUsageCap)
         let regex = try! NSRegularExpression(pattern: #"^.*\s\d+\.\d{6}(?: W)?\s+(.+)\.(\d+)$"#)
 
         var counts: [String: (changes: Int, events: Int)] = [:]
@@ -239,8 +233,8 @@ enum ProcessForensicsLogic {
             guard !name.isEmpty else { unparsed += 1; continue }
             let afterStamp = line.dropFirst(15).drop(while: { $0 == " " })
             let call = afterStamp.prefix(while: { $0 != " " })
-            let changed = fsUsageChangeCalls.contains(String(call))
-                || (fsUsageOpenCalls.contains(String(call)) && opensForWrite(afterStamp.dropFirst(call.count)))
+            let changed = ProcessForensicsPrivilege.fsUsageChangeCalls.contains(String(call))
+                || (ProcessForensicsPrivilege.fsUsageOpenCalls.contains(String(call)) && opensForWrite(afterStamp.dropFirst(call.count)))
             var entry = counts[name] ?? (0, 0)
             entry.events += 1
             if changed { entry.changes += 1 }
@@ -257,7 +251,7 @@ enum ProcessForensicsLogic {
             .sorted { ($1.changes, $1.events, $0.name) < ($0.changes, $0.events, $1.name) }
         var span = last.map { $0 - first! }
         if let s = span, s < 0 { span = s + 86_400 }
-        return FsUsageSummary(writers: Array(ranked.prefix(limit)), lines: lines, unparsed: unparsed, span: span, cut: cut)
+        return FsUsageSummary(writers: Array(ranked.prefix(limit)), lines: lines, unparsed: unparsed, span: span, cut: cut, filtered: filtered)
     }
 
     /// The ranking as file text. `changes` counts attempts, failed calls included.
@@ -265,6 +259,25 @@ enum ProcessForensicsLogic {
         func pad(_ n: Int, _ width: Int) -> String { let s = String(n); return String(repeating: " ", count: max(0, width - s.count)) + s }
         let window = summary.span.map { String(format: "%.2fs", $0) } ?? "n/a"
         var text = "window=\(window) of 10s lines=\(summary.lines) unparsed=\(summary.unparsed) cut=\(summary.cut ? "yes" : "no")  changes count attempts\n"
+        // The helper's 10 MB cap often ends the capture after a fraction of a second on a busy machine: the ranking
+        // then describes that fraction only, so say so and scale it to the full window. A filtered capture that was not
+        // cut is complete: its short span only shows how bunched the writes were, so it gets no label and no scaling.
+        if let span = summary.span, span < fsUsageShortBelow, !summary.filtered || summary.cut {
+            text += "short_window=yes: only \(window) of the \(Int(fsUsageWindow))s was captured, so read the ranking as a lead, not a verdict\n"
+            if span >= 0.01 {
+                let scale = fsUsageWindow / span
+                text += String(format: "estimate_for_10s=x%.1f (a straight scaling of the sample, not a measurement)", scale)
+                if let top = summary.writers.first {
+                    text += ", \(String(keystrokeStripped(top.name).prefix(maxNameLength))) changes \(top.changes) -> about \(Int((Double(top.changes) * scale).rounded()))"
+                }
+                text += "\n"
+            } else {
+                text += "estimate_for_10s=n/a (under 0.01s of data)\n"
+            }
+        }
+        if summary.filtered {
+            text += "filtered=yes: the helper kept only change calls and write opens, so events equals changes and lines counts kept lines only\n"
+        }
         text += "changes  events  name\n"
         for writer in summary.writers {
             text += "\(pad(writer.changes, 7))  \(pad(writer.events, 6))  \(String(keystrokeStripped(writer.name).prefix(maxNameLength)))\n"

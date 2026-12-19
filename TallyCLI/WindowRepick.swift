@@ -350,7 +350,7 @@ func windowRepickMove(provider: String, account: Snapshot.Account, primaryModel:
 ///                           and narrowed the day after to the HARD waits alone: the board's
 ///                           own `blocked` also covers the `idle_prompt` an idle session
 ///                           carries, and reading that as a veto turned the rebalance off
-///                           entirely (`SessionTick.waitingOnPerson`)
+///                           entirely (`SessionTick.holdsRestart`)
 ///   somebody typing         the rebalance wants 120s of keyboard silence, this one wants 5s
 ///   suspected draft         `guard !draftSuspected` above, which covers both movers here
 ///   not carryable, no fuse  `rebalanceAllowedForSession` again, the same two terms
@@ -441,7 +441,7 @@ func applyProactiveMoves(plan: inout RelaunchPlan?, repick: inout WindowRepickSt
     guard !draftSuspected else { return }
     if landed, watcher.isQuiet(windowRepickQuietSeconds), keyboardIdle(windowRepickQuietSeconds) {
         let carried = carryableSession(launchArgs: launchArgs,
-                                       sessionLocated: watcher.file != nil)
+                                       sessionLocated: watcher.hasOwnTranscript)
         if let moveTo = windowRepickMove(provider: provider, account: account,
                                          primaryModel: primaryModel, mode: mode,
                                          steering: steering,
@@ -458,7 +458,7 @@ func applyProactiveMoves(plan: inout RelaunchPlan?, repick: inout WindowRepickSt
     // it, because the two share this account's one claim per window cycle (see the note above).
     guard !turnBoundaryPending else { return }
     let quiet = watcher.isQuiet(followIdleSeconds) && keyboardIdle(followIdleSeconds)
-    let carryable = carryableSession(launchArgs: launchArgs, sessionLocated: watcher.file != nil)
+    let carryable = carryableSession(launchArgs: launchArgs, sessionLocated: watcher.hasOwnTranscript)
     guard let moveTo = rebalanceMove(provider: provider, account: account,
                                      primaryModel: primaryModel, mode: mode, steering: steering,
                                      blocked: blocked, agentsWorking: agentsWorking,

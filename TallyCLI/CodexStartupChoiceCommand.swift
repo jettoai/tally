@@ -30,6 +30,9 @@ func runSessionSkipUpdate(args: [String], dir: URL = supervisorStateDir) -> Int3
     }
     guard let session, let screen, screen.hasPrefix("scr_") else { warn(sessionSkipUpdateUsage); return 2 }
     let pid: String
+    // A THIN PID LOOKUP ON PURPOSE: the answer is a request file the supervisor itself claims (screen
+    // id and nonce in it), not text typed into a window, and a monitoring-only supervisor has no send
+    // sidecar for the window resolver to check.
     switch namedSession(session, dir: dir) {
     case .session(let key), .monitoringOnly(let key): pid = key
     case .notRunning, .notSupervised: warn("not a supervised Codex session"); return 3

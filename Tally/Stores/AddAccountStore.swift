@@ -103,21 +103,6 @@ final class AddAccountStore {
         #endif
     }
 
-    /// `-TallyDemoAddAccount landing|landed` (Debug, demo data): Settings' Claude list before and
-    /// after the second fixture lands (see `init`). Every other launch gets `order` back untouched.
-    static func demoLanding(_ order: [String], _ providerID: String) -> [String] {
-        #if DEBUG
-        guard DemoUsage.isActive, providerID == "claude" else { return order }
-        switch UserDefaults.standard.string(forKey: "TallyDemoAddAccount") {
-        case "landing": return Array(order.prefix(1))
-        case "landed": return Array(order.prefix(2))
-        default: return order
-        }
-        #else
-        return order
-        #endif
-    }
-
     /// `-TallyDemoData YES -TallyDemoAddAccountSheet YES` (Debug builds only): Settings' Accounts pane
     /// opens with the add-account sheet already up, so a capture reaches whatever phase
     /// `-TallyDemoAddAccount` set (`pending` is "Sign-in not finished") without a synthesized click.
@@ -147,6 +132,7 @@ final class AddAccountStore {
     func reset() {
         guard phase.allowsNewRun else { return }
         phase = .idle
+        if let run { AddAccountHold.release(run.prepared.dir.path) }
         run = nil
         installReport = nil
         installedThisRun = false
@@ -191,15 +177,20 @@ final class AddAccountStore {
         browserOpened = plan.progressMarkers.isEmpty
         let cancel = RenewLoginRunner.LoginCancel()
         loginCancel = cancel
-        Task {
+        Task { [self] in
             let prepared: AddedAccountHome
             do {
-                prepared = try prepareAddedAccountHome(providerID: providerID, share: share)
+                prepared = try prepareAddedAccountHome(providerID: providerID, share: share,
+                                                      retired: RemovedHomes.retiredSlot(providerID: providerID))
             } catch {
                 phase = .failed(reason: Self.reason(error))
                 return
             }
             phase = .signingIn(name: prepared.name)
+            if let previous = run { AddAccountHold.release(previous.prepared.dir.path) }
+            // Until land() has judged the login this home is the flow's alone: no watcher pass may
+            // list, read or clear it (KnownAccountsStore.discoverClearingMarkers).
+            AddAccountHold.hold(prepared.dir.path)
             run = Run(providerID: providerID, prepared: prepared)
             let environment = RenewLoginCommand.environment(envKey: envKey, home: prepared.dir.path,
                                                             providerID: providerID)
@@ -229,6 +220,7 @@ final class AddAccountStore {
                 await land(prepared, providerID: providerID)
             case .failed(let failure):
                 lastFailure = failure
+                AddAccountHold.release(prepared.dir.path)
                 // The home STAYS. It holds the share links and the trust seed this run created, the
                 // next attempt resumes it rather than burning the next number, and deleting a
                 // directory to tidy up after a failure is the one step here that cannot be undone.
@@ -296,35 +288,46 @@ final class AddAccountStore {
         Task { await land(run.prepared, providerID: run.providerID) }
     }
 
-    /// The account exists: say so, then tell the rest of the app.
+    /// The account exists: say so, then tell the rest of the app. "Exists" means the home is on the
+    /// roster (Rust adoption.rs), not that the login command returned.
     ///
     /// The provider comes from the RUN, never from the picker: `providerID` is a choice about the
     /// next add, and this is the one that just finished.
     private func land(_ prepared: AddedAccountHome, providerID: String) async {
-        // A login into an account Tally already has is not a new account (B-4530): nothing below
-        // runs, and the sheet stays on "pending" with the reason.
-        if let reason = await Self.duplicateLoginReason(providerID: providerID, dir: prepared.dir) {
-            phase = .pending(name: prepared.name, reason: reason, handoff: .none)
-            _ = await SystemAlert.post(title: L("Account not added") + " · ~/\(prepared.name)", body: reason)
-            return
+        // A login into an account Tally already has is not a new account (B-4530): the home stays
+        // held (never listed, never read) and the sheet stays on "pending" with the reason.
+        let reason = await Self.duplicateLoginReason(providerID: providerID, dir: prepared.dir)
+        if reason == nil {
+            // The login wrote a credential and nothing else, so this home would meet its first
+            // `tally claude` with Claude Code's first-run wizard (ClaudeOnboarding.swift); done here
+            // too because a login handed to Terminal lands through `recheck()`.
+            markClaudeOnboardingComplete(providerID: providerID, home: prepared.dir.path)
+            AddAccountHold.release(prepared.dir.path)
         }
-        // The login wrote a credential and nothing else, so this home would meet its first
-        // `tally claude` with Claude Code's first-run wizard - theme picker, sign-in prompt, for an
-        // account that is signed in (ClaudeOnboarding.swift). Done here rather than only where the
-        // background run succeeds, because a login handed to a Terminal window lands through
-        // `recheck()` instead, and it needs the same note.
-        markClaudeOnboardingComplete(providerID: providerID, home: prepared.dir.path)
         // The row before the notice that promises it (B-1033): discovery is local and cheap, so the
-        // new account is adopted into the list now, and the refresh behind fills in its usage. The
-        // refresh alone adopted at the END of a round that polls every Claude account serially, and
-        // queued behind one already running, which put the notice tens of seconds ahead of the row.
-        await UsageStore.shared.adoptFreshDiscovery()
-        phase = .added(prepared)
-        // The verdict first, the network second: a user who just finished a sign-in should not
-        // wait on every other account's usage call to hear whether it worked.
-        _ = await SystemAlert.post(title: L("Account added") + " · ~/\(prepared.name)",
-                                   body: L("The new account is signed in and showing up now."))
-        await UsageStore.shared.refresh(userInitiated: true)
+        // account is adopted now, and the first read of that one account starts with the adoption.
+        // A second pass covers one that lost to a newer adoption that listed the home too early.
+        var verdict = Self.adoption(providerID: providerID, dir: prepared.dir, duplicate: reason != nil)
+        for _ in 0..<2 {
+            guard case .checking = verdict else { break }
+            await UsageStore.shared.adoptFreshDiscovery()
+            verdict = Self.adoption(providerID: providerID, dir: prepared.dir, duplicate: false)
+        }
+        switch verdict {
+        case .duplicate:
+            phase = .pending(name: prepared.name, reason: reason ?? "", handoff: .none)
+            _ = await SystemAlert.post(title: L("Account not added") + " · ~/\(prepared.name)", body: reason ?? "")
+        case .checking:
+            phase = .pending(name: prepared.name, reason: Self.notFoundReason, handoff: .none)
+        case .adopted:
+            phase = .added(prepared)
+            // No full refresh here: the adoption already asked for this one account's read. It makes
+            // the watcher's diff empty, so no round follows to publish the launch home: do it now,
+            // before the notice that says the account is usable.
+            await UsageStore.shared.publishLaunchHomesNow()
+            _ = await SystemAlert.post(title: L("Account added") + " · ~/\(prepared.name)",
+                                       body: L("The new account is signed in and showing up now."))
+        }
     }
 
 }

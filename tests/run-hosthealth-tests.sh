@@ -20,7 +20,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)/run
 swiftc -o "$out" tests/hosthealth/main.swift tests/hosthealth/knockchecks.swift tests/hosthealth/namingchecks.swift \
-  tests/hosthealth/cpuchecks.swift tests/hosthealth/queuechecks.swift \
+  tests/hosthealth/cpuchecks.swift tests/hosthealth/queuechecks.swift tests/hosthealth/loadgatechecks.swift \
   Tally/Core/HostHealthLogic.swift Tally/Core/HostHealthCPU.swift Tally/Core/HostQueue.swift Tally/Core/HostHealthStatus.swift Tally/Core/HostHealthNaming.swift Tally/Core/HostHealthSessions.swift \
-  Tally/Core/KeystrokeText.swift TallyCLI/HostHealthKnockLogic.swift
+  Tally/Core/KeystrokeText.swift TallyCLI/HostHealthKnockLogic.swift \
+  Tally/Core/HostLoadGate.swift Tally/Core/HostAlertCommand.swift
 "$out"

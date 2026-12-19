@@ -13,6 +13,12 @@ struct SessionMonitoring: Codable, Equatable {
     /// proved it is still safe to write through. Older monitoring registrations omit it and remain
     /// monitoring-only.
     var inputTTY: String? = nil
+    /// The window this generation belongs to (TallyCLI/CodexWindowRecord.swift); omitted by older
+    /// supervisors, which the window-status query then cannot vouch for.
+    var windowId: String? = nil
+    /// This window's supervisor judges its composer open to one first prompt, for a window with no
+    /// conversation yet (rust/crates/session-send/src/preflight.rs `first_prompt_open`). Omitted when false.
+    var firstPromptReady: Bool? = nil
     var nonce: String
     var home: String
 
@@ -44,22 +50,15 @@ struct SessionMonitoring: Codable, Equatable {
         return value
     }
 
+    /// Whether anything marks `pid` as a monitored registration, damaged or not. The Rust crate
+    /// (session-send/monitoring.rs) owns every capability judgement below; this file keeps the
+    /// registration's shape and its writer.
     static func isMarked(pid: String, dir: URL) -> Bool {
-        if FileManager.default.fileExists(atPath: dir.appendingPathComponent(pid + suffix).path) {
-            return true
-        }
-        let presence = try? String(contentsOf: dir.appendingPathComponent(pid), encoding: .utf8)
-        if presence?.hasPrefix(presencePrefix) == true { return true }
-        let account = try? String(contentsOf: dir.appendingPathComponent(pid + ".account"), encoding: .utf8)
-        return account?.hasPrefix("codex:") == true
+        sendMonitoringIsMarked(pid: pid, dir: dir.path)
     }
 
     static func presenceIsLive(pid: String, dir: URL) -> Bool {
-        guard isMarked(pid: pid, dir: dir) else { return true }
-        guard let value = read(pid: pid, dir: dir),
-              let presence = try? String(contentsOf: dir.appendingPathComponent(pid), encoding: .utf8)
-        else { return false }
-        return presence == presencePrefix + String(value.supervisorStart)
+        sendMonitoringPresenceIsLive(pid: pid, dir: dir.path)
     }
 
     /// Includes damaged registrations so the legacy probe cannot relabel them as Claude.
@@ -85,65 +84,35 @@ struct SessionMonitoring: Codable, Equatable {
     }
 
     /// Whether a monitored Codex registration can accept a line at its own terminal.
-    ///
-    /// This is intentionally narrower than `isLive`: a legacy monitoring record can still prove
-    /// that its process exists, but has no verified terminal address to receive a direct prompt.
-    /// The runtime owns the stronger terminal checks at delivery time. This guard only permits the
-    /// capability to be advertised after that runtime has published a bounded `/dev/...` address.
     static func supportsDirectSend(pid: String, dir: URL) -> Bool {
-        guard let identity = read(pid: pid, dir: dir), identity.provider == "codex",
-              presenceIsLive(pid: pid, dir: dir), identity.childPID != nil,
-              identity.childStart != nil,
-              validInputTTY(identity.inputTTY) else { return false }
-        return true
-    }
-
-    private static func validInputTTY(_ path: String?) -> Bool {
-        guard let path, path.hasPrefix("/dev/"), path.count > "/dev/".count else { return false }
-        return !path.unicodeScalars.contains { $0.value == 0 || $0.value == 10 || $0.value == 13 }
+        sendMonitoringSupportsDirectSend(pid: pid, dir: dir.path)
     }
 }
 
+/// Why this session's account, model or reload cannot be changed (nil for a Claude session).
 func sessionControlRefusal(pid: String, dir: URL) -> String? {
-    guard SessionMonitoring.isMarked(pid: pid, dir: dir) else { return nil }
-    if SessionMonitoring.supportsDirectSend(pid: pid, dir: dir) {
-        return "This Codex session supports monitoring and direct input, not model or reload controls; `tally account <codex account> --session <pid>` hands it to another Codex account, and `tally session clear` reopens it only when this project's default provider is set. Restart with the desired launch settings. Nothing was queued."
-    }
-    return "This session supports monitoring only. Restart it to change its account, model, or supervisor version. Nothing was queued."
+    sendMonitoringControlRefusal(pid: pid, dir: dir.path)?.message
 }
 
 /// The direct-input gate for a Codex supervisor, used by `tally session send` and by `tally session
-/// clear` (whose Codex answer is a reopen as the project's default provider, ProviderReopen.swift).
-/// Account, model and reload keep the monitoring-only refusal in `sessionControlRefusal`.
+/// clear`. The refusal comes whole from Rust: sentence, exit code and `--json` kind.
+func sessionSendRefusalDetail(pid: String, dir: URL) -> FfiSendRefusal? {
+    sendMonitoringSendRefusal(pid: pid, dir: dir.path)
+}
+
 func sessionSendRefusal(pid: String, dir: URL) -> String? {
-    guard SessionMonitoring.isMarked(pid: pid, dir: dir) else { return nil }
-    guard SessionMonitoring.supportsDirectSend(pid: pid, dir: dir) else {
-        // The session hook already bound this child, so trust is not the problem: the terminal is
-        // published only after the first native turn completes (CodexSupervisor.swift).
-        if codexFirstTurnRunning(pid: pid, dir: dir) {
-            return "This Codex session's first turn is still running; direct input becomes available once it finishes. Nothing was queued."
-        }
-        return "This Codex session cannot accept direct input because it has no verified terminal "
-            + "target and native turn lifecycle. Trust the installed session hooks, then restart with the current `tally codex resume <thread-id>`. A supervised exact-thread resume without a prompt initializes with one native turn; wait for it to finish. Nothing was queued."
-    }
-    return nil
+    sessionSendRefusalDetail(pid: pid, dir: dir)?.message
 }
 
-private func codexFirstTurnRunning(pid: String, dir: URL) -> Bool {
-    guard FileManager.default.fileExists(atPath: dir.appendingPathComponent(pid + ".codex-binding").path),
-          let data = try? Data(contentsOf: dir.appendingPathComponent(pid + ".state")),
-          let state = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return false }
-    return state["state"] as? String == "working"
+// Called synchronously inside `sendMonitoringSupportedActions` and never kept, so the closure never crosses threads.
+private final class CodexClearsProbe: FfiCodexClears, @unchecked Sendable {
+    let ask: () -> Bool
+    init(_ ask: @escaping () -> Bool) { self.ask = ask }
+    func codexClears() -> Bool { ask() }
 }
 
-/// The status contract is capability-specific. A live Codex registration may receive a direct
-/// prompt, but it must never inherit Claude's account, model, or reload controls. It lists clear
-/// only when `codexClears` says a clear would reopen it (the caller reads the project default and
-/// the supervisor version, as `tally session clear` does); otherwise a clear is refused unread.
-func sessionSupportedActions(pid: String, dir: URL, codexClears: () -> Bool = { false }) -> [String] {
-    guard SessionMonitoring.isMarked(pid: pid, dir: dir) else {
-        return ["account", "model", "send", "clear", "reload"]
-    }
-    guard SessionMonitoring.supportsDirectSend(pid: pid, dir: dir) else { return [] }
-    return codexClears() ? ["send", "clear"] : ["send"]
+/// The status contract is capability-specific; Rust decides it. `codexClears` is asked only for a
+/// session that can take a direct line (the caller reads the project default and the supervisor version).
+func sessionSupportedActions(pid: String, dir: URL, codexClears: @escaping () -> Bool = { false }) -> [String] {
+    sendMonitoringSupportedActions(pid: pid, dir: dir.path, clears: CodexClearsProbe(codexClears))
 }

@@ -154,11 +154,11 @@ check("the entry is drawn from the same removable rule the action re-asks",
           && actionSource.contains("accountHomeIsRemovable("))
 check("and it is switched off in demo mode, where the fixtures stand for no real folder",
       menuSource.contains("DemoUsage.isActive"))
-check("nothing is moved before the user has been asked",
-      actionSource.contains("CentredAlert.confirm("))
+check("pressing remove asks nothing: no alert, and the folder moves only at the deadline",
+      !actionSource.contains("CentredAlert") && actionSource.contains("PendingRemovalStore.shared.remove("))
 // THE ORDER. Forgetting an account whose folder is still there would leave the card to come back on
 // the next refresh as a stranger: no name, no place in the order, and its pin gone.
-let trashCall = actionSource.range(of: "guard trashAccountHome(")
+let trashCall = actionSource.range(of: "trashAccountHome(at: home)")
 let forgets = ["LaunchPolicyStore.shared.forget(", "KnownAccountsStore.shared.forget(",
                "SettingsStore.shared.forgetAccount("]
 check("the pin, the memory and the settings are all forgotten",
@@ -237,7 +237,7 @@ check("the refresh really does filter what it found through them",
       usageSource.contains("let removed = removals.removedIDs(inRound: round)")
           && usageSource.contains("allDiscovered.removeAll { removed.contains($0.id) }")
           && usageSource.contains("results.removeAll { removed.contains($0.id) }")
-          && usageSource.contains("launchHomes = launchHomes.filter { !removed.contains($0.key) }"))
+          && usageSource.contains("shared.homes.removeAll { removed.contains($0.account.id) }"))
 check("…before the reconcile that would otherwise remember them again",
       (usageSource.range(of: "let removed = removals.removedIDs(inRound: round)")?.upperBound)
           .map { filtered in
@@ -247,6 +247,17 @@ check("…before the reconcile that would otherwise remember them again",
 check("…and retires the spent tombstones once the round has committed",
       usageSource.contains("let round = removals.beginRound()")
           && usageSource.contains("removals.endRound(round)"))
+
+// The probe home Tally kept for the account goes along, and its failure is its own answer.
+var probeTrashed: [String] = []
+check("an account that never had a probe home has nothing to clean",
+      trashProbeHome(at: "/p/claude2", exists: { _ in false }, trash: { probeTrashed.append($0.path) }) == .none
+          && probeTrashed.isEmpty)
+check("a probe home goes to the Trash",
+      trashProbeHome(at: "/p/claude2", exists: { _ in true }, trash: { probeTrashed.append($0.path) }) == .trashed
+          && probeTrashed == ["/p/claude2"])
+check("a probe home the Trash refuses is reported as failed, not as removed",
+      trashProbeHome(at: "/p/claude2", exists: { _ in true }, trash: { _ in throw TrashRefused() }) == .failed)
 
 print(failed == 0 ? "ALL \(passed) PASS" : "\(failed) FAILED")
 exit(failed == 0 ? 0 : 1)

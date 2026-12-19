@@ -778,7 +778,7 @@ func runFootprintTrendSurfaceChecks() {
     // is that it names no colour of its own (asserted just above, over both halves of the file).
     check("…in the flame's own colour, from the one spelling of it",
           card.contains("Text(verbatim: text).foregroundStyle(SessionCardView.flameTint)")
-              && ((try? String(contentsOfFile: "Tally/Views/SessionCardState.swift",
+              && ((try? String(contentsOfFile: "Tally/Views/SessionCardView.swift",
                                encoding: .utf8)) ?? "")
                   .contains("static let flameTint: Color = TallyColor.warning"))
     // AND THE TIER WINS WHEREVER BOTH ARE TRUE. The alert levels are a different axis read off the

@@ -164,6 +164,9 @@ out=$(tab full "tally claude -w ")
 check "the worktree flag offers the worktrees that exist" \
   "$([[ $out == *"wt-alpha"* && $out == *"wt-beta"* ]] && print 1)"
 check "…and no files beside them" "$([[ $out != *"a-file-here.txt"* ]] && print 1)"
+out=$(tab full "tally worktree open ")
+check "so does open" \
+  "$([[ $out == *"wt-alpha"* && $out == *"wt-beta"* ]] && print 1)"
 out=$(tab full "tally worktree remove ")
 check "so does the teardown command" \
   "$([[ $out == *"wt-alpha"* && $out == *"wt-beta"* ]] && print 1)"

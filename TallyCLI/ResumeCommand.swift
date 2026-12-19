@@ -37,7 +37,8 @@ func runResume(args: [String]) -> Never {
     if let problem { warn(problem) }
     guard let snapshot else { exit(1) }
 
-    let slug = projectSlug(forCwd: FileManager.default.currentDirectoryPath)
+    let cwd = FileManager.default.currentDirectoryPath
+    let slug = projectSlug(forCwd: cwd)
 
     // Newest session for this directory across every account = the conversation to hand off.
     let claudeAccounts = snapshot.accounts.filter { $0.provider == provider.id && $0.launchHome != nil }
@@ -53,12 +54,10 @@ func runResume(args: [String]) -> Never {
             files = (try? FileManager.default.contentsOfDirectory(
                 at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         }
-        for file in files where file.pathExtension == "jsonl" {
-            let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?
-                .contentModificationDate ?? .distantPast
-            if newest == nil || modified > newest!.modified {
-                newest = (account, file, modified)
-            }
+        // A conversation named by id is the user's choice, wherever it was written.
+        if let found = newestTranscript(files, here: request.sessionID == nil ? cwd : nil),
+           newest == nil || found.modified > newest!.modified {
+            newest = (account, found.file, found.modified)
         }
     }
     guard let newest else {
@@ -142,7 +141,7 @@ func runResume(args: [String]) -> Never {
     let launchArgs = ["--resume", sessionID] + resumeArgs
     if case .handoff = supervision(provider, intent: intent, route: .pick) {
         runSupervised(provider, account: target, args: launchArgs, follow: intent.follow,
-                      spendReserve: spendReserve)
+                      spendReserve: spendReserve, typed: intent.typed)
     }
     launchProvider(provider, args: launchArgs, home: target.launchHome!,
                    env: launchEnv(provider, home: target.launchHome!))

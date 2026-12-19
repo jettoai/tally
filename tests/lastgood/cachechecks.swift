@@ -74,6 +74,13 @@ func runCacheChecks() {
     check("a disabled account stays in last-good but not on the first frame",
           hidden.rows.map(\.id) == ["claude:b", "codex:c"] && hidden.lastGood["claude:a"] != nil)
 
+    // (a6) a home the user removed in Tally is not shown on a cold start, whatever the cache holds
+    let ledgerGhost = LastGoodCache.seed(decoded, now: now, homeExists: { _ in true },
+                                         removed: { $0 == "claude" && $1 == "/h/b" }, isShown: { _, _ in true })
+    check("a removed home is neither shown nor remembered; the same path under another provider and every other home stay",
+          ledgerGhost.rows.map(\.id) == ["claude:a", "codex:c"] && ledgerGhost.lastGood["claude:b"] == nil
+              && ledgerGhost.homes["claude:b"] == nil)
+
     // (a6) the order a refresh commit gives: (providerID, accountLabel)
     let mixed = LastGoodCache.rows(["z": usage("z", label: "B", refreshed: fresh),
                                     "y": usage("y", provider: "codex", label: "A", refreshed: fresh),
@@ -101,6 +108,24 @@ func runCacheChecks() {
     check("cache holds neither the email nor the error detail",
           !text.isEmpty && !text.contains("x@y.z") && !text.contains("SECRET-DETAIL"))
 
+    // (c) P2-1858: the write is queued off the main thread; quitting must drain it first
+    let suite = "ai.jetto.tally.lastgood-test-\(ProcessInfo.processInfo.processIdentifier)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defaults.removePersistentDomain(forName: suite)
+    LastGoodCache.writeQueue.async { Thread.sleep(forTimeInterval: 0.3) }   // a write still in flight
+    LastGoodCache.write(Data("new".utf8), key: "k", to: defaults)
+    check("a queued write has not landed while an earlier one is still running", defaults.data(forKey: "k") == nil)
+    LastGoodCache.flushWrites()
+    check("after flushWrites the queued write is readable", defaults.data(forKey: "k") == Data("new".utf8))
+    defaults.removePersistentDomain(forName: suite)
+    let delegate = (try? String(contentsOfFile: "Tally/App/AppDelegate.swift", encoding: .utf8)) ?? ""
+    // A live statement line, so a commented-out call does not count.
+    let quitLines = delegate.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+    let hook = quitLines.firstIndex { $0.contains("func applicationShouldTerminate") }
+    let flush = quitLines.firstIndex { $0 == "LastGoodCache.flushWrites()" }
+    check("the quit hook drains the cache writes before it lets the app terminate",
+          hook != nil && flush != nil && flush! > hook! && quitLines[flush! + 1] == "return .terminateNow")
+
     // (b) the store is really wired to it
     let store = (try? String(contentsOfFile: "Tally/Stores/UsageStore.swift", encoding: .utf8)) ?? ""
     let ext = (try? String(contentsOfFile: "Tally/Stores/UsageStore+LastGoodCache.swift", encoding: .utf8)) ?? ""
@@ -110,6 +135,8 @@ func runCacheChecks() {
               && store.contains("persistLastGood(lastGood, known: nil)"))
     check("the cache never loads in demo mode and logs how many rows it seeded",
           ext.contains("guard !DemoUsage.isActive else { return ([], [:]) }") && ext.contains("seeded rows="))
+    check("the store writes through the drained queue, not a queue of its own",
+          ext.contains("LastGoodCache.write(data, key: Self.lastGoodCacheKey)") && !ext.contains("DispatchQueue"))
     check("only a build that owns its defaults domain writes the cache",
           ext.contains("!BuildVariant.isUnshipped || BuildVariant.isDev"))
     let redeem = (try? String(contentsOfFile: "Tally/Stores/RedeemRequestStore.swift", encoding: .utf8)) ?? ""

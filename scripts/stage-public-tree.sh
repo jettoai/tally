@@ -18,7 +18,7 @@ mkdir -p build
 if [ -d "$SRC/rust/target" ]; then mv "$SRC/rust/target" "$KEEP"; fi
 rm -rf "$SRC"
 mkdir -p "$SRC"
-git ls-files -z | rsync -a --from0 --files-from=- ./ "$SRC/"
+git ls-files -z | tar --null -T - -cf - | tar -xpf - -C "$SRC"
 if [ -d "$KEEP" ]; then mv "$KEEP" "$SRC/rust/target"; fi
 [ ! -e "$SRC/overlay" ] || { echo "staged tree carries an overlay, refusing" >&2; exit 1; }
 echo "$SRC"

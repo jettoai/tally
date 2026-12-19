@@ -76,6 +76,112 @@ func runRelaunchChecks(account tickAccount: Snapshot.Account,
           relaunchArgs(["--resume", "old", "--verbose"], sessionID: nil, sameAccount: false)
           == ["--verbose"])
 
+    // A bare `--resume` (the picker) takes no value, so the flag that follows it is a flag and not
+    // the id. Read as the id, `--model` went missing from the strip, `sonnet` was left behind as a
+    // stray word, and the plan injected a second `--model opus`: the child received
+    // `--resume <id> sonnet --model opus` and sent "sonnet" as a prompt (B-5891).
+    let uuid = "11111111-2222-3333-4444-555555555555"
+    let opusPlan = RelaunchPlan(target: tickAccount, reason: "reload", countsFuse: false, model: "opus")
+    // (launch args, located id, same account) -> what the relaunch hands the next child.
+    let bareResume: [(args: [String], id: String?, same: Bool, expect: [String])] = [
+        (["--resume", "--model", "sonnet"], "W", true, ["--resume", "W", "--model", "sonnet"]),
+        (["--resume", "--model", "sonnet"], "W", false, ["--resume", "W", "--model", "sonnet"]),
+        (["--resume", "--model", "sonnet"], nil, true, ["--resume", "--model", "sonnet"]),
+        (["--resume", "--model", "sonnet"], nil, false, ["--resume", "--model", "sonnet"]),
+        (["-r", "--effort", "high"], "W", true, ["--resume", "W", "--effort", "high"]),
+        (["-r", "--effort", "high"], "W", false, ["--resume", "W", "--effort", "high"]),
+        (["-r", "--effort", "high"], nil, true, ["--resume", "--effort", "high"]),
+        (["-r", "--effort", "high"], nil, false, ["--resume", "--effort", "high"]),
+        (["--resume", "--verbose"], "W", true, ["--resume", "W", "--verbose"]),
+        (["--resume", "--verbose"], "W", false, ["--resume", "W", "--verbose"]),
+        (["--resume", "--verbose"], nil, true, ["--resume", "--verbose"]),
+        (["--resume", "--verbose"], nil, false, ["--resume", "--verbose"]),
+        (["--resume"], "W", true, ["--resume", "W"]),
+        (["--resume"], "W", false, ["--resume", "W"]),
+        (["--resume"], nil, true, ["--resume"]),
+        (["--resume"], nil, false, ["--resume"]),
+        (["--resume", uuid, "--model", "x"], "W", true, ["--resume", "W", "--model", "x"]),
+        (["--resume", uuid, "--model", "x"], "W", false, ["--resume", "W", "--model", "x"]),
+        (["--resume", uuid, "--model", "x"], nil, true, ["--resume", uuid, "--model", "x"]),
+        (["--resume", uuid, "--model", "x"], nil, false, ["--model", "x"]),
+        (["--resume", "fix the bug", "--model", "x"], nil, true,
+         ["--resume", "fix the bug", "--model", "x"]),
+        // jettoai/tally#30: a picker nobody chose from survives a move, whatever order it was typed in.
+        (["--resume", "--name", "x"], nil, false, ["--resume", "--name", "x"]),
+        (["-r", "--model", "sonnet"], nil, false, ["--resume", "--model", "sonnet"]),
+        (["--model", "sonnet", "--resume"], nil, false, ["--resume", "--model", "sonnet"]),
+        (["--model", "sonnet", "--resume"], nil, true, ["--resume", "--model", "sonnet"]),
+        (["--resume", "--model", "sonnet", "-r", uuid], nil, false, ["--model", "sonnet"]),
+        (["--resume", "--", "--name", "x"], nil, false, ["--resume"]),
+        (["--resume", "--fork-session"], nil, false, ["--resume", "--fork-session"]),
+        // A picker one chose from is the located conversation, and never the picker again.
+        (["--resume", "--model", "sonnet"], uuid, false, ["--resume", uuid, "--model", "sonnet"]),
+        (["--resume=\(uuid)", "--model", "x"], "W", false, ["--resume", "W", "--model", "x"]),
+        (["--resume=\(uuid)", "--model", "x"], nil, true, ["--resume", uuid, "--model", "x"]),
+        (["--resume=\(uuid)", "--model", "x"], nil, false, ["--model", "x"]),
+    ]
+    for row in bareResume {
+        check("relaunch \(row.args) id \(row.id ?? "nil") same \(row.same)",
+              relaunchArgs(row.args, sessionID: row.id, sameAccount: row.same) == row.expect)
+    }
+    // The failing sample end to end: the plan that follows must not find the stray word either.
+    let sample = ["--resume", "--model", "sonnet"]
+    let planned = planLaunchArgs(relaunchArgs(sample, sessionID: "W", sameAccount: true), plan: opusPlan)
+    check("a model change after a bare --resume leaves no stray model name",
+          planned == ["--resume", "W", "--model", "opus"])
+    let plannedNoID = planLaunchArgs(relaunchArgs(sample, sessionID: nil, sameAccount: true), plan: opusPlan)
+    check("and the same with no located conversation, the picker kept",
+          plannedNoID == ["--resume", "--model", "opus"])
+    // The readers that ask "which conversation does this launch resume" agree that a bare flag
+    // names none, instead of reading the next flag as an id.
+    check("a bare --resume followed by a flag names no conversation",
+          typedResumeValue(["--resume", "--model", "sonnet"]) == nil
+              && typedResumeValue(["-r", "--effort", "high"]) == nil
+              && typedResumeValue(["--resume"]) == nil)
+    check("a typed id or search term is still the value",
+          typedResumeValue(["--resume", uuid]) == uuid && typedResumeValue(["-r", "fix it"]) == "fix it")
+    check("a bare --resume resumes nothing in place, and forks from nothing",
+          !launchResumesConversation(["--resume", "--model", "sonnet"])
+              && launchResumesConversation(["--resume", uuid])
+              && forkParentID(["--resume", "--fork-session"]) == nil
+              && forkParentID(["--resume", uuid, "--fork-session"]) == uuid)
+    // An explicit empty window (`tally session clear`) drops the picker too: nothing is resumed.
+    check("a fresh relaunch drops the picker, on either account",
+          relaunchArgs(["--resume", "--model", "sonnet"], sessionID: nil, sameAccount: false, fresh: true)
+              == ["--model", "sonnet"]
+              && relaunchArgs(["-r"], sessionID: nil, sameAccount: true, fresh: true) == [])
+    // Every reader agrees on what `--resume` says (Snapshot.swift `resumeSelectors`).
+    let readings: [(args: [String], value: String?, picker: Bool)] = [
+        (["--resume", "--name", "x"], nil, true), (["-r", "--model", "sonnet"], nil, true),
+        (["--model", "sonnet", "--resume"], nil, true), (["--resume"], nil, true),
+        (["--resume", "--", "--name", "x"], nil, true), (["--", "--resume", uuid], nil, false),
+        (["--resume", "--model", "sonnet", "-r", uuid], uuid, false),
+        (["--resume=\(uuid)"], uuid, false), (["--resume="], nil, false), (["--resume=", "--model", "x"], nil, false),
+        (["-r", "a", "--resume", "b"], "b", false), (["--model", "x"], nil, false),
+    ]
+    for row in readings {
+        check("resume reading of \(row.args)",
+              typedResumeValue(row.args) == row.value && opensResumePicker(row.args) == row.picker
+                  && resumedConversationID(row.args) == row.value.flatMap { isTranscriptSessionID($0) ? $0 : nil }
+                  && launchResumesConversation(row.args) == (row.value != nil))
+    }
+    check("a bare picker of any spelling is no conversation to hand-pick or strictly resume",
+          handTypedTarget(["--resume", "--model", "sonnet"], projectDir: URL(fileURLWithPath: "/nonexistent"),
+                          cwd: "/nonexistent", recordDir: URL(fileURLWithPath: "/nonexistent")) == nil
+              && handTypedTarget(["--model", "sonnet", "-r"], projectDir: URL(fileURLWithPath: "/nonexistent"),
+                                 cwd: "/nonexistent", recordDir: URL(fileURLWithPath: "/nonexistent")) == nil)
+    check("a bare --resume is a resume everywhere a start mode is asked, inline spelling too",
+          !opensNewConversation(["--resume", "--model", "sonnet"], providerID: "claude")
+              && !opensNewConversation(["--resume=\(uuid)"], providerID: "claude")
+              && opensNewConversation(["--model", "sonnet"], providerID: "claude")
+              && !carryableSession(launchArgs: ["--resume=\(uuid)"], sessionLocated: false)
+              && carryableSession(launchArgs: ["--resume=\(uuid)"], sessionLocated: true))
+    check("removing a hand-typed session takes the inline spelling and leaves the next flag",
+          removingHandTypedSession(["--resume=\(uuid)", "--model", "x"]) == ["--model", "x"]
+              && removingHandTypedSession(["--resume", "--model", "x"]) == ["--model", "x"])
+    check("a bare --resume takes no recorded task list for itself",
+          resumedConversation(launchArgs: ["--resume", "--model", "sonnet"], cleared: "c") == "c")
+
     // MARK: - 21. A pending cap across a relaunch
 
     // A capped session with no sibling to take it is quiet by definition, so a reload always
@@ -89,6 +195,8 @@ func runRelaunchChecks(account tickAccount: Snapshot.Account,
           capCarriedAcrossRelaunch(capped, reason: "reload")?.cappedAccountID == "acct-1")
     check("so does a self-update, which restarts the same conversation on the same account",
           capCarriedAcrossRelaunch(capped, reason: "self-update")?.cappedAccountID == "acct-1")
+    check("so does the Herdr status recheck (same conversation, same account)",
+          capCarriedAcrossRelaunch(capped, reason: herdrRecheckReason)?.cappedAccountID == "acct-1")
     check("a cap handoff does not (it just moved account)",
           capCarriedAcrossRelaunch(capped, reason: "cap") == nil)
     check("a fallback pairing does not (the situation changed)",
@@ -376,8 +484,7 @@ func runRelaunchChecks(account tickAccount: Snapshot.Account,
     // a bare `continue` anywhere in the follow block fails here instead of silently starving reload.
     // Run from the repo root (run-supervisor-tests.sh cds there), and a missing file FAILS rather
     // than quietly passing.
-    let supervisorSource = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift",
-                                        encoding: .utf8)) ?? ""
+    let supervisorSource = supervisorAllFiles()
     check("the supervisor source is readable from the suite", !supervisorSource.isEmpty)
     // The adoption is now a function of its own (FollowAdoption.swift), which makes the same
     // invariant structural instead of conventional: abandoning it is a plain `return`, and a

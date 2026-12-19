@@ -71,6 +71,20 @@ struct TranscriptWatcher {
     /// which this watcher must never bind: not as the `resumeID` pin, and not through the mtime
     /// guess below, whatever `isForeign` says by then (the holder may have exited since).
     var forkedFrom: String?
+    /// A child on the bare `--resume` picker (jettoai/tally#30) has chosen nothing, so `bindFile` must not
+    /// guess from the directory: only the status line or a naming request binds it.
+    var bareResumePicker = false
+    /// A child launched with `--resume <name>` (a word that is not a session uuid): it resumes at once, but
+    /// the file it writes is `<uuid>.jsonl`, so no id was told and `resumeID` stays nil until a witness
+    /// names the file. Like the picker it is only OBSERVED on a guess meanwhile (`awaitsWitness`).
+    var resumedByName = false
+    /// Whether the last `sawCapHit` stopped in front of a cap line it was not allowed to read.
+    var capWithheld = false
+    /// Whether that was already said in the log (once per held wall, not once per tick).
+    var capWithheldNoted = false
+    /// The conversation is still to be named by a witness: a picker nobody chose from, or a named resume
+    /// whose file nobody has confirmed.
+    var awaitsWitness: Bool { bareResumePicker || (resumedByName && !boundByEvidence) }
     /// The fork-discovery join key: the id THIS child process was launched with, which every file
     /// it moves the conversation into carries as its `session_id` (see TranscriptFork.swift). A
     /// per-process constant, so unlike `resumeID` it is NEVER moved by an adoption: `resumeID`
@@ -235,6 +249,16 @@ struct TranscriptWatcher {
     /// (TranscriptFork.swift). Holds `isQuiet` false, so every non-urgent relaunch waits instead of
     /// resuming an id the conversation may have just left.
     var hasUnresolvedFork = false
+    /// The window may be in a conversation nobody has confirmed (SupervisorIdentity.swift): no act is
+    /// vouched for while it is set, whatever the binding still says.
+    var identityHeld = false
+    /// When this child's status line last confirmed it is writing the bound file. A candidate born
+    /// before it is not held. Dated only by `adoptReportedTranscript`; `moveTo` voids it
+    /// (TranscriptFork.swift).
+    var vouchedAt: Date?
+    /// What moved this watcher onto its file when it was not the launch itself: `fork`, `request` or
+    /// `statusline`; nil for the id the launch was told and for a guess (`evidenceKind`, TranscriptFork.swift).
+    var movedEvidence: String?
     /// Which turn each event belongs to (TranscriptSignals.swift), which is what makes the answer to
     /// a `/model` identifiable without guessing anything about the user's side.
     var turnRoots = TurnRoots()
@@ -453,53 +477,19 @@ struct TranscriptWatcher {
     var transcriptSessionID: String? {
         file.map { $0.deletingPathExtension().lastPathComponent }
     }
-
-    /// The transcript this child is writing: bound once, then kept pointing at the live file.
-    ///
-    /// `forceForkCheck` skips the cost gates below. The relaunch path uses it: the id it resumes
-    /// has to be the live one, and there the check runs once rather than every 2s.
-    mutating func locateFile(forceForkCheck: Bool = false) {
-        if file == nil { bindFile() }
-        followFork(force: forceForkCheck)
-    }
-
-    /// The first binding: a pin when the launch resumed a known id, else the mtime heuristic.
-    private mutating func bindFile() {
-        // A resumed handoff knows its session id, so bind `<id>.jsonl` directly: mtime guessing
-        // would otherwise pick the wrong file when the directory holds a second session (a
-        // sibling tab, an unrelated older conversation). Only a first launch (no known id, or
-        // the file not yet copied into this account's tree) falls back to the heuristic below.
-        if let resumeID, resumeID != forkedFrom {
-            let pinned = projectDir.appendingPathComponent("\(resumeID).jsonl")
-            if FileManager.default.fileExists(atPath: pinned.path) { file = pinned; return }
-        }
-        // No prefetch, for the reason `scanCandidates` states (TranscriptFork.swift): the mtime is
-        // asked for below, over the files that survive the extension filter, and this pass runs on
-        // every tick of a session whose transcript does not exist yet.
-        let files = (try? FileManager.default.contentsOfDirectory(
-            at: projectDir, includingPropertiesForKeys: nil)) ?? []
-        let candidate = files
-            .filter { $0.pathExtension == "jsonl" }
-            .compactMap { url -> (URL, Date)? in
-                guard let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?
-                    .contentModificationDate else { return nil }
-                return modified >= since.addingTimeInterval(-5) ? (url, modified) : nil
-            }
-            .filter {
-                let id = $0.0.deletingPathExtension().lastPathComponent
-                return id != forkedFrom && !isForeign(id)
-            }
-            .max { $0.1 < $1.1 }
-        file = candidate?.0
-    }
-
 }
 
-/// A resumed Claude Code's notice of unfinished background work; `ids` omits `__orphan_summary__`.
-struct StoppedTaskNotice: Equatable {
-    let at: Date, uuid: String, ids: Set<String>
-    func merged(with other: StoppedTaskNotice) -> StoppedTaskNotice {
-        StoppedTaskNotice(at: max(at, other.at), uuid: other.at >= at ? other.uuid : uuid,
-                          ids: ids.union(other.ids))
-    }
+/// The cap an `isApiErrorMessage` line reports, or nil when it is none or predates `since` (a resumed
+/// conversation replays the cap that triggered the handoff). The one reading the scan acts on and
+/// the one the gate in front of it asks, so the two cannot disagree about which line is a cap.
+func capEvent(inLine text: Substring, since: Date) -> (at: Date?, scope: CapScope)? {
+    guard let object = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+          let message = object["message"] as? [String: Any] else { return nil }
+    let content = message["content"]
+    let body = (content as? String)
+        ?? ((content as? [[String: Any]])?.first?["text"] as? String) ?? ""
+    guard body.hasPrefix("You've"), body.contains("limit") else { return nil }
+    let when = (object["timestamp"] as? String).flatMap(parseISO)
+    if let when, when < since { return nil }
+    return (when, capScope(ofBody: body))
 }

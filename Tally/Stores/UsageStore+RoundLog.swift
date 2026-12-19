@@ -19,3 +19,18 @@ extension UsageStore {
         ProbeCadence.log.notice("round trigger=\(trigger.rawValue, privacy: .public) ms=\(ms, privacy: .public) claude=\(claude, privacy: .public) codex=\(others, privacy: .public) failed=\(failed, privacy: .public)")
     }
 }
+
+// One account operation's lines (AccountOperationTiming.swift), on the same channel. Read back with
+// `log stream --predicate 'subsystem == "ai.jetto.tally" AND category == "poll" AND eventMessage BEGINSWITH "account_operation "'`.
+extension AccountOperationTrace {
+    /// Starts an operation and logs its `click` at once.
+    static func begin(providerID: String, kind: OperationKind) -> AccountOperationTrace {
+        // The enum's raw values are the provider ids ("claude", "codex").
+        let provider = OperationProvider(rawValue: providerID) ?? .other
+        let trace = AccountOperationTrace(provider: provider, kind: kind) { line in
+            ProbeCadence.log.notice("\(line, privacy: .public)")
+        }
+        trace.mark(.click)
+        return trace
+    }
+}

@@ -12,6 +12,14 @@ import Foundation
 let sessionInputLog = FileManager.default.homeDirectoryForCurrentUser
     .appendingPathComponent(".tally/logs/input.log")
 
+/// The word the answer file carries for a permit's `FfiWriteState` (the `--json` word, `FfiWritten.word`).
+func sessionInputWrittenWord(_ state: FfiWriteState) -> String { sendWrittenOfState(state: state).word }
+
+/// The ` wrote=` field of a log line: empty for `nothing`, so a line that wrote nothing keeps its old shape.
+func sessionInputWroteField(_ state: FfiWriteState) -> String {
+    state == .nothing ? "" : " wrote=\(sessionInputWrittenWord(state))"
+}
+
 /// One line per served request. Pure, so the shape can be asserted without a home directory - the
 /// whole point of these fields is that somebody reads them back weeks later.
 ///
@@ -25,16 +33,19 @@ let sessionInputLog = FileManager.default.homeDirectoryForCurrentUser
 /// and sending became one act: a column that cannot vary answers nothing anybody greps this file
 /// for, and it costs the eye a stop on every line.
 ///
+/// `wrote`, when not `nothing`, goes after `seen` and before `bytes=` for the same reason.
+///
 /// `seen`, when handed, is what the tick saw (`SessionInputSeen`), between the outcome and `bytes=`
 /// so the text still goes last; a caller that hands none writes the line exactly as before.
 func sessionInputLogLine(pid: String, outcome: String, text: String,
-                         now: Date = Date(), seen: SessionInputSeen? = nil) -> String {
+                         now: Date = Date(), seen: SessionInputSeen? = nil,
+                         wrote: FfiWriteState = .nothing) -> String {
     let visible = String(text.unicodeScalars.map { scalar -> Character in
         scalar.properties.isDefaultIgnorableCodePoint || scalar.value < 0x20 || scalar.value == 0x7F
             ? "·" : Character(scalar)
     }.prefix(40))
     let reading = seen.map { " \($0.fields)" } ?? ""
-    return "\(ISO8601DateFormatter().string(from: now)) pid=\(pid) input=\(outcome)\(reading) "
+    return "\(ISO8601DateFormatter().string(from: now)) pid=\(pid) input=\(outcome)\(reading)\(sessionInputWroteField(wrote)) "
         + "bytes=\(text.utf8.count) text=\(visible)\n"
 }
 
@@ -50,10 +61,10 @@ func appendUnsentSessionInputLine(_ written: SessionInputInjection, pid: String,
     switch written {
     case .held: outcome = "held-input"
     case .uncertain: outcome = SessionInputOutcome.unconfirmedInput.rawValue
-    case .done, .failed: return
+    case .done, .failed, .stale, .expired: return
     }
     appendSessionInputLine(sessionInputLogLine(pid: pid, outcome: outcome, text: text, now: now,
-                                               seen: seen), to: log)
+                                               seen: seen, wrote: written.written), to: log)
 }
 
 /// The mode this log is kept at: readable by its owner and by nobody else.
@@ -97,6 +108,22 @@ func sessionInputReceiptLostLine(pid: String, outcome: String, epoch: Int, failu
 /// its line lands, so the receipt naming the same count reaches nobody. This file is the reader.
 func sessionInputAgentsKilledLine(pid: String, count: Int, now: Date = Date()) -> String {
     "\(ISO8601DateFormatter().string(from: now)) pid=\(pid) input=agents-killed count=\(count)\n"
+}
+
+/// The pair of lines around one stretch of a menu on screen (grep `input=menu-`): `mark` is the
+/// fixed string that matched when it opened (`sessionScreenMenuMark`), `after` how long it stood. No
+/// `after` means it opened; `shape` is the closing screen's (`sessionScreenShape`).
+func sessionMenuEpisodeLine(pid: String, mark: String, after: TimeInterval?, shape: String = "",
+                            now: Date = Date()) -> String {
+    let what = after.map { "menu-closed pid=\(pid) after=\(Int($0))s shape=\(shape)" }
+        ?? "menu-open pid=\(pid) mark=\(mark)"
+    return "\(ISO8601DateFormatter().string(from: now)) input=\(what)\n"
+}
+
+/// A stretch of a screen that could not be read in tmux (grep `input=screen-`): `what` is
+/// `unreadable` or `readable`, `detail` fixed words and numbers, never screen text.
+func sessionScreenLine(_ what: String, pid: String, _ detail: String, now: Date = Date()) -> String {
+    "\(ISO8601DateFormatter().string(from: now)) input=screen-\(what) pid=\(pid) \(detail)\n"
 }
 
 // MARK: - What became of the draft under the line

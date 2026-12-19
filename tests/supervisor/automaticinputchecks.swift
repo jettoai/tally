@@ -38,7 +38,7 @@ func runAutomaticInputChecks() {
     let saved = automaticInputLedger
     defer { automaticInputLedger = saved }
     automaticInputLedger = AutomaticInputLedger(knownSince: t)
-    _ = injectSessionInput("x", draft: .none, tty: "/dev/null", gap: 0, pause: 0)
+    _ = injectSessionInput("x", draft: .none, tty: "/dev/null", gap: 0, pause: 0, permit: unrequestedWritePermit())
     check("AI6 injectSessionInput records a write even when the terminal refuses it",
           automaticInputLedger.writes.count == 1)
 }

@@ -47,6 +47,10 @@ final class ProcessFootprintStore {
     /// says whether the cards ADD UP, which nothing here could say before.
     private(set) var machineLoad = MachineLoad()
 
+    /// What the cards and the leftovers cost the machine together, each process once, set with `footprints`
+    /// (`machineTotal`). nil until the first pass has run.
+    private(set) var machineTotal: FfiMachineTotal?
+
     /// WHICH PROJECT EACH CARD IS WORKING IN, keyed the way the board keys its rows.
     ///
     /// THE BOARD CANNOT WORK THIS OUT FOR ITSELF, which is why it is published rather than left
@@ -162,8 +166,11 @@ final class ProcessFootprintStore {
     /// The pass's four observed results, assigned here because their setters are this file's; the
     /// pass that computes them is next door (ProcessFootprintPass.swift).
     func publish(load: MachineLoad, projects: [String: String], trends: FootprintHistory,
-                 drawn next: [String: ProcessFootprint]) {
+                 drawn next: [String: ProcessFootprint], total: FfiMachineTotal) {
         if load != machineLoad { machineLoad = load }
+        // The leftovers move without the cards moving, so this is not behind the guard at the end.
+        if total.processes != machineTotal?.processes || total.cpu != machineTotal?.cpu
+            || total.memory != machineTotal?.memory { machineTotal = total }
         // Assigned only when it moved, for the reason every other observed field here is: this is
         // the same answer on every tick of a board nobody has changed, and re-publishing it would
         // re-render every card twice a second for a map that did not move.

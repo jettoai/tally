@@ -30,11 +30,12 @@ final class TallyCommandWindowController {
         show(activating: CaptureLaunch.launchMayTakeForeground)
     }
 
-    /// The invite card's "Set Up": always opens on the question.
-    func show(activating: Bool = true) {
+    /// The invite card's "Set Up": always opens on the question. `copy` is the card's words; without
+    /// it (a held preview) the window reads the accounts itself.
+    func show(copy: PanelHints.InviteCopy? = nil, activating: Bool = true) {
         StatusItemController.shared?.closePopover()
         if window == nil { makeWindow() }
-        store.begin(previewName: Self.previewName)
+        store.begin(previewName: Self.previewName, copy: copy)
         if window?.summonShouldFollowPointer == true {
             window?.centerOnPointerScreen()
             window?.clampOnScreen()
@@ -59,7 +60,6 @@ final class TallyCommandWindowController {
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
-        window.isMovableByWindowBackground = true
         window.setContentSize(NSSize(width: 480, height: 300))   // until the first report
         ActivationPolicy.track(window)
         NotificationCenter.default.addObserver(
@@ -82,18 +82,18 @@ final class TallyCommandWindowController {
         window.setFrame(frame, display: true)
     }
 
-    private static func makeWindow(_ hosting: NSViewController) -> NSWindow {
+    private static func makeWindow(_ hosting: NSViewController) -> TitleBarDragWindow {
         #if DEBUG
         // A background capture launch never has a key window, which draws the prominent button
         // grey; a Debug capture reports itself key so the shot shows what the user will see.
         if previewFlagCarried { return TallyCommandCaptureWindow(contentViewController: hosting) }
         #endif
-        return NSWindow(contentViewController: hosting)
+        return TitleBarDragWindow(contentViewController: hosting)
     }
 }
 
 #if DEBUG
-private final class TallyCommandCaptureWindow: NSWindow {
+private final class TallyCommandCaptureWindow: TitleBarDragWindow {
     override var isKeyWindow: Bool { true }
     override var isMainWindow: Bool { true }
     @objc func _hasActiveAppearance() -> Bool { true }

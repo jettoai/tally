@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-session-table",
+  "items": [
+    { "id": "rn-session-table", "decision": "列出", "impact": "新功能", "kind": "新功能",
+      "basis": "The Sessions page was a wall of one card per window, so spotting which project's Claude or Codex was waiting for you meant scrolling and reading every card.",
+      "title": "The Sessions page is now a table with one row per project and a Claude and a Codex cell each. A window waiting for you is the only red one, and clicking a cell takes you to that terminal, or opens a menu of the windows first when the cell holds several. What each window costs your Mac moved to a folded This Mac row under the table.",
+      "rejudge": [{ "term": "Claude", "conclusion": "Kept: it is the column's name, so the reader needs it to know which cell is which." }, { "term": "Codex", "conclusion": "Kept: it is the column's name, so the reader needs it to know which cell is which." }] }
+  ]
+}

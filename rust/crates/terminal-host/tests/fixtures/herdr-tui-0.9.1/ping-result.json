@@ -1,0 +1,1 @@
+{"capabilities": {"detached_server_daemon": false, "endpoint_protocol_generation": 1, "health_check": true, "live_handoff": true, "surface_interest": true}, "protocol": 22, "type": "pong", "version": "0.9.1"}

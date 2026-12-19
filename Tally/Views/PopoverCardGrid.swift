@@ -60,6 +60,7 @@ extension PopoverRootView {
                         }
                         if !group.isFolded { cardGrid(group.items) }
                     }
+                    .id("detail-provider-\(group.providerID)")
                 }
             }
         } else {
@@ -69,6 +70,7 @@ extension PopoverRootView {
                 ForEach(groups) { group in
                     if showsSectionHeading(group.providerID, headed: false) {
                         providerSection(group.providerID, count: group.items.count)
+                            .id("detail-provider-\(group.providerID)")
                     }
                 }
                 if !visibleAccounts.isEmpty { cardGrid(visibleAccounts) }
@@ -139,6 +141,8 @@ extension PopoverRootView {
             .opacity(cardLift?.id == usage.id ? 0 : 1)
             .contentShape(Rectangle())
             .cardFrame(id: usage.id, in: Self.reorderSpace)
+            .overlay { detailHighlight(usage.id) }
+            .id("detail-account-\(usage.id)")
     }
 
     /// One drag gesture for the whole grid (see the attachment comment in `content`). The grabbed
@@ -206,7 +210,7 @@ extension PopoverRootView {
     /// the cards without inventing a second ordering the user never chose.
     var accountGroups: [AccountGroup] {
         PanelSections.sections(store.orderedAccounts, providerID: \.providerID,
-                               pooled: pooledProviderIDs, collapsed: settings.collapsedProviders)
+                               pooled: pooledProviderIDs, collapsed: effectiveCollapsedProviders)
     }
 
     /// What a card move animates against: the persisted order, the grouping switch (flipping it moves

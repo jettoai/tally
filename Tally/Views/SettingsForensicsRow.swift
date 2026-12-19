@@ -29,7 +29,7 @@ struct SettingsForensicsRow: View {
     private var statusTitle: String {
         switch store.state {
         case .installed?: return L("Installed")
-        case .incomplete?: return L("Needs attention")
+        case .incomplete?: return L("Needs reinstall")
         case .notInstalled?: return L("Not installed")
         case nil: return L("Checking…")
         }

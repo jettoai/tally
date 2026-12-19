@@ -18,6 +18,7 @@ private let continuePolicy: LaunchPolicy = {
 
 func runLaunchChecks() {
     runConversationChecks()
+    runCodexLaunchArgsChecks()
 
     // MARK: - Start mode: which conversation the injection names
     //
@@ -230,4 +231,38 @@ func runLaunchChecks() {
     check("a manual policy with nothing pinned resolves to nothing",
           pinnedLaunchHome(snap([livePin]), policy: manualPin(id: nil, home: nil)) == nil
               && !pinnedAccountIsSignedOut(snap([livePin]), policy: manualPin(id: nil, home: nil)))
+}
+
+/// K4: what a Codex launch's typed arguments say, read in every spelling by the one Rust parser
+/// (rust/crates/claude-state/src/codex/launch_args.rs) and what the launch defaults do about it.
+private func runCodexLaunchArgsChecks() {
+    for spelling in [["-mX"], ["-m=X"], ["-m", "X"], ["--model=X"], ["--model", "X"]] {
+        let choice = codexModelChoice(spelling)
+        check("model spelling \(spelling) is named with the value X", choice.named && choice.value == "X")
+    }
+    for spelling in [["-c", "k=v"], ["-ck=v"], ["-c=k=v"], ["--config", "k=v"], ["--config=k=v"]] {
+        let found = codexTypedConfigOverrides(spelling)
+        check("config spelling \(spelling) is exactly one (k, v)",
+              found.count == 1 && found[0].key == "k" && found[0].value == "v")
+    }
+    check("the typed model flag outranks the last model override",
+          codexModelChoice(["-c", "model=a", "-c", "model=b", "-mX"]).value == "X"
+              && codexModelChoice(["-c", "model=a", "-c", "model=b"]).value == "b")
+    var policy = LaunchPolicy()
+    policy.model = "gpt-5.6-sol"
+    policy.permissionMode = "bypass"
+    let bypass = "--dangerously-bypass-approvals-and-sandbox"
+    let lone = codexModelChoice(["-m"])
+    check("a lone -m is named without a value", lone.named && lone.value == nil)
+    check("a lone -m gets no model injected", !applyCodexLaunchDefaults(["-m"], policy: policy).contains("gpt-5.6-sol"))
+    check("a quoted flag-looking override value is no profile: the bypass still goes in",
+          applyCodexLaunchDefaults(["-c", "note=-pwork"], policy: policy).contains(bypass))
+    check("words after a bare -- are the prompt: the model is injected in front of it",
+          applyCodexLaunchDefaults(["--", "-mX"], policy: policy)
+              == [bypass, "-m", "gpt-5.6-sol", "--", "-mX"])
+    check("a working root is no config override", codexTypedConfigOverrides(["-C", "/work/sub"]).isEmpty)
+    for typed in [["-p", "work"], ["-pwork"], ["--profile=work"], ["-sread-only"], ["-s", "read-only"], ["-p="]] {
+        check("a typed permission \(typed) leaves the bypass out",
+              !applyCodexLaunchDefaults(typed, policy: policy).contains(bypass))
+    }
 }

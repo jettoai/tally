@@ -19,8 +19,8 @@ import Foundation
 /// repository; callers decide whether that is a warning (the read commands) or an exit (teardown).
 func resolveWorktreeListing() -> (mainRepo: String, entries: [WorktreeEntry])? {
     guard let mainRepo = resolveMainRepo() else { return nil }
-    let listing = runGit(["worktree", "list", "--porcelain"], cwd: mainRepo)
-    return (mainRepo, parseWorktreePorcelain(listing.out))
+    guard let entries = worktreeEntries(mainRepo: mainRepo) else { return nil }
+    return (mainRepo, entries)
 }
 
 /// The linked worktrees: every porcelain block after the FIRST, which git documents as always being
@@ -240,13 +240,13 @@ func runWorktreeList() -> Int32 {
         warn("not inside a git repository")
         return 1
     }
-    let others = linkedWorktrees(entries).filter { $0.branch != nil }
+    let others = removableWorktrees(entries)
     if others.isEmpty {
         warn("no worktrees")
         return 0
     }
     // One process scan for the whole report: defaultListProcesses returns every candidate process
-    // (its worktreePath argument is not a filter), and shouldKill narrows per worktree below.
+    // (its worktreePath argument is not a filter), and worktreeProcessesToKill narrows per worktree below.
     let processes = defaultListProcesses(worktreePath: mainRepo)
     for line in worktreeListLines(others, processes: processes) {
         print(line)
@@ -259,12 +259,16 @@ func runWorktreeList() -> Int32 {
 /// `tally worktree <subcommand>`: dispatch. Bare (`tally worktree`) is the human overview, since a
 /// bare command is the one someone types by hand; `list` stays the machine report. Unknown
 /// subcommands print usage and exit 2.
-func runWorktree(args: [String]) -> Never {
+func runWorktree(args: [String], launchOpen: (String) -> Never) -> Never {
     switch args.first {
     case "remove":
         exit(runWorktreeRemove(args: Array(args.dropFirst())))
     case "tree", nil:
         exit(runWorktreeTree())
+    case "open":
+        launchOpen(worktreeBranchArgument(Array(args.dropFirst())))
+    case "create":
+        exit(runWorktreeCreate(args: Array(args.dropFirst())))
     case "root":
         exit(runWorktreeRoot())
     case "list":
@@ -275,12 +279,17 @@ func runWorktree(args: [String]) -> Never {
           tally worktree tree       the main repo and its worktrees as one indented overview,
                                     marking where you are (bare `tally worktree` is the same)
           tally worktree root       print the main repo's absolute path, one line for scripts
+          tally worktree create <branch>  make ../<repo>-<branch> on <branch> and print its path;
+                                    git only, opens nothing
+          tally worktree open <branch>    open the existing worktree of <branch> in Claude, never creates
           tally worktree list       one tab-separated line per worktree, for grep and pipes
                                     (branch, age, dirty, live agents, last subject)
           tally worktree remove [name] [--force] [--purge-transcripts]
                                     remove a merged worktree: kill its agents, delete the worktree
                                     and its branch, keeping the transcripts they wrote unless
-                                    --purge-transcripts (bare: pick from a menu)
+                                    --purge-transcripts. Refuses, stopping nothing, while it holds
+                                    uncommitted or untracked files (--force discards them).
+                                    (bare: pick from a menu)
         """)
         exit(2)
     }

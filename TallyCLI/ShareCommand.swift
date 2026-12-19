@@ -13,18 +13,6 @@ import Foundation
 // Without it the answer to "I already have four accounts" is a terminal full of `mv` and `ln -s`,
 // which is exactly how this machine's own numbered homes were joined up (2026-08-13).
 
-let shareUsage = """
-usage: tally share <\(providers.map(\.id).joined(separator: "|"))> <account>
-       tally share <\(providers.map(\.id).joined(separator: "|"))> --all
-
-<account> is a label or a config-dir name, as `tally status` lists them. The main account's
-harness (instructions, skills, hooks, agents, settings) and its conversation record are linked
-into that account, so one setup serves the fleet and a conversation continues on any of them.
-NOTHING IS DELETED: an accumulating directory (the conversations, the inboxes, the memory notes)
-is merged into the main account file by file, and anything else already in the way is renamed to
-<name>.local-<date> and left where it is.
-"""
-
 /// The one flag this command has.
 let shareAllRequest = "--all"
 

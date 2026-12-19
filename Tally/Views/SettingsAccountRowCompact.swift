@@ -128,10 +128,7 @@ extension SettingsAccountsView {
                 .frame(height: t.rowHeight)
                 .opacity(enabled ? 1 : 0.6)
 
-                AccountLoginHealthView(accountID: item.id, owner: rowOwner(item, usage: usage),
-                    canRenew: RenewLoginStore.shared.canRenew(accountID: item.id,
-                        providerID: item.providerID, home: item.launchHome),
-                    showsExpiry: signIn == .signedIn)
+                AccountLoginHealthView(accountID: item.id, owner: rowOwner(item, usage: usage))
                     .padding(.leading, t.lead + t.gap)
             }
         }
@@ -142,10 +139,14 @@ extension SettingsAccountsView {
     @ViewBuilder
     private func compactStatus(_ item: ProviderAccount, usage: AccountUsage?, enabled: Bool,
                                signIn: AccountSignIn.State) -> some View {
-        if signIn != .signedIn {
-            signInState(signIn, item, usage: usage)
-        } else if !enabled {
+        // Switched off outranks signed out (the same order as `account_eligibility`): the login is
+        // still needed, and shows again the moment the switch goes back on.
+        if !enabled {
             Text(L("Disabled")).font(.system(size: t.secondary)).foregroundStyle(.tertiary)
+        } else if signIn != .signedIn {
+            signInState(signIn, item, usage: usage)
+        } else if AccountOperationStatusView.isShowing(item.id) {
+            AccountOperationStatusView(accountID: item.id, font: .system(size: t.secondary))
         } else if let usage {
             HStack(spacing: t.gap) {
                 Text(usage.planName ?? "")
@@ -157,7 +158,7 @@ extension SettingsAccountsView {
                     .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(Color.primary.opacity(0.08)).opacity(usage.planName == nil ? 0 : 1))
                     .frame(width: t.plan, alignment: .leading)
-                if usage.metrics.isEmpty, let error = usage.error {
+                if usage.metrics.isEmpty, let error = usage.noSubscription ? L("No subscription") : usage.error {
                     Text(error).font(.system(size: t.secondary)).foregroundStyle(.secondary).lineLimit(1)
                         .tallyTooltip(error)
                 } else {
@@ -195,7 +196,7 @@ extension SettingsAccountsView {
             Text(UsageFormat.percent(metric, mode: mode, resetPassed: passed))
                 .font(.system(size: t.figure, weight: .medium).monospacedDigit())
                 .foregroundStyle(.primary)
-            Capsule().fill(Color.primary.opacity(0.1))
+            Capsule().fill(!passed && metric.severity == .exhausted ? metric.severity.groove : Color.primary.opacity(0.1))
                 .frame(height: 3)
                 .overlay(alignment: .leading) {
                     GeometryReader { proxy in

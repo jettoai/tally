@@ -63,17 +63,19 @@ let quotaKnockHeldOutcome = "quota-knock-held"
 let quotaKnockFileFailedOutcome = "quota-knock-file-failed"
 
 /// The line a refused write leaves (grep `input=quota-knock-failed`). Its own shape rather than the
-/// served one, for the reason `sessionInputReceiptLostLine` is its own line: nothing was typed, so
-/// the field a reader wants is not the text but the errno, and the two that happen are told apart by
+/// served one, for the reason `sessionInputReceiptLostLine` is its own line: the sentence did not
+/// land, so the field a reader wants is not the text but the errno (and `wrote=`, which the permit
+/// reports: absent when the first byte was the one refused, `partial` when part of the sentence is
+/// in the composer), and the two that happen are told apart by
 /// nothing else (ENXIO is a supervisor with no controlling terminal, EINVAL a kernel that has
 /// retired this ioctl).
 ///
 /// `outcome` is a parameter because the other channel refuses in exactly the same shape and for
 /// exactly the same reasons: nothing reached the conversation, and the errno is the whole of what
 /// separates the causes (EACCES is a state directory somebody narrowed, ENOSPC a full disk).
-func quotaKnockFailureLine(pid: String, code: Int32, outcome: String = quotaKnockFailedOutcome,
-                           now: Date = Date()) -> String {
-    "\(ISO8601DateFormatter().string(from: now)) pid=\(pid) input=\(outcome) "
+func quotaKnockFailureLine(pid: String, code: Int32, wrote: FfiWriteState,
+                           outcome: String = quotaKnockFailedOutcome, now: Date = Date()) -> String {
+    "\(ISO8601DateFormatter().string(from: now)) pid=\(pid) input=\(outcome)\(sessionInputWroteField(wrote)) "
         + "errno=\(code) failed=\(String(cString: strerror(code)))\n"
 }
 
@@ -130,9 +132,9 @@ func applyQuotaKnock(_ state: inout QuotaKnockState, pid: String, provider: Stri
                      account: Snapshot.Account, primaryModel: String?, typedAlready: Bool,
                      session: SupervisedState, quiet: SessionQuiet, turnEnded: () -> Bool,
                      keyboardIdle: Bool, relaunchPlanned: Bool, draftSuspected: Bool,
-                     waitingOnPerson: Bool, seen: SessionInputSeen? = nil,
+                     waitingOnPerson: @autoclosure () -> Bool, seen: SessionInputSeen? = nil,
                      quarantine: [String: (model: String?, until: Date)] = [:],
-                     reserves: AccountReserves = .none,
+                     reserves: AccountReserves = .none, steering: Bool = true,
                      filing: () -> Bool = { false },
                      counting: (String) -> Int = {
                          supervisedSessionCount(onAccount: $0, liveSupervisors())
@@ -141,7 +143,7 @@ func applyQuotaKnock(_ state: inout QuotaKnockState, pid: String, provider: Stri
                      now: Date = Date(), log: URL = sessionInputLog,
                      dir: URL = supervisorStateDir,
                      inject: (String, SessionInputDraftGuard) -> SessionInputInjection = {
-                         injectSessionInput($0, draft: $1)
+                         injectSessionInput($0, draft: $1, permit: unrequestedWritePermit())
                      }) -> String? {
     guard !typedAlready, !relaunchPlanned, state.due(now: now) else { return nil }
     // The live picture, narrowed exactly as every mover narrows it (this provider, eligible for the
@@ -165,11 +167,21 @@ func applyQuotaKnock(_ state: inout QuotaKnockState, pid: String, provider: Stri
     // WHAT THE ARM SAID BEFORE THIS READING, kept for one comparison below: `observe` folds the
     // re-arm in and answers only whether the sentence is owed, so this is the one place that can
     // tell a re-arm from an announcement that was never made.
+    let settings = provider == "claude" ? QuotaWarningSettings.load() : QuotaWarningSettings()
+    let cycle = rebalanceCycleKey(field.current, primaryModel: primaryModel, now: now)
+    let remaining = effectiveRemaining(comfortWindow(binding), now: now)
+    if provider == "claude", state.shouldReportEvent(account: field.current.id, cycle: cycle,
+                                                        remaining: remaining, threshold: settings.threshold) {
+        emitAutomationEvent("account.low", fields: ["provider": "claude", "account_id": field.current.id,
+            "remaining_percent": String(Int(max(0, min(100, remaining)))), "threshold": String(settings.threshold),
+            "cycle": cycle ?? "", "window": binding.name])
+    }
     let announced = state.announced != nil
     let owed = state.observe(
         account: field.current.id,
-        cycle: rebalanceCycleKey(field.current, primaryModel: primaryModel, now: now),
-        remaining: effectiveRemaining(comfortWindow(binding), now: now), now: now)
+        cycle: cycle,
+        remaining: remaining, now: now,
+        threshold: settings.threshold)
     // A RE-ARM TAKES BACK A SENTENCE NOBODY HAS BEEN TOLD YET. The typed channel has nothing to take
     // back (the bytes were on the terminal the moment they were written), but a filed one sits on
     // disk until the session's next prompt or tool call, which for an idle session may be an hour
@@ -182,7 +194,7 @@ func applyQuotaKnock(_ state: inout QuotaKnockState, pid: String, provider: Stri
     // ladder (`quotaKnockSteps`): what supersedes a filed 15% sentence is the 0% one being filed
     // over it, and `writeQuotaKnockNotice` replaces the file it writes.
     if announced && state.announced == nil { clearQuotaKnockNotice(pid: pid, dir: dir) }
-    guard owed || state.forced else {
+    guard settings.messagesEnabled, owed || state.forced else {
         state.noteUnheld()
         return nil
     }
@@ -202,7 +214,7 @@ func applyQuotaKnock(_ state: inout QuotaKnockState, pid: String, provider: Stri
         // here: the bottom one is different news and carries the command that answers it
         // (`quotaKnockMessage`). A forced knock owes no rung and gets the ordinary sentence, which
         // is what that flag promises - the moment is forced, never the content.
-        step: state.owed, now: now) }
+        step: state.owed, handoffAllowed: steering, statusOnly: settings.statusOnly, now: now) }
     // `waitingOnPerson` is `SessionTick.dialogPossible` for this writer: a dialog that MAY be open,
     // the registry included, so a sentence nobody asked for never lands as an answer (issue #2).
     // A HOLD LEAVES ONE LINE PER RUN, with what the tick saw, so a sentence that waited is on the
@@ -210,7 +222,7 @@ func applyQuotaKnock(_ state: inout QuotaKnockState, pid: String, provider: Stri
     if !filed, automaticSessionInputHold(state: session, quiet: quiet, turnEnded: turnEnded(),
                                          keyboardIdle: keyboardIdle,
                                          relaunchPlanned: relaunchPlanned,
-                                         dialogPossible: waitingOnPerson) != nil {
+                                         dialogPossible: waitingOnPerson()) != nil {
         if state.noteHeld(), let line = sentence() {
             appendSessionInputLine(sessionInputLogLine(pid: pid, outcome: quotaKnockHeldOutcome,
                                                        text: line, now: now, seen: seen), to: log)
@@ -229,7 +241,7 @@ func applyQuotaKnock(_ state: inout QuotaKnockState, pid: String, provider: Stri
         let failure = writeQuotaKnockNotice(QuotaKnockNotice(message: line, at: now),
                                             pid: pid, dir: dir)
         appendSessionInputLine(
-            failure.map { quotaKnockFailureLine(pid: pid, code: $0,
+            failure.map { quotaKnockFailureLine(pid: pid, code: $0, wrote: .nothing,
                                                 outcome: quotaKnockFileFailedOutcome, now: now) }
                 ?? sessionInputLogLine(pid: pid, outcome: quotaKnockFiledOutcome, text: line,
                                        now: now),
@@ -241,16 +253,16 @@ func applyQuotaKnock(_ state: inout QuotaKnockState, pid: String, provider: Stri
     }
     // The same protection the requested line gets, decided from the same reading: a sentence nobody
     // asked for is the last thing that should cost somebody their draft.
-    let draft = sessionInputDraftGuard(dialog: waitingOnPerson, suspected: draftSuspected)
+    let draft = sessionInputDraftGuard(dialog: waitingOnPerson(), suspected: draftSuspected)
     let written = inject(line, draft)
     switch written {
-    case .held, .uncertain:
+    case .held, .uncertain, .stale, .expired:
         appendUnsentSessionInputLine(written, pid: pid, text: line, now: now, to: log, seen: seen)
     case .done:
         appendSessionInputLine(sessionInputLogLine(pid: pid, outcome: quotaKnockOutcome,
                                                   text: line, now: now, seen: seen), to: log)
-    case .failed(let code):
-        appendSessionInputLine(quotaKnockFailureLine(pid: pid, code: code, now: now), to: log)
+    case .failed(let code, let state):
+        appendSessionInputLine(quotaKnockFailureLine(pid: pid, code: code, wrote: state, now: now), to: log)
     }
     // AFTER the line that says what was typed, the order the served path uses: what was typed, and
     // then where what was already there has gone.

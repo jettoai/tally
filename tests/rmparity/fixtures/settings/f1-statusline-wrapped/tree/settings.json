@@ -1,0 +1,18 @@
+{
+  "model": "opus",
+  "env": {
+    "A": "1",
+    "B": "a/b"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(ls:*)"
+    ],
+    "deny": []
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "/usr/local/bin/tally statusline claude --wrap bnB4IGNjc3RhdHVzbGluZUBsYXRlc3Q= 2>/dev/null || printf %s x | base64 -D | /bin/sh",
+    "padding": 0
+  }
+}

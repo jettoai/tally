@@ -35,6 +35,14 @@ let switchRequestDir = FileManager.default.homeDirectoryForCurrentUser
 /// with a dash.
 let switchAutoRequest = "--auto"
 
+/// The account id that means "whichever account Tally would hand this session to": `tally account
+/// --handoff`. The supervisor picks the target itself with the cap handoff's own rules
+/// (AccountHandoff.swift), so the request names nobody. Same reasoning as `switchAutoRequest`: one
+/// file, one reserved token that no `<provider>:<config-dir name>` id can equal. A supervisor from a
+/// build before this reads it as an account that does not exist, which is why the CLI judges the
+/// supervisor's version before it writes one.
+let switchHandoffRequest = "--handoff"
+
 /// Which surface wrote a switch request, carried on line 4 of the file.
 ///
 /// It exists for ONE reader: the resume a supervisor offers after a move (SelfSwitchResume.swift),
@@ -86,6 +94,8 @@ struct SwitchRequest: Equatable {
 
     /// This request releases the session pin rather than naming somewhere to go.
     var isUnpin: Bool { accountID == switchAutoRequest }
+    /// This request asks the supervisor to choose the account (`switchHandoffRequest`).
+    var isHandoff: Bool { accountID == switchHandoffRequest }
 }
 
 /// Parse the file body: the stamp on line 1, the account id on line 2, the conversation it was typed
@@ -158,11 +168,11 @@ func clearSwitchRequest(sessionKey: String, dir: URL = switchRequestDir) {
 /// suffixed documents the state directory holds, and NOTHING here is ever suffixed. Sharing it would
 /// make these directories' naming contract the other one's, so a document added there could start
 /// being deleted from here.
-func sweepDeadSessionRequests(dir: URL) {
+func sweepDeadSessionRequests(dir: URL, keeping kind: String? = nil) {
     let files = (try? FileManager.default.contentsOfDirectory(at: dir,
         includingPropertiesForKeys: nil)) ?? []
     for file in files {
-        guard let pid = pid_t(file.lastPathComponent), !supervisorAlive(pid) else { continue }
+        guard let pid = pid_t(file.lastPathComponent), !supervisorAlive(pid), !restartSlotKept(file, kind: kind) else { continue }
         try? FileManager.default.removeItem(at: file)
     }
 }
@@ -438,13 +448,23 @@ func liveSessionMarker(_ env: [String: String] = ProcessInfo.processInfo.environ
 /// before it does (ModelCommand.swift). A second copy would be a second answer to "is that
 /// supervisor new enough".
 enum RequestHonourability: Equatable {
-    /// The supervisor is the current build and reads these requests.
+    /// The supervisor reads these requests itself: the current build, or one deferring a routine update.
     case honoured
-    /// A different build, which replaces itself at the next idle moment (since 0.26.0) and reads the
+    /// An older build that replaces itself at the next idle moment and reads the
     /// request when it comes back. Worth saying, because that wait is the whole delay.
     case afterSelfUpdate
     /// No version stamp at all: a supervisor too old to self-update, so nothing will ever read it.
     case tooOld
+}
+
+extension RequestHonourability {
+    var ffi: FfiHonourability {
+        switch self {
+        case .honoured: return .honoured
+        case .afterSelfUpdate: return .afterSelfUpdate
+        case .tooOld: return .tooOld
+        }
+    }
 }
 
 /// Read off the status line's own supervision note rather than comparing the two versions again
@@ -453,13 +473,13 @@ enum RequestHonourability: Equatable {
 /// only where a live session marker was found, so `steered` and `supervised` are true by
 /// construction. `.ok` covers the case with no installed version to compare against (a standalone or
 /// dev build of this CLI), which assumes it works rather than asserting a problem it cannot see.
-func requestHonourability(supervisorVersion: String?, installedVersion: String?)
-    -> RequestHonourability {
+func requestHonourability(supervisorVersion: String?, installedVersion: String?,
+                          floor: String? = nil) -> RequestHonourability {
     switch supervisionStatus(steered: true, supervised: true, supervisorVersion: supervisorVersion,
-                             installedVersion: installedVersion) {
+                             installedVersion: installedVersion, floor: floor) {
     case .unknown: return .tooOld
     case .outdated: return .afterSelfUpdate
-    case .ok, .notSteered, .notSupervised: return .honoured
+    case .ok, .deferred, .notSteered, .notSupervised: return .honoured
     }
 }
 
@@ -472,7 +492,8 @@ func requestHonourability(supervisorVersion: String?, installedVersion: String?)
 /// judge and the request is written on the assumption that it will be read.
 func liveRequestHonourability(marker: String?) -> RequestHonourability {
     guard marker != nil else { return .honoured }
+    let installed = installedBuild()
     return requestHonourability(
         supervisorVersion: ProcessInfo.processInfo.environment["TALLY_SUPERVISOR_VERSION"],
-        installedVersion: supervisorBuildVersion())
+        installedVersion: installed.version, floor: installed.floor)
 }

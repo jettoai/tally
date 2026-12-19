@@ -54,6 +54,19 @@ check("two lines of 11 points fit the 28 high header", twoLines <= t.headerHeigh
 check("the measure rejects a word wider than its column", width("Paylaşımlarımız") > t.share)
 
 for language in ["en", "zh-Hant", "zh-Hans", "ja", "ko", "tr"] {
+    // The sidebar and terminal hint share this count. Some languages put the total first.
+    if let format = translation("%1$lld of %2$lld waiting", language) {
+        let counts = String(format: format, 12, 97)
+        let measured = (counts as NSString).size(withAttributes: [.font: NSFont.monospacedDigitSystemFont(
+            ofSize: 12, weight: .regular)]).width
+        check("\(language) sidebar fits both counts in one line: \(counts)",
+              counts.contains("12") && counts.contains("97") && measured <= SettingsChrome.sidebarWidth - 40)
+    } else {
+        check("\(language) has the waiting count", false)
+    }
+    for key in ["Local data", "Demo data", "Status unknown for %lld"] {
+        check("\(language) has \(key)", translation(key, language)?.isEmpty == false)
+    }
     for column in columns {
         guard let text = translation(column.key, language) else {
             check("\(language) has \(column.key)", false)

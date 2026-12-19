@@ -5,5 +5,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)/run
-swiftc -o "$out" tests/prespawn/main.swift TallyCLI/PreSpawnHook.swift
+swiftc -o "$out" tests/prespawn/main.swift tests/supervisor/splitsource.swift TallyCLI/PreSpawnHook.swift
 "$out"

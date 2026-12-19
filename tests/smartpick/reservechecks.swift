@@ -428,6 +428,22 @@ func runReserveChecks() {
     check("…nor when nobody reserved anything on it",
           namedReserveRefusal(acct("B", weekly: 1), primaryModel: nil, reserves: personalA,
                               now: now) == nil)
+    // `tally attach --recover` (TALLY_STRICT_ACCOUNT) reopens on the account that had the conversation,
+    // under the same line as `--account`: inside it, and exactly on it (30 left - 30 kept = 0), refused.
+    func strictRefusal(_ left: Double, spend: Bool = false, quarantined: Set<String> = []) -> String? {
+        strictAccountRefusal(acct("A", weekly: left), spendReserve: spend, primaryModel: nil,
+                             quarantined: quarantined, reserves: personalA, now: now)
+    }
+    check("a strict recovery onto an account under its line is refused with the way past it",
+          strictRefusal(20) == "A is under its weekly reserve (30% kept for web use); pass "
+              + "--spend-reserve to launch on it anyway")
+    check("…and one exactly on the line (30 left, 30 kept) is refused too",
+          strictRefusal(30) != nil)
+    check("…--spend-reserve lets it launch", strictRefusal(20, spend: true) == nil)
+    check("…an account above the line is untouched", strictRefusal(60) == nil)
+    check("…a limit another session just saw refuses it, spend or not",
+          strictRefusal(60, quarantined: ["A"]) != nil
+              && strictRefusal(60, spend: true, quarantined: ["A"]) != nil)
     // `--spend-reserve` still owes the sentence the launch spent the reserve under.
     check("a launch that spends the reserve says whose it is, and which window",
           reserveDipNotice(acct("A", weekly: 25), primaryModel: nil, reserves: personalA, now: now)

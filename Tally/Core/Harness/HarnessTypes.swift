@@ -8,6 +8,14 @@ struct HarnessError: LocalizedError {
     init(_ message: String) { self.message = message }
 }
 
+/// Opening the lock file failed. `unwritable` is a read-only sandbox, where a reader may skip the lock.
+struct HarnessLockError: LocalizedError {
+    let path: String
+    let code: Int32
+    var unwritable: Bool { [EACCES, EPERM, EROFS].contains(code) }
+    var errorDescription: String? { "Cannot open the harness lock \(path): \(String(cString: strerror(code)))." }
+}
+
 /// The source is user data. Only the executable and protocol adapters belong to Tally.
 struct HarnessLocation: Codable, Equatable, Sendable {
     let scope: String
@@ -228,7 +236,7 @@ enum HarnessIO {
     static func locked<T>(_ directory: String, body: () throws -> T) throws -> T {
         try makeDirectory(directory)
         let descriptor = Darwin.open(directory + "/.lock", O_CREAT | O_RDWR | O_NOFOLLOW, 0o600)
-        guard descriptor >= 0 else { throw HarnessError("Cannot open the harness lock.") }
+        guard descriptor >= 0 else { throw HarnessLockError(path: directory + "/.lock", code: errno) }
         defer { Darwin.close(descriptor) }
         guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { throw HarnessError("Another Tally operation is running. Retry after it finishes.") }
         defer { flock(descriptor, LOCK_UN) }

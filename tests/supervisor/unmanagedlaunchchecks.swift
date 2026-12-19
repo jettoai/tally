@@ -287,6 +287,12 @@ func runUnmanagedLaunchChecks() {
     check("a bare --resume followed by another flag names nothing",
           resumedConversationID(["--resume", "--model"]) == nil)
     check("a dangling --resume names nothing", resumedConversationID(["--resume"]) == nil)
+    // jettoai/tally#30: one alias bare and the other valued is one launch, and the valued one names it.
+    check("a bare long alias does not hide a valued short one, and the inline form is a value",
+          resumedConversationID(["--resume", "--model", "sonnet", "-r", "abc-123"]) == "abc-123"
+              && resumedConversationID(["--resume=abc-123"]) == "abc-123"
+              && resumedConversationID(["--resume="]) == nil
+              && resumedConversationID(["--resume", "--name", "x"]) == nil)
     // Past a bare `--` the same word is part of the user's prompt.
     check("an id in the prompt is not a resume",
           resumedConversationID(["--", "--resume", "abc-123"]) == nil)

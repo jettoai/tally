@@ -2,14 +2,7 @@ import Darwin
 import Foundation
 
 func codexSessionInputProblem(_ text: String) -> String? {
-    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty, !trimmed.hasPrefix("/"), !trimmed.hasPrefix("!") else {
-        return "Codex direct send requires a nonempty prompt, not a slash command, shell command, or an empty Return. Use the native Codex session for those actions."
-    }
-    if text.unicodeScalars.contains(where: { $0.value < 32 && $0.value != 10 && $0.value != 9 || $0.value == 127 }) {
-        return "Codex direct prompts cannot contain terminal control characters. Nothing was typed."
-    }
-    return nil
+    sendCodexPromptProblem(text: text)
 }
 
 /// A single input stamp can be a pasted draft. Hold it until a user turn accounts for it.
@@ -23,10 +16,15 @@ func codexInputDraftSuspected(lastInput: Date?, userTurnAt: Date?, launchedAt: D
 func applyCodexSessionInput(_ input: inout SessionInputState, observer: CodexSessionObserver?,
                            keyboard: KeyboardActivity, launchedAt: Date,
                            terminalReady: Bool, startupDraftSuspected: Bool = false, dir: URL = sessionInputDir,
-                           log: URL = sessionInputLog, now: Date = Date(),
+                           log: URL = sessionInputLog, now: Date = Date(), clock: (() -> Date)? = nil,
                            reopen: () -> String? = { nil },
-                           inject: (String) -> SessionInputInjection,
-                           confirm: () -> Bool) -> SessionInputAction {
+                           exact: ((SessionInputPin) -> String?)? = nil,
+                           gate: SessionWritePermitBox = SessionWritePermitBox(),
+                           injectExact: ((String, () -> Bool) -> SessionInputInjection)? = nil,
+                           inject: @escaping (String) -> SessionInputInjection,
+                           confirm: () -> Bool,
+                           // The native turn `confirm` saw the prompt in: a `--wait` line's receipt needs it.
+                           confirmedTurn: () -> String? = { nil }) -> SessionInputAction {
     let ready = observer?.canAcceptInput == true && observer?.inputReceiptsAvailable == true
     let suspected = startupDraftSuspected || codexInputDraftSuspected(lastInput: keyboard.lastStamp,
         userTurnAt: observer?.lastUserTurnAt, launchedAt: launchedAt)
@@ -54,7 +52,9 @@ func applyCodexSessionInput(_ input: inout SessionInputState, observer: CodexSes
             + "Submit an actual prompt in that "
             + "Codex session, wait for its turn to finish, then retry." : nil) },
         composerOnlyDialog: false,
-        confirmInput: confirm, dir: dir, log: log, now: now, agents: { _ in nil },
+        confirmInput: confirm, codex: true, confirmedTurn: confirmedTurn, exact: exact,
+        injectExact: injectExact.map { send in { text, _, current in send(text, current) } },
+        gate: gate, dir: dir, log: log, now: now, clock: clock, agents: { _ in nil },
         reopen: { reopenTarget }, inject: { text, _ in inject(text) })
 }
 

@@ -1,0 +1,2 @@
+#compdef tally
+_tally() { _files; }

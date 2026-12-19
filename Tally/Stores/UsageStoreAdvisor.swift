@@ -52,7 +52,8 @@ extension UsageStore {
         // pips from, so the two surfaces cannot disagree about how many accounts there are.
         // A home signed into another's login is not a seat (SharedLogin.swift, #6): its history,
         // written before the duplicate was noticed, is the kept account's quota counted twice.
-        let live = Set(accounts.filter { SharedLogin.isSeat($0.sameAccountAs) }.map(\.id))
+        // An account with no plan is no seat either: its older history would count capacity it lacks.
+        let live = Set(accounts.filter { SharedLogin.isSeat($0.sameAccountAs) && !$0.noSubscription }.map(\.id))
         UsageHistory.shared.samples(
             since: now.addingTimeInterval(-UsageAdvisor.lookbackDays * 86_400)) { samples in
             let advisorSamples = samples.map {

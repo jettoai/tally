@@ -135,22 +135,8 @@ func runTeardownChecks() {
 
     // MARK: - 19. Teardown: the gate (pure, then real git with a real live process)
 
-    // The decision. What matters is that a WORKING worktree is refused while an idle one goes
-    // through: a gate that also stopped the ordinary case (a finished session sitting at its
-    // prompt) would teach every caller to type --force, and then it would stop nothing at all.
-    check("a working worktree is refused without --force",
-          !worktreeRemovalAllowed(liveAgents: 1, activity: .busy, force: false))
-    check("--force goes through a working worktree",
-          worktreeRemovalAllowed(liveAgents: 2, activity: .busy, force: true))
-    check("an IDLE worktree needs no flag at all",
-          worktreeRemovalAllowed(liveAgents: 3, activity: .idle, force: false))
-    check("a worktree whose state cannot be read is refused",
-          !worktreeRemovalAllowed(liveAgents: 1, activity: .unknown, force: false))
-    check("--force goes through an unreadable one too",
-          worktreeRemovalAllowed(liveAgents: 1, activity: .unknown, force: true))
-    check("with no agent running there is nothing to protect, whatever the transcripts say",
-          worktreeRemovalAllowed(liveAgents: 0, activity: .busy, force: false) &&
-          worktreeRemovalAllowed(liveAgents: 0, activity: .unknown, force: false))
+    // The decision itself (a working worktree refused, idle one through, --force and zero agents
+    // waived) is worktree_guard.rs::activity_gate, asserted in rust/crates/core/tests/worktree_guard.rs.
 
     // What it says. Both refusals name both ways out, since someone stopped here next wants to know
     // how to take the worktree down WITHOUT losing the conversation.
@@ -226,19 +212,17 @@ func runTeardownChecks() {
     let blindDir = "\(blindHome)/projects/\(blindSlug)"
     seedTranscript(blindDir, body: closedTurn, ageSeconds: 900)
     check("a readable, silent transcript is idle",
-          worktreeActivity(slug: blindSlug, homes: [blindHome]) == .idle)
+          activityWord(blindSlug, blindHome) == "idle")
     sh("chmod 000 '\(blindDir)/session.jsonl'")
     check("a transcript that cannot be opened makes the worktree unknown, never idle",
-          worktreeActivity(slug: blindSlug, homes: [blindHome]) == .unknown)
-    check("and unknown is refused without --force",
-          !worktreeRemovalAllowed(liveAgents: 1, activity: .unknown, force: false))
+          activityWord(blindSlug, blindHome) == "unknown")
     sh("chmod 600 '\(blindDir)/session.jsonl'")
     check("restoring the mode restores the reading",
-          worktreeActivity(slug: blindSlug, homes: [blindHome]) == .idle)
+          activityWord(blindSlug, blindHome) == "idle")
     // A file listed and then deleted before it could be read is the same class of blindness.
     try? FileManager.default.removeItem(atPath: "\(blindDir)/session.jsonl")
     check("an empty transcript directory is unknown too (nothing to read a state from)",
-          worktreeActivity(slug: blindSlug, homes: [blindHome]) == .unknown)
+          activityWord(blindSlug, blindHome) == "unknown")
 
     // The gate judges the files it enumerated, one directory scan for the lot. Going through
     // `isQuiet` instead would re-run fork discovery per file (and read every sibling), which is
@@ -253,12 +237,35 @@ func runTeardownChecks() {
         [.modificationDate: Date().addingTimeInterval(-900)], ofItemAtPath: "\(forkDir)/a.jsonl")
     var boundToA = TranscriptWatcher(projectDir: URL(fileURLWithPath: forkDir),
                                      file: URL(fileURLWithPath: "\(forkDir)/a.jsonl"),
-                                     since: .distantPast)
+                                     since: .distantPast, resumeID: "a")
     check("the bound-file test judges the file it was given, with no fork discovery",
           boundToA.isBoundFileQuiet(teardownIdleSeconds))
     var following = boundToA
+    // The follow starts from a launch key a witness vouched for (here the id the launch was told, `resumeID`):
+    // a watcher that only GUESSED its file has no key to follow from (package 1, Astra ruling on 1af8f35).
+    var guessed = TranscriptWatcher(projectDir: URL(fileURLWithPath: forkDir),
+                                    file: URL(fileURLWithPath: "\(forkDir)/a.jsonl"), since: .distantPast)
+    check("a watcher that only guessed its file has no launch key, so it follows no fork",
+          guessed.launchKey(boundTo: "a") == nil && following.launchKey(boundTo: "a") == "a")
     check("the supervisor's isQuiet still follows the fork, unchanged",
           !following.isQuiet(teardownIdleSeconds))
+
+    // The same walk behind the gate: a fresh model-call record (issue #28) is not work, a fresh
+    // real subagent transcript is.
+    let callsHome = rp(tempDir())
+    let callsSlug = "-calls-worktree"
+    let callsDir = "\(callsHome)/projects/\(callsSlug)"
+    seedTranscript(callsDir, body: closedTurn, ageSeconds: 900)
+    let callsSubagents = "\(callsDir)/session/subagents"
+    try? FileManager.default.createDirectory(atPath: "\(callsSubagents)/model-calls",
+                                             withIntermediateDirectories: true)
+    try? "{}".write(toFile: "\(callsSubagents)/model-calls/calls.jsonl.record",
+                    atomically: true, encoding: .utf8)
+    check("a fresh model-call record does not make the worktree busy",
+          worktreeActivityObservations(slug: callsSlug, homes: [callsHome]) == ["quiet"])
+    try? "{}".write(toFile: "\(callsSubagents)/agent-a1b2c3.jsonl", atomically: true, encoding: .utf8)
+    check("a fresh real subagent transcript does",
+          worktreeActivityObservations(slug: callsSlug, homes: [callsHome]) == ["busy"])
 
     // End to end over a MERGED worktree, so the merged check cannot be what refuses: only this gate
     // stands between a working session and an irreversible teardown. The live agent is a real child
@@ -385,7 +392,10 @@ func runTeardownChecks() {
     sh("git commit -q --allow-empty -m work", cwd: purgeWt.path)
     sh("git merge -q feat-purge", cwd: liveRepo)
     let purgeTranscripts = "\(liveHome)/projects/\(worktreeTranscriptSlug(forResolvedPath: purgeWt.path))"
-    seedTranscript(purgeTranscripts, body: closedTurn, ageSeconds: 900)
+    // Naming its directory, as Claude's records do, so the purge below also proves that teardown
+    // hands the removal the worktree's own path.
+    seedTranscript(purgeTranscripts, body: "{\"cwd\":\"\(purgeWt.path)\"," + closedTurn.dropFirst(),
+                   ageSeconds: 900)
     // Run with a live agent in it, for the sake of a look INSIDE the teardown. The kill loop
     // rescans after it has signalled, which is a moment when the worktree directory is still on
     // disk and the removal has not been recorded yet: exactly what a scan or a `tally claude -w`
@@ -463,6 +473,11 @@ func runTeardownChecks() {
             && afterReuse.first?.repository == rp(liveRepo))
     check("while the teardown that kept its transcripts did leave one",
           WorktreeOrigins.load(from: originsFile).contains { $0.paths.contains(idleWt.path) })
+
+    // MARK: - 22. Teardown: local changes are refused before any agent is stopped
+
+    // Split into tests/worktree/preflightchecks.swift for file size.
+    runPreflightChecks(originsFile: originsFile)
 
     // MARK: - 21. The origins ledger itself (what every teardown above writes through)
 

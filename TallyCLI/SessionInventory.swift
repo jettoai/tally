@@ -53,12 +53,13 @@ struct SessionReadings {
 /// that wanted one of them cannot take a roster of its own to get it.
 func sessionReadings(dir: URL = supervisorStateDir,
                      socketDir: String = claudeMessagingSocketDir,
+                     windowsDir: URL = codexWindowsDir,
                      identity: SessionDirectoryIdentity = gitSessionDirectoryIdentity)
     -> SessionReadings {
     let live = liveSupervisors(dir: dir)
     return SessionReadings(accountSessions: statusSessions(live),
                            sessions: liveSessionInventory(live, dir: dir, socketDir: socketDir,
-                                                          identity: identity))
+                                                          windowsDir: windowsDir, identity: identity))
 }
 
 /// Every live session, as the report's own value type.
@@ -69,6 +70,7 @@ func sessionReadings(dir: URL = supervisorStateDir,
 /// entry names an address that can be dialled, or names none at all; it never names a stale one.
 private func liveSessionInventory(_ live: [LiveSupervisor], dir: URL = supervisorStateDir,
                                   socketDir: String = claudeMessagingSocketDir,
+                                  windowsDir: URL = codexWindowsDir,
                                   identity: SessionDirectoryIdentity = gitSessionDirectoryIdentity)
     -> [StatusReport.Session] {
     // What every session says about itself, from files and the process table: cheap, and the same
@@ -85,20 +87,29 @@ private func liveSessionInventory(_ live: [LiveSupervisor], dir: URL = superviso
     // the same instant, because both are folded from this one scan.
     let sessions = live.map {
         let sidecarAccountID = readSupervisorAccount(pid: $0.supervisorPid, dir: dir)
+        let state = readSessionState(pid: $0.supervisorPid, dir: dir)
+        // A sleeping window has no child: whatever child pid or socket is still on disk belongs to
+        // the Claude Code that was reaped, so none of it is published.
+        let asleep = state?.supervised == .sleeping
         return (supervisorPid: $0.supervisorPid,
          accountID: sidecarAccountID ?? $0.session?.accountID,
          monitoring: SessionMonitoring.isMarked(pid: $0.supervisorPid, dir: dir),
          sidecarAccountID: sidecarAccountID,
-         pid: readSupervisorChild(pid: $0.supervisorPid, dir: dir),
-         transcriptIdentity: readTranscriptIdentity(pid: $0.supervisorPid, dir: dir),
+         asleep: asleep,
+         pid: asleep ? nil : readSupervisorChild(pid: $0.supervisorPid, dir: dir),
+         inTmux: sessionInTmux(SessionLaunchRecord.read(pid: $0.supervisorPid, dir: dir)),
+         transcriptIdentity: readTrustedTranscriptIdentity(pid: $0.supervisorPid, dir: dir),
          context: $0.session,
          cwd: readSupervisorCwd(pid: $0.supervisorPid, dir: dir),
+         sendAddress: readSendAddress(pid: $0.supervisorPid, dir: dir)?.address,
+         terminalHost: readTerminalHost(pid: $0.supervisorPid, dir: dir),
          // What that supervisor last decided this session is doing (SessionState.swift). Read
          // rather than computed here for the reason the whole track exists: the transcript, the
          // open tool call and the terminal are in the supervisor's hands and in nobody else's.
-         state: readSessionState(pid: $0.supervisorPid, dir: dir))
+         state: state)
     }
     let answers = sessionDirectoryIdentities(Set(sessions.compactMap(\.cwd)), identity: identity)
+    let installed = installedBuild()
     return sessions.map { session in
         var directory: String?
         var project: String?
@@ -116,47 +127,96 @@ private func liveSessionInventory(_ live: [LiveSupervisor], dir: URL = superviso
             directory = line.path
             worktree = line.worktree
         }
-        let messagingSocket = !session.monitoring ? session.pid.flatMap {
+        let messagingSocket = !session.monitoring && !session.asleep ? session.pid.flatMap {
             claudeMessagingSocket(childPid: $0, dir: socketDir)
         } : nil
-        let transcript = session.context?.transcriptSessionID
-        let transcriptSessionID = messagingSocket != nil
-            && session.sidecarAccountID != nil
-            && session.sidecarAccountID == session.context?.accountID
-            && session.transcriptIdentity?.id == transcript
-            && session.transcriptIdentity?.claudeCode != nil
-            && session.transcriptIdentity?.claudeCode == session.pid.flatMap { processStamp(pid_t($0)) }
-            && transcript.flatMap(UUID.init(uuidString:)) != nil ? transcript : nil
+        let childStamp = session.pid.flatMap { processStamp(pid_t($0)) }
+        // A Codex window's address is the thread its own hook bound and `codex queue` can reach, decided in
+        // Rust (`codex_route`) from the binding, the rollout's root record and the launch, and NOT from the
+        // terminal: a window whose typing was withdrawn still has a thread to message. The Claude pairing
+        // below is untouched.
+        let codexAddress = session.monitoring
+            ? codexMessageAddress(pid: session.supervisorPid, dir: dir, windowsDir: windowsDir) : nil
+        let transcriptSessionID: String?
+        if session.monitoring {
+            transcriptSessionID = codexAddress?.thread
+        } else {
+            // Decided in Rust (`claude_route`): the status line's stamped report is enough to bind the
+            // conversation, so a window nobody has typed in yet (no usage reading) is reachable.
+            transcriptSessionID = claudeRouteConversation(
+                socket: messagingSocket != nil, account: session.sidecarAccountID, context: session.context,
+                reported: session.transcriptIdentity, child: childStamp)
+        }
+        let actions = session.asleep ? [] : sessionSupportedActions(pid: session.supervisorPid, dir: dir, codexClears: {
+            guard let cwd = session.state?.directory ?? session.cwd,
+                  let target = clearReopenTarget(current: "codex", cwd: cwd) else { return false }
+            return sessionClearReopenUnsupported(supervisorVersion: session.state?.supervisorVersion,
+                                                 reopenTarget: target) == nil
+        })
         return StatusReport.Session(
-            accountID: session.accountID, pid: session.pid, directory: directory,
+            accountID: session.accountID, pid: session.pid, supervisorPid: Int(session.supervisorPid),
+            directory: directory,
             project: project, worktree: worktree,
             messagingSocket: messagingSocket, transcriptSessionID: transcriptSessionID,
+            home: codexAddress?.home,
             state: session.state?.state, stateSince: session.state?.since,
+            sleepingSince: session.asleep ? session.state?.since : nil,
             // The three the supervisor publishes about WHY, passed through exactly as they were
             // decided: this join reads, it does not judge (StatusReport.swift says what they are
             // for and why a state word alone left the question unanswerable).
             reason: session.state?.reason, noticeType: session.state?.noticeType,
-            quiet: session.state?.quiet, startupScreen: session.state?.startupScreen,
+            quiet: session.state?.quiet, card: session.state?.card, background: session.state?.background,
+            backgroundCount: session.state?.backgroundCount, startupScreen: session.state?.startupScreen,
             provider: session.monitoring ? "codex" : "claude",
             // The same answer `tally session send` refuses or accepts on (SessionMonitoring.swift),
             // so the inventory cannot advertise a control the send path would then turn down.
             // A Codex clear is the reopen `tally session clear` would accept: a target from the
             // project default, on a supervisor new enough to perform it (SessionSendWait.swift).
-            supportedActions: sessionSupportedActions(pid: session.supervisorPid, dir: dir, codexClears: {
-                guard let cwd = session.state?.directory ?? session.cwd,
-                      let target = clearReopenTarget(current: "codex", cwd: cwd) else { return false }
-                return sessionClearReopenUnsupported(supervisorVersion: session.state?.supervisorVersion,
-                                                     reopenTarget: target) == nil
-            }),
-            model: session.context?.observedModel ?? session.context?.runningModel,
+            supportedActions: actions,
+            inTmux: session.inTmux, supervised: true,
+            // The status line's own report wins while its author is the running child: `/model`
+            // writes no assistant event, so `observedModel` lags a switch by a whole turn
+            // (StatuslineModel.swift).
+            model: reportedStatuslineModel(pid: session.supervisorPid, child: childStamp, dir: dir)
+                ?? session.context?.observedModel
+                ?? session.context?.runningModel,
             effort: session.context?.runningEffort,
             taskList: readTaskListPin(pid: session.supervisorPid, dir: dir)
                 .map { StatusReport.Session.TaskList(id: $0.id, dir: $0.dir) },
             // Where Claude Code actually runs (the supervisor's cwd, which may be below the
             // checkout), because a subfolder can carry a `.claude/` of its own.
             statusLineOverride: session.monitoring ? nil : (session.cwd ?? session.state?.directory)
-                .flatMap { ProjectStatusLine.overridingFile(cwd: $0) })
+                .flatMap { ProjectStatusLine.overridingFile(cwd: $0) },
+            address: session.sendAddress,
+            sendCapabilities: sendCapabilities(
+                asleep: session.asleep, supportedActions: actions,
+                hasNativeRoute: session.monitoring ? codexAddress != nil : messagingSocket != nil && transcriptSessionID != nil),
+            terminalHost: session.terminalHost.host,
+            capabilities: .init(attach: session.terminalHost.attach, readScreen: session.terminalHost.readScreen,
+                                nativeState: session.terminalHost.nativeState,
+                                screenState: session.terminalHost.screenState),
+            // Read, never judged here: a window with no state record has no source to trust.
+            stateObservation: .init(recorded: session.state != nil, codex: session.monitoring,
+                                    detailCode: session.state?.card ?? session.state?.noticeType,
+                                    reasonCode: session.state?.reasonCode),
+            update: sessionUpdate(provider: session.monitoring ? "codex" : "claude",
+                                  running: session.state?.supervisorVersion, installed: installed))
     }
+}
+
+func sessionUpdate(provider: String, running: String?,
+                   installed: (version: String?, floor: String?)) -> StatusReport.Session.Update {
+    let state = supervisorUpdateState(provider: provider, running: running,
+                                      installed: installed.version, floor: installed.floor)
+    var reason: String?
+    if state == .deferred {
+        reason = provider == "codex" ? "Codex windows take updates when restarted"
+            : "routine update; applies when this window restarts"
+    } else if state == .updating, let running {
+        reason = isNewerBuild(supervisorDeferGateSince, than: running) ? "supervisor predates deferral"
+            : "required fix (floor \(installed.floor ?? "none"))"
+    }
+    return .init(state: state.rawValue, running: running, installed: installed.version, reason: reason)
 }
 
 /// Git's answer for each of those directories, asked ALL AT ONCE.

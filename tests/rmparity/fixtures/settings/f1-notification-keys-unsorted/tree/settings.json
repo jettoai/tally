@@ -1,0 +1,11 @@
+{
+  "z": 1,
+  "hooks": {
+    "Notification": [
+      {"hooks": [{"type": "command", "command": "/usr/local/bin/tally hook-notify claude"}]}
+    ],
+    "A": []
+  },
+  "a": [3, 2, 1],
+  "m": null
+}

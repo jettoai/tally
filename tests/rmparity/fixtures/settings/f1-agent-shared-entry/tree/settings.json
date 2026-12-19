@@ -1,0 +1,70 @@
+{
+  "model": "opus",
+  "env": {
+    "A": "1",
+    "B": "a/b"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(ls:*)"
+    ],
+    "deny": []
+  },
+  "hooks": {
+    "SubagentStart": [
+      {
+        "matcher": "x",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/u/bin/my-hook.sh"
+          },
+          {
+            "type": "command",
+            "command": "/usr/local/bin/tally hook-agents SubagentStart"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/tally hook-agents SubagentStop"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/u/bin/my-hook.sh"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/opt/bin/my-hook-agents Stop"
+          },
+          {
+            "type": "command",
+            "command": "/usr/local/bin/tally hook-agents Stop"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/tally hook-agents Stop"
+          }
+        ]
+      }
+    ]
+  }
+}

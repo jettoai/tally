@@ -311,8 +311,7 @@ extension IntegrationsStore {
     /// Deletes a completion file, and only one we wrote. Returns whether anything was removed.
     @discardableResult
     static func removeCompletionFile(at file: URL) throws -> Bool {
-        guard let content = try? String(contentsOf: file, encoding: .utf8),
-              completionFileIsOurs(content) else { return false }
+        guard try receiptFileCarries(file, completionFileIsOurs) else { return false }
         try FileManager.default.removeItem(at: file)
         return true
     }
@@ -399,12 +398,25 @@ extension IntegrationsStore {
     /// Take it away with the command it completes. Only what the manifest records - which is only
     /// ever a path this app wrote - and only if the bytes are still ours: a file somebody replaced
     /// in the meantime is theirs now.
-    func removeCompletion() {
-        guard !BuildVariant.isUnshipped else { return }
-        for path in Self.manifestPaths(Self.completionManifest) {
-            _ = try? Self.removeCompletionFile(at: URL(fileURLWithPath: path))
-        }
-        recordManifest(Self.completionManifest, paths: nil)
+    @discardableResult
+    func removeCompletion() -> Error? {
+        guard !BuildVariant.isUnshipped else { return nil }
+        let pass = Self.removeCompletionFiles(Self.manifestPaths(Self.completionManifest))
+        // The receipt keeps the path that would not go, so the next Remove retries it instead of
+        // forgetting it; the caller (`removeCLITool`) puts the reason on the banner. The install
+        // path stays silent (see installCompletion).
+        recordManifest(Self.completionManifest, paths: pass.remembered)
+        return pass.failure
+    }
+
+    /// Whether a remembered completion path still owes a removal: the file is there and is ours, or
+    /// is there and cannot be read (`receiptPathOutstanding`).
+    static func completionPathOutstanding(_ path: String) -> Bool {
+        receiptTextOutstanding(path, isOurs: completionFileIsOurs)
+    }
+
+    static func removeCompletionFiles(_ paths: [String]) -> (remembered: [String]?, failure: Error?) {
+        removalPass(paths, owes: completionPathOutstanding) { _ = try removeCompletionFile(at: URL(fileURLWithPath: $0)) }
     }
 
     /// Launch-time upkeep: an app that updated itself ships a new CLI, and the script beside it asks

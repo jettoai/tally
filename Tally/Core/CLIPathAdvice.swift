@@ -1,5 +1,18 @@
 import Foundation
 
+/// What the success page and Settings' "Account added" tell a user whose Terminal cannot find the CLI
+/// Tally found (B-3745, B-4829).
+struct PathAdvice: Equatable {
+    /// Where the CLI lives, as the user writes a path (`~/.local/bin`).
+    var directory: String
+    /// The command word (`claude`, `codex`).
+    var cliName: String
+    /// The one line that puts `directory` on the shell's PATH; nil when no safe line exists.
+    var fixCommand: String?
+    /// What to type instead: the CLI's full path.
+    var fullPath: String
+}
+
 /// What a user's own Terminal can do about a provider CLI that Tally found, kept Foundation-only so
 /// tests/welcome and tests/clipath compile it alone. Tally finds a CLI in fixed directories such as
 /// `~/.local/bin` whether or not the user's shell has them on its PATH, so "Tally found it" says
@@ -37,8 +50,11 @@ enum CLIPathAdvice {
 
     /// One line the user pastes to put `directory` on their shell's PATH, or nil when no safe line
     /// exists (an unknown shell, or a directory that would need quoting). Under home it reads
-    /// `$HOME/<rest>`, elsewhere the absolute directory.
-    static func fixCommand(directory: String, home: String, shell: String) -> String? {
+    /// `$HOME/<rest>`, elsewhere the absolute directory. A bash login shell reads only the first of
+    /// `~/.bash_profile`, `~/.bash_login`, `~/.profile` that exists, so the line appends to that one
+    /// (a new `~/.bash_profile` would hide the others); with none of them it starts `~/.bash_profile`.
+    static func fixCommand(directory: String, home: String, shell: String,
+                           isReadable: (String) -> Bool = { FileManager.default.isReadableFile(atPath: $0) }) -> String? {
         var entry = directory, plainPart = directory
         if directory == home { entry = "$HOME"; plainPart = "" }
         else if directory.hasPrefix(home + "/") {
@@ -49,7 +65,9 @@ enum CLIPathAdvice {
         let rc: String
         switch shell {
         case "zsh": rc = "~/.zshrc"
-        case "bash": rc = "~/.bash_profile"
+        case "bash":
+            let names = [".bash_profile", ".bash_login", ".profile"]
+            rc = "~/" + (names.first { isReadable(home + "/" + $0) } ?? names[0])
         case "sh", "ksh", "dash": rc = "~/.profile"
         case "fish": return "fish_add_path \"\(entry)\""
         default: return nil

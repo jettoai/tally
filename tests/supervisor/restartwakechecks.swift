@@ -71,8 +71,8 @@ private func wakeOffer(_ w: TranscriptWatcher, launch: Date, state: RestartWakeS
 }
 
 func runRestartWakeChecks() {
-    let line1 = "[tally] Tally restarted Claude Code (self-update) and 1 background task(s) were stopped. Check which ones stopped and restart or resume them."
-    let line2 = "[tally] Tally restarted Claude Code (self-update) and 2 background task(s) were stopped. Check which ones stopped and restart or resume them."
+    let line1 = "[tally] Tally restarted Claude Code (self-update); 1 background task(s) stopped. Restart or resume them, and if you were waiting on the user, repost the question or acceptance link."
+    let line2 = "[tally] Tally restarted Claude Code (self-update); 2 background task(s) stopped. Restart or resume them, and if you were waiting on the user, repost the question or acceptance link."
 
     // R1, R2: the notice as the resumed Claude Code wrote it.
     let w1 = wakeReplay(sample1, conversation: sample1Conversation, since: sample1Launch)
@@ -163,7 +163,7 @@ func runRestartWakeChecks() {
           wakeOffer(quiet, launch: sample1Launch, note: reload, after: 5) == nil)
     let roster9 = wakeOffer(quiet, launch: sample1Launch, note: reload, after: 16)
     check("R9 …after it, the roster's count and the handoff's reason",
-          roster9?.line == "[tally] Tally restarted Claude Code (reload) and 2 background task(s) were stopped. Check which ones stopped and restart or resume them.")
+          roster9?.line == "[tally] Tally restarted Claude Code (reload); 2 background task(s) stopped. Restart or resume them, and if you were waiting on the user, repost the question or acceptance link.")
     let log9 = dir.appendingPathComponent("r9.log")
     var s9 = RestartWakeState()
     _ = station(&s9, quiet, launch: sample1Launch, candidate: roster9, log: log9, typedAlready: true,
@@ -172,7 +172,7 @@ func runRestartWakeChecks() {
     // R9b, 2026-10-02 09:35: a turn-boundary move of a session whose roster said zero and whose
     // handoff could not rule work out (owed; R14 replays why: a Monitor the roster missed).
     let idle = RestartNote(reason: "turn-boundary", background: 0, owed: true)
-    let idleLine = "[tally] Tally restarted Claude Code (turn-boundary). Re-arm any monitors you had running and pick up pending work; if nothing was running, no action is needed."
+    let idleLine = "[tally] Tally restarted Claude Code (turn-boundary). Re-arm monitors and resume pending work, if any; if you were waiting on the user, repost the question or acceptance link."
     check("R9b a roster of zero, before the settle: nothing yet",
           wakeOffer(quiet, launch: sample1Launch, note: idle, after: 5) == nil)
     check("R9b …after it, the line that names no stopped work",
@@ -192,7 +192,7 @@ func runRestartWakeChecks() {
     check("R9b an exec's self-update note words it the same way",
           wakeOffer(quiet, launch: sample1Launch,
                     note: RestartNote(reason: "self-update", background: 0, owed: true), after: 16)?.line
-              == "[tally] Tally restarted Claude Code (self-update). Re-arm any monitors you had running and pick up pending work; if nothing was running, no action is needed.")
+              == "[tally] Tally restarted Claude Code (self-update). Re-arm monitors and resume pending work, if any; if you were waiting on the user, repost the question or acceptance link.")
     let log9b = dir.appendingPathComponent("r9b.log")
     var s9b = RestartWakeState()
     typed = []
@@ -205,7 +205,10 @@ func runRestartWakeChecks() {
               && count("input=restart-wake ", in: audit(log9b)) == 1)
     check("R9 notice and roster together: the larger count",
           wakeOffer(w1, launch: sample1Launch, note: RestartNote(reason: "reload", background: 3, owed: true))?.line
-              .contains("and 3 background task(s)") == true)
+              .contains("3 background task(s) stopped") == true)
+    check("R9 a supervisor-died restart with twelve stopped tasks is not clipped",
+          restartWakeMessage(reason: "supervisor-died", count: 12)
+              == "[tally] Tally restarted Claude Code (supervisor-died); 12 background task(s) stopped. Restart or resume them, and if you were waiting on the user, repost the question or acceptance link.")
     // R9c, B-885 2026-10-04: after a reboot the owner typed `tally claude --continue`; the new
     // supervisor's first child resumed an idle conversation and nobody woke it.
     let id9c = "99de728d-ded6-4fa1-8b8f-de6a9b9e96d0"
@@ -220,12 +223,19 @@ func runRestartWakeChecks() {
           firstLaunchRestartNote(launchArgs: [], exec: false) == nil
               && firstLaunchRestartNote(launchArgs: ["--model", "opus", "fix the build"], exec: false) == nil
               && firstLaunchRestartNote(launchArgs: ["--resume", id9c, "--fork-session"], exec: false) == nil)
+    // A bare `--resume` opens the picker with a person at the keyboard, and the flag after it is
+    // not an id (#26: `--resume --model x` armed the wake and typed into the picked conversation).
+    check("R9c a bare --resume gets no note, whatever flag follows it",
+          firstLaunchRestartNote(launchArgs: ["--resume"], exec: false) == nil
+              && firstLaunchRestartNote(launchArgs: ["--resume", "--model", "opus"], exec: false) == nil
+              && firstLaunchRestartNote(launchArgs: ["-r", "--model", "opus"], exec: false) == nil
+              && firstLaunchRestartNote(launchArgs: ["--resume", "fix the build"], exec: false) == nil)
     check("R9c an exec keeps the self-update note, whatever it resumes",
           firstLaunchRestartNote(launchArgs: ["--resume", id9c], exec: true) == execRestartNote
               && firstLaunchRestartNote(launchArgs: [], exec: true) == execRestartNote)
     check("R9c …and the resume note words the line after the settle",
           wakeOffer(quiet, launch: sample1Launch, note: resume, after: 16)?.line
-              == "[tally] Tally restarted Claude Code (resume). Re-arm any monitors you had running and pick up pending work; if nothing was running, no action is needed.")
+              == "[tally] Tally restarted Claude Code (resume). Re-arm monitors and resume pending work, if any; if you were waiting on the user, repost the question or acceptance link.")
 
     // R9d, B-885 2026-10-04 03:39Z: six children relaunched together; each one's startup terminal
     // read paired with the previous child's last stamp into a burst, and the drafting hold kept the

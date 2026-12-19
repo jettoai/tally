@@ -131,13 +131,13 @@ func runSessionInputChecks() {
     // The command's own withdrawal: only the request it wrote, never one somebody else's epoch owns.
     try? writeSessionInputRequest(brief, sessionKey: "77", dir: dir)
     check("a --no-queue caller does not withdraw a request it did not write",
-          !sessionInputWithdraw(sessionKey: "77", epoch: brief.epoch + 1, dir: dir)
+          !sessionInputWithdraw(sessionKey: "77", request: SessionInputRequest(epoch: brief.epoch + 1, text: brief.text, life: brief.life), dir: dir)
               && readSessionInputRequest(sessionKey: "77", dir: dir) == brief)
     check("…and withdraws its own, leaving nothing for a later tick",
-          sessionInputWithdraw(sessionKey: "77", epoch: brief.epoch, dir: dir)
+          sessionInputWithdraw(sessionKey: "77", request: brief, dir: dir)
               && readSessionInputRequest(sessionKey: "77", dir: dir) == nil)
     check("…and a request already taken is not reported withdrawn",
-          !sessionInputWithdraw(sessionKey: "77", epoch: brief.epoch, dir: dir))
+          !sessionInputWithdraw(sessionKey: "77", request: brief, dir: dir))
     check("a request this supervisor already served is not served again",
           decide(request("hi"), served: epoch(0)) == .ignore
               && decide(request("hi"), served: epoch(1)) == .ignore)
@@ -302,15 +302,15 @@ func runSessionInputChecks() {
     // The failure arm of the writer, on a path that is not a terminal: the errno differs by
     // platform, so what is pinned is that it fails rather than reporting success.
     check("a target that is not a terminal fails rather than pretending",
-          injectSessionInput("a", draft: .none, tty: "/dev/null", gap: 0, pause: 0) != .done)
+          injectSessionInput("a", draft: .none, tty: "/dev/null", gap: 0, pause: 0, permit: unrequestedWritePermit()) != .done)
     check("…and so does one that cannot be opened at all",
           injectSessionInput("a", draft: .none, tty: dir.appendingPathComponent("nope").path,
-                             gap: 0, pause: 0) != .done)
+                             gap: 0, pause: 0, permit: unrequestedWritePermit()) != .done)
     // RETURN IS PRESSED EVEN WITH NOTHING TO TYPE, which this arm can prove without a terminal: an
     // empty send performs exactly one ioctl, the Return, so a writer that skipped it would have
     // nothing left to fail at and would answer `.done` on a target that is not a terminal at all.
     check("an empty send still presses Return, which is the whole of that request",
-          injectSessionInput("", draft: .none, tty: "/dev/null", gap: 0, pause: 0) != .done)
+          injectSessionInput("", draft: .none, tty: "/dev/null", gap: 0, pause: 0, permit: unrequestedWritePermit()) != .done)
 
     // MARK: - The tick
 
@@ -341,7 +341,7 @@ func runSessionInputChecks() {
           typed == ["/help"])
     check("…the answer names the request it answers",
           readSessionInputResult(sessionKey: "9201", dir: dir)
-              == SessionInputResult(epoch: epoch(0), outcome: "submitted", detail: nil))
+              == SessionInputResult(epoch: epoch(0), outcome: "submitted", detail: nil, written: "whole"))
     check("…the request is taken away once it is served",
           readSessionInputRequest(sessionKey: "9201", dir: dir) == nil)
     check("…and the stamp is remembered", served.servedEpoch == epoch(0))
@@ -429,7 +429,7 @@ func runSessionInputChecks() {
     var refusedClear = SessionInputState(sessionKey: "9219", servedEpoch: 0)
     try? writeSessionInputRequest(request("/clear"), sessionKey: "9219", dir: dir)
     _ = tick(state: .idle, input: &refusedClear, agents: { _ in 4 },
-             inject: { _ in .failed(ENXIO) })
+             inject: { _ in .failed(ENXIO, .nothing) })
     check("a /clear the terminal refused claims nothing about the agents it did not end",
           readSessionInputResult(sessionKey: "9219", dir: dir).map {
               $0.outcome == "failed-tty" && $0.detail?.contains("errno") == true
@@ -471,12 +471,12 @@ func runSessionInputChecks() {
     check("…and a landing with nothing to report carries no count for anybody to word",
           land(agents: { _ in 0 }).agents == nil
               && land(agents: { _ in nil }).agents == nil
-              && land(agents: { _ in 3 }, inject: { _ in .failed(ENXIO) }).agents == nil
+              && land(agents: { _ in 3 }, inject: { _ in .failed(ENXIO, .nothing) }).agents == nil
               && land(agents: { _ in 3 }).agents == 3)
 
     // THE CALLER'S WAIT RIDES BACK ON THE RECEIPT, copied rather than decided by the supervisor:
     // it is what stops a receipt nobody is waiting for from holding the address shut behind it
-    // (`sessionInputOccupant`), and only the caller knows the number.
+    // (`enqueue_vacant`), and only the caller knows the number.
     var leaving = SessionInputState(sessionKey: "9214", servedEpoch: 0)
     try? writeSessionInputRequest(SessionInputRequest(epoch: epoch(0), text: "/clear",
                                                       waitSeconds: 6),
@@ -593,7 +593,7 @@ func runSessionInputChecks() {
     // consumed: retrying it on the next tick would spend the same six seconds on the same failure.
     var broken = SessionInputState(sessionKey: "9204", servedEpoch: 0)
     try? writeSessionInputRequest(request("x"), sessionKey: "9204", dir: dir)
-    _ = tick(state: .idle, input: &broken, inject: { _ in .failed(ENXIO) })
+    _ = tick(state: .idle, input: &broken, inject: { _ in .failed(ENXIO, .nothing) })
     let failure = readSessionInputResult(sessionKey: "9204", dir: dir)
     check("a terminal that refused the write says so, with the errno",
           failure?.outcome == "failed-tty" && failure?.detail?.contains("errno \(ENXIO)") == true

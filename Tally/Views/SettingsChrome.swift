@@ -22,8 +22,9 @@ enum SettingsChrome {
     static let sectionGap: CGFloat = PageSkeleton.sectionGap
     static let rowIconSlot: CGFloat = PageSkeleton.rowIconSlot
     static let rowIconGap: CGFloat = PageSkeleton.rowIconGap
-    static let sidebar = adaptive(light: 0xEBEBED, dark: 0x28282A)
-    static let page = adaptive(light: 0xF3F3F5, dark: 0x1C1C1E)
+    static let sidebar = adaptive(light: 0xE8EDF0, dark: 0x16191D)
+    static let page = adaptive(light: 0xF5F7F9, dark: 0x1D2025)
+    static let selection = adaptive(light: 0x006E61, dark: 0x62DFCA)
     /// The "Sign in again" chip: a dark red on a pale wash in light mode, a pale red on a deep one in
     /// dark. 6.4:1 and 7.5:1 (WCAG AA wants 4.5:1); the severity red over its own 15% wash, which
     /// this replaced, measured 3.3:1 and 3.0:1.

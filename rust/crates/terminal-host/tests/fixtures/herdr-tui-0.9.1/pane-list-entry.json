@@ -1,0 +1,1 @@
+{"agent_status": "@STATUS@", "cwd": "/home/user", "focused": true, "foreground_cwd": "/home/user", "pane_id": "@PANE@", "revision": 0, "scroll": {"max_offset_from_bottom": 0, "offset_from_bottom": 0, "viewport_rows": 40}, "tab_id": "w1:t1", "terminal_id": "term_66220a782885f1", "workspace_id": "@WS@"}

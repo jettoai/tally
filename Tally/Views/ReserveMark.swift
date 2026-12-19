@@ -123,7 +123,7 @@ struct ReserveCellBar: View {
     /// press against a value it never started from. Cancellation is not hypothetical here - this
     /// row is built inside the pane's `ForEach` under an `if isPersonal`, so a refresh that moves
     /// the account list mid-press tears the view down, which is exactly the teardown that leaked a
-    /// floating card preview forever on 2026-07-17 (PopoverRootView, SessionBoardReorder: this is
+    /// floating card preview forever on 2026-07-17 (PopoverRootView, SessionTableReorder: this is
     /// the third copy of their guard, deliberately spelled the same way).
     @GestureState private var pressing = false
 

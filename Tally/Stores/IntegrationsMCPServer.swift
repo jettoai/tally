@@ -156,13 +156,13 @@ extension IntegrationsStore {
         for attempt in 1 ... tries {
             let before = fingerprint()
             var state: [String: Any] = [:]
-            if FileManager.default.fileExists(atPath: target.path) {
-                guard let data = try? Data(contentsOf: target) else { throw unreadable() }
-                if !data.isEmpty {
-                    guard let parsed = (try? JSONSerialization.jsonObject(with: data))
-                        as? [String: Any] else { throw unreadable() }
-                    state = parsed
-                }
+            // `receiptFileData`, as in `editSettings`: nil is ENOENT/ENOTDIR and nothing else.
+            let data: Data?
+            do { data = try receiptFileData(target) } catch { throw unreadable() }
+            if let data, !data.isEmpty {
+                guard let parsed = (try? JSONSerialization.jsonObject(with: data))
+                    as? [String: Any] else { throw unreadable() }
+                state = parsed
             }
             guard let merged = try edit(state) else { return false }
             let out = try JSONSerialization.data(withJSONObject: merged,
@@ -188,6 +188,12 @@ extension IntegrationsStore {
     @discardableResult
     static func removeMCPServer(in file: URL) throws -> Bool {
         try editClaudeState(file) { stateWithoutMCPServer($0) }
+    }
+
+    /// Whether a remembered `.claude.json` still owes the server's removal: what the row's
+    /// detection and the removal pass both ask.
+    nonisolated static func mcpServerPathOutstanding(_ path: String) -> Bool {
+        receiptJSONOutstanding(path) { stateWithoutMCPServer($0) != nil }
     }
 
     /// Whatever holds our name in that file, in whatever shape it is in: nil when the file cannot

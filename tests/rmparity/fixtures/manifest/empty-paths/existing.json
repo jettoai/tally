@@ -1,0 +1,16 @@
+{
+  "claudeStatusLine" : {
+    "appVersion" : "0.85.100",
+    "installedAt" : "2026-11-01T01:02:03Z",
+    "paths" : [
+      "/Users/u/.claude/settings.json"
+    ]
+  },
+  "cliTool" : {
+    "appVersion" : "0.85.100",
+    "installedAt" : "2026-11-01T01:02:03Z",
+    "paths" : [
+      "/usr/local/bin/tally"
+    ]
+  }
+}

@@ -1,0 +1,322 @@
+{
+ "class": "background",
+ "current": {
+  "events": [
+   "wait.opened unknown/suspected"
+  ],
+  "quiet": "quiet",
+  "state": "blocked",
+  "wait": "soft",
+  "waitingOnPerson": false
+ },
+ "expected": {
+  "card": "\u8dd1\u4e2d\u542b\u80cc\u666f",
+  "events": [],
+  "waitingOnPerson": false
+ },
+ "hookAgents": {
+  "background": 2,
+  "live": 0
+ },
+ "id": "bg-shell-c",
+ "misjudged": true,
+ "notice": {
+  "t": -10223.081,
+  "type": "idle_prompt"
+ },
+ "recorded": {
+  "board": {
+   "noticeType": "idle_prompt",
+   "quiet": true,
+   "state": "blocked",
+   "writtenOffset": -3085.664
+  },
+  "waitOpen": {
+   "confidence": "suspected",
+   "kind": "unknown"
+  }
+ },
+ "registry": {
+  "status": "shell",
+  "statusUpdatedAt": -10283.062,
+  "version": "2.1.337",
+  "waitingFor": null
+ },
+ "source": {
+  "capturedAt": "2026-12-07T18:55:47+0800",
+  "childPid": 91806,
+  "claudeVersion": "2.1.337",
+  "files": [
+   "~/.tally/supervisor-state/8746.state (+ .usernotice .agents .waitopen .account .transcript)",
+   "<config home of account label .claude2>/sessions/91806.json",
+   "<config home of account label .claude2>/projects/<slug>/<session>.jsonl (tail, stamped main/sidechain lines only)"
+  ],
+  "supervisorPid": 8746
+ },
+ "transcript": {
+  "events": [
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "id": "t1",
+       "input": {
+        "run_in_background": true
+       },
+       "name": "Bash",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-sonnet-5-5",
+     "role": "assistant",
+     "stop_reason": "tool_use"
+    },
+    "parent": "u2",
+    "t": -10301.305,
+    "type": "assistant",
+    "uuid": "u1"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "content": "x",
+       "tool_use_id": "t1",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "parent": "u1",
+    "t": -10300.947,
+    "type": "user",
+    "uuid": "u3"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "content": "x",
+       "tool_use_id": "t2",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "parent": "u5",
+    "t": -10299.836,
+    "type": "user",
+    "uuid": "u4"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "id": "t3",
+       "input": {},
+       "name": "Read",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-sonnet-5-5",
+     "role": "assistant",
+     "stop_reason": "tool_use"
+    },
+    "parent": "u7",
+    "t": -10298.475,
+    "type": "assistant",
+    "uuid": "u6"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "content": "x",
+       "tool_use_id": "t3",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "parent": "u6",
+    "t": -10298.428,
+    "type": "user",
+    "uuid": "u8"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "thinking": "x",
+       "type": "thinking"
+      }
+     ],
+     "model": "claude-sonnet-5-5",
+     "role": "assistant",
+     "stop_reason": "tool_use"
+    },
+    "parent": "u10",
+    "t": -10295.358,
+    "type": "assistant",
+    "uuid": "u9"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "id": "t4",
+       "input": {},
+       "name": "Bash",
+       "type": "tool_use"
+      }
+     ],
+     "model": "claude-sonnet-5-5",
+     "role": "assistant",
+     "stop_reason": "tool_use"
+    },
+    "parent": "u9",
+    "t": -10294.057,
+    "type": "assistant",
+    "uuid": "u11"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "content": "x",
+       "tool_use_id": "t4",
+       "type": "tool_result"
+      }
+     ],
+     "role": "user"
+    },
+    "parent": "u11",
+    "t": -10292.699,
+    "type": "user",
+    "uuid": "u12"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "thinking": "x",
+       "type": "thinking"
+      }
+     ],
+     "model": "claude-sonnet-5-5",
+     "role": "assistant",
+     "stop_reason": "end_turn"
+    },
+    "parent": "u14",
+    "t": -10286.585,
+    "type": "assistant",
+    "uuid": "u13"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "text": "x",
+       "type": "text"
+      }
+     ],
+     "model": "claude-sonnet-5-5",
+     "role": "assistant",
+     "stop_reason": "end_turn"
+    },
+    "parent": "u13",
+    "t": -10286.583,
+    "type": "assistant",
+    "uuid": "u15"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": "x",
+     "role": "user"
+    },
+    "parent": "u15",
+    "t": -10286.489,
+    "type": "user",
+    "uuid": "u16"
+   },
+   {
+    "level": "suggestion",
+    "main": true,
+    "parent": "u18",
+    "subtype": "stop_hook_summary",
+    "t": -10285.697,
+    "type": "system",
+    "uuid": "u17"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "thinking": "x",
+       "type": "thinking"
+      }
+     ],
+     "model": "claude-sonnet-5-5",
+     "role": "assistant",
+     "stop_reason": "end_turn"
+    },
+    "parent": "u17",
+    "t": -10284.461,
+    "type": "assistant",
+    "uuid": "u19"
+   },
+   {
+    "main": true,
+    "message": {
+     "content": [
+      {
+       "text": "x",
+       "type": "text"
+      }
+     ],
+     "model": "claude-sonnet-5-5",
+     "role": "assistant",
+     "stop_reason": "end_turn"
+    },
+    "parent": "u19",
+    "t": -10283.592,
+    "type": "assistant",
+    "uuid": "u20"
+   },
+   {
+    "level": "suggestion",
+    "main": true,
+    "parent": "u20",
+    "subtype": "stop_hook_summary",
+    "t": -10283.103,
+    "type": "system",
+    "uuid": "u21"
+   },
+   {
+    "main": true,
+    "parent": "u21",
+    "subtype": "turn_duration",
+    "t": -10283.1,
+    "type": "system",
+    "uuid": "u22"
+   }
+  ],
+  "mtime": -3116.076,
+  "subagents": {
+   "exists": true,
+   "newestWriteOffset": -298729.121
+  }
+ }
+}

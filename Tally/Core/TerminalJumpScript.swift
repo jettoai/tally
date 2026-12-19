@@ -26,6 +26,7 @@ extension TerminalJump {
     /// and a bool is unable to say so: a jump reporting success while its precise pass is dead code
     /// looks exactly like a jump that worked.
     enum SurfaceMatch: String, Sendable {
+        case herdr
         case tty
         case nonce
         case directory = "dir"
@@ -53,8 +54,8 @@ extension TerminalJump {
     /// asked rather than written to, and a device with a mark already in flight is left to the jump
     /// that put it there.
     @MainActor
-    static func focusGhostty(directory: String, tty: String?,
-                             device: String?) async -> (match: SurfaceMatch, surface: String?)? {
+    static func focusGhostty(directory: String, tty: String?, device: String?,
+                             allowMark: Bool = true) async -> (match: SurfaceMatch, surface: String?)? {
         var titles: [String: String] = [:]
         var mark: String?
         // The device this jump may rename a surface through, or nil for each of the three reasons
@@ -62,7 +63,7 @@ extension TerminalJump {
         // every way out of here - including the one that never got an answer out of osascript,
         // since a claim left behind would stand every later jump to this device down for good.
         let inFlight = device.map(markingDevices.contains) ?? false
-        let marking = shouldMark(device: device, tty: tty, inFlight: inFlight) ? device : nil
+        let marking = allowMark && shouldMark(device: device, tty: tty, inFlight: inFlight) ? device : nil
         defer { if let marking { markingDevices.remove(marking) } }
         if let marking {
             markingDevices.insert(marking)

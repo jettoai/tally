@@ -43,7 +43,7 @@ check(PanelGeometry.listPanelWidth(columns: 3, rowWidth: listRowWidth), 1736, "t
 // view's own constants, pinned to the app-target lines this harness does not compile. The panel is one
 // 452pt column; `listPanelWidth` and the 564pt fixture above stay as the multi-column arithmetic.
 let listRowSource = (try? String(contentsOfFile: "Tally/Views/AccountListRowView.swift", encoding: .utf8)) ?? ""
-let rowConstants = ["resetWidth: CGFloat = 22", "barWidth: CGFloat = 14", "valueWidth: CGFloat = 37",
+let rowConstants = ["resetWidth: CGFloat = 22", "resetWidthWide: CGFloat = 41", "resetWidthPacked: CGFloat = 26", "barWidth: CGFloat = 14", "valueWidth: CGFloat = 37",
                     "clusterGap: CGFloat = 4", "meterGap: CGFloat = PanelStyle.meterGap"]
 check(rowConstants.allSatisfy { listRowSource.contains("static let " + $0) }, "the row's width constants are the view's own")
 check(PanelGeometry.detailedPanelWidth, 452, "the Detailed panel is one 452pt column")
@@ -89,82 +89,21 @@ for display in [320, 480, 640, 800] as [CGFloat] {
           "\(Int(display))pt display still seats one card column")
 }
 
-print("a grid inside the panel lays out the count the picker shows")
-// THE DEFECT: the session board laid its cards out adaptively while the panel's width came from the
-// usage page's column count, so a picker reading "1" in the list density opened a 504pt panel and
-// the board quietly seated two 210pt cards in it (Albert, 2026-08-15). The numbers below are that
-// panel and that card, with the board's own 8pt gutter and 12pt of content padding each side.
-let sessionCard: CGFloat = 210
-let sessionGap: CGFloat = 8
-/// The widest one session card is laid out at. A copy, pinned to its line below like the two above:
-/// what a cap leaves over stays empty, so this is the figure the empty space is measured against.
-let sessionCardCap: CGFloat = 480
-// BOTH ARE COPIES, AND A COPY IS A NUMBER FREE TO DRIFT. The board's views live in the app target
-// and this harness compiles the geometry alone, so the two constants are pinned to the lines they
-// were copied from instead - the same static read the other suites use for what they cannot
-// construct (tests/supervisor/footprinttrendchecks.swift). Either side changed alone, and this
-// fails rather than going on asserting arithmetic about a card that is no longer that wide.
-let boardSource = (try? String(contentsOfFile: "Tally/Views/SessionBoardView.swift",
+print("the sessions table lays out inside the panel's width")
+// THE SESSIONS PAGE IS A TABLE NOW, so the card width, its gutter, its cap and the flag that moved the
+// cap are gone with the cards; what is pinned instead are the figures the table's columns are laid out
+// from. The columns divide the width the page is given and never ask the surface for more.
+let tableSource = (try? String(contentsOfFile: "Tally/Views/SessionTableView.swift",
                                encoding: .utf8)) ?? ""
-let reorderSource = (try? String(contentsOfFile: "Tally/Views/SessionBoardReorder.swift",
-                                 encoding: .utf8)) ?? ""
-check(!boardSource.isEmpty && !reorderSource.isEmpty,
-      "the board's own sources are readable from this suite")
-check(boardSource.contains("static let compactCardWidth: CGFloat = \(Int(sessionCard))"),
-      "the card width here is the one the board lays its cards out at")
-check(reorderSource.contains("static let sessionCardGap: CGFloat = \(Int(sessionGap))"),
-      "…and the gutter here is the one the grid is spaced with")
-check(boardSource.contains("static let defaultSessionCardCap: CGFloat = \(Int(sessionCardCap))"),
-      "…and the cap here is the one a card is laid out up to")
-// THE CAP CAN BE MOVED FOR A LOOK, AND ONLY FOR A LOOK: the flag that judges two ceilings side by
-// side is gated on the demo data or a dev build, exactly as the capture flags that put a surface on
-// screen are, so a release instance somebody is using cannot be argued into another layout.
-check(boardSource.contains(#"UserDefaults.standard.double(forKey: "TallySessionCardCap")"#)
-        && boardSource.contains("guard DemoUsage.isActive || BuildVariant.isDev,"),
-      "…and the flag that overrides it for a capture is a demo or dev build's alone")
-func sessionGrid(width: CGFloat) -> CGFloat { width - 2 * PanelGeometry.contentPadding }
-/// What one session card comes out at: the grid's width, less the gutters, split between the cards,
-/// and then held between the narrowest it may be and the widest it is worth reading.
-func sessionCardWidth(panel: CGFloat, columns: Int, cap: CGFloat = sessionCardCap) -> CGFloat {
-    PanelGeometry.flexibleCardWidth(inGridOf: sessionGrid(width: panel), columns: columns,
-                                    gap: sessionGap, minimum: sessionCard, cap: cap)
-}
-/// How many columns the board lays out for a count (nil for auto) and a number of cards on it.
-func sessionColumns(_ chosen: Int?, cards: Int = 1, panel: CGFloat) -> Int {
-    PanelGeometry.boardColumns(chosen: chosen, cards: cards, in: sessionGrid(width: panel),
-                               minimum: sessionCard, gap: sessionGap)
-}
-check(sessionColumns(1, panel: PanelGeometry.listPanelWidth(columns: 1, rowWidth: listRowWidth))
-      == 1, "the reported case: one comfortable row wide, one session card across")
-check(sessionColumns(2, cards: 2,
-                     panel: PanelGeometry.listPanelWidth(columns: 2, rowWidth: listRowWidth))
-      == 2, "two list columns, two session cards")
-check(sessionColumns(1, panel: PanelGeometry.cardPanelWidth(columns: 1)) == 1,
-      "one card column, one session card")
-check(sessionColumns(2, cards: 2, panel: PanelGeometry.cardPanelWidth(columns: 2)) == 2,
-      "two card columns, two session cards")
-check(sessionColumns(4, cards: 4, panel: PanelGeometry.cardPanelWidth(columns: 4)) == 4,
-      "four card columns, four session cards")
-// AUTO ASKS FOR AS MANY COLUMNS AS THERE ARE CARDS, taken when the page is opened: a board of one
-// reads as one column of its own rather than a card squeezed into a fifth of a wide panel, and a
-// board of five uses every column the width can seat.
-check(sessionColumns(nil, cards: 1, panel: PanelGeometry.cardPanelWidth(columns: 4)) == 1,
-      "auto with one card on the board asks for one column")
-check(sessionColumns(nil, cards: 3, panel: PanelGeometry.cardPanelWidth(columns: 4)) == 3,
-      "…three cards, three columns")
-check(sessionColumns(nil, cards: 9, panel: PanelGeometry.cardPanelWidth(columns: 4)) == 5,
-      "…and nine cards take every column a 1108pt panel seats, which is five")
-check(sessionColumns(nil, cards: 0, panel: PanelGeometry.cardPanelWidth(columns: 2)) == 1,
-      "an empty board is still one column rather than none")
-// A COUNT THE WIDTH CANNOT SEAT STEPS DOWN rather than pushing the surface out: a page under auto
-// is living in the width another page decided, and a page with a width of its own has already had
-// that width bounded by the display before the grid inside it is laid out.
-check(sessionColumns(4, cards: 4, panel: PanelGeometry.cardPanelWidth(columns: 1)) == 1,
-      "four columns asked for in a one-column panel steps down to one")
-check(sessionColumns(3, cards: 3, panel: PanelGeometry.cardPanelWidth(columns: 2)) == 2,
-      "three in a two-column panel steps down to two")
-
-print("the sessions page lays its cards out on auto, inside the panel's one width")
+check(!tableSource.isEmpty, "the table's own source is readable from this suite")
+check(tableSource.contains("static let sessionNameMinimum: CGFloat = 96"),
+      "the project column never goes below 96pt")
+check(tableSource.contains("let inner = scrollContentWidth - 2 * PanelGeometry.contentPadding - 2 * TallyMetrics.cardPaddingH"),
+      "…and the columns are laid out from the width the surface gives the page, so a tab never asks for more")
+check(!tableSource.contains("popoverWidth") && !tableSource.contains("sizingOptions")
+        && !tableSource.contains("setContentSize") && !tableSource.contains("setFrame"),
+      "…and the table has no say in the surface's size")
+print("the sessions page keeps the panel at one width")
 // THE PANEL IS ONE WIDTH ON EVERY PAGE (Albert, 2026-08-17): the first answer to it made the panel take the width the
 // page in front asked for, so every tab switch resized the surface by 180pt and the header switch -
 // centred in that width - moved the very tab that had just been clicked. The invariant is back and
@@ -173,25 +112,6 @@ let storeSource = (try? String(contentsOfFile: "Tally/Stores/SettingsStore.swift
                                encoding: .utf8)) ?? ""
 let rootSource = (try? String(contentsOfFile: "Tally/Views/PopoverRootView.swift",
                               encoding: .utf8)) ?? ""
-// The widest board the geometry checks below cover. The board's column count is auto only
-// (B-4059): no setting offers an explicit one, so the grid asks for none.
-let maxSessionsColumns = 4
-check(reorderSource.contains("PanelGeometry.boardColumns(chosen: nil"),
-      "the grid lays the board out on auto alone")
-// AUTO'S COUNT IS TAKEN WHEN THE PAGE IS OPENED, not read live off the roster: the scan runs twice
-// a second, and a board that re-flowed as sessions came and went would move under the reader.
-// Counted over the SEATS rather than over the sessions, which is what the board now lays out:
-// a project running work no session accounts for takes a card of its own
-// (`SessionBoardGhosts.seats`), and a count blind to those would seat a column too few.
-check(boardSource.contains(".onAppear { sessionsAutoColumns = seats.isEmpty ? nil : seats.count }"),
-      "auto resolves its count as the board is opened")
-// …and from the first board that has cards on it. The roster scans on its own clock, so the first
-// frame of a new surface is an empty board: a count taken there froze auto at one column on a
-// machine running eight sessions (measured on the dev instance, 2026-08-18).
-check(boardSource.contains("if sessionsAutoColumns == nil, count > 0 { sessionsAutoColumns = count }"),
-      "…or at the first scan that has any, when the surface opened before the roster answered")
-check(reorderSource.contains("cards: sessionsAutoColumns ?? cards"),
-      "…and the grid lays out that frozen count rather than the live one")
 
 print("switching tabs never resizes the surface")
 /// The body of a declaration, sliced out by brace depth so an assertion can be about what THAT
@@ -249,106 +169,6 @@ func crossfadeAlignment(_ source: String) -> String? {
 check(crossfadeAlignment(rootSource) == "topLeading",
       "the pages are stacked against the leading edge, not centred")
 
-print("a chosen count is spent on the cards, inside the surface it is given")
-// WHAT THE COUNT BUYS NOW: at most that many columns, dividing up the room the surface offers, held
-// against the leading edge. So a chosen "1" is a card that takes the width it is given up to the
-// point a line stops being comfortable to read, and never a band across a four-column panel (the
-// complaint the count was added for), and the surface never moves either way.
-check(reorderSource.contains("func sessionsBoardWidth(columns: Int) -> CGFloat"),
-      "the board has a laid-out width of its own")
-check(reorderSource.contains("PanelGeometry.flexibleRunWidth(inGridOf: sessionsGridWidth"),
-      "…built from the flexible arithmetic this suite compiles")
-check(reorderSource.contains(
-        ".frame(maxWidth: sessionsBoardWidth(columns: columns), alignment: .leading)"),
-      "…applied to the grid as a cap, against the leading edge")
-// ONE READING OF THE COUNT PER PASS, which the cells and the run are both laid out from: two
-// readings are two chances for the grid and the width holding it to disagree about how many cards
-// are on the page.
-check(reorderSource.contains("let columns = sessionColumnCount(cards: cards.count)")
-        && reorderSource.contains("sessionGridItems(columns: columns)"),
-      "…and the count behind both is resolved once for the pass")
-/// The board's own width: its columns of cards and the gutters between them. The board's gutter
-/// rather than the account grid's, which is why the arithmetic takes one: the two are spaced
-/// differently.
-func boardWidth(panel: CGFloat, columns: Int, cap: CGFloat = sessionCardCap) -> CGFloat {
-    PanelGeometry.flexibleRunWidth(inGridOf: sessionGrid(width: panel), columns: columns,
-                                   gap: sessionGap, minimum: sessionCard, cap: cap)
-}
-/// What the board is actually laid out as, for a count (nil for auto) on a board of `cards`.
-func laidOutBoard(chosen: Int?, cards: Int = 4,
-                  panel: CGFloat, cap: CGFloat = sessionCardCap)
-    -> (columns: Int, width: CGFloat, card: CGFloat) {
-    let columns = sessionColumns(chosen, cards: cards, panel: panel)
-    return (columns, boardWidth(panel: panel, columns: columns, cap: cap),
-            sessionCardWidth(panel: panel, columns: columns, cap: cap))
-}
-
-// THE 2026-08-18 REPORT, AS ONE CELL: a list panel one comfortable row wide, the board set to one
-// column, and 217pt of nothing beside a card frozen at a width borrowed from the account ladder.
-// The card takes the room now. This is the assertion the old arithmetic fails.
-let reported = PanelGeometry.listPanelWidth(columns: 1, rowWidth: listRowWidth)
-check(laidOutBoard(chosen: 1, panel: reported).card, 480,
-      "588pt panel, one column: the card is the width it is given up to the cap, not 263")
-check(laidOutBoard(chosen: 1, panel: reported).width, 480,
-      "…and the board stops at the cap, 84pt left to the surface")
-// AND THE OTHER END OF THE SAME ARITHMETIC, which is the 2026-08-17 complaint: a lone card must not
-// stretch across a wide panel. 834pt offers 810pt of grid and the card stops at the cap.
-check(laidOutBoard(chosen: 1, panel: PanelGeometry.cardPanelWidth(columns: 3)).card, sessionCardCap,
-      "834pt panel, one column: the card stops at the cap rather than becoming a band")
-check(laidOutBoard(chosen: 1, panel: PanelGeometry.cardPanelWidth(columns: 4)).card, sessionCardCap,
-      "…and the widest panel changes nothing about that")
-// The cap is one constant, and moving it moves the card: the demo builds that judge it on screen
-// pass another number through the same arithmetic (`-TallySessionCardCap`).
-check(laidOutBoard(chosen: 1, panel: reported, cap: 356).card, 356,
-      "a capture asking for a 356pt cap gets a 356pt card in that same panel")
-check(laidOutBoard(chosen: 1, panel: reported, cap: 356).width, 356,
-      "…and a board that leaves the remaining 208pt to the surface")
-// The two-column readings the same panels produce.
-check(laidOutBoard(chosen: 2, panel: reported).card, 278,
-      "588pt panel, two columns: two 278pt cards")
-check(laidOutBoard(chosen: 2, panel: PanelGeometry.cardPanelWidth(columns: 2)).card, 264,
-      "560pt panel, two columns: two 264pt cards")
-check(laidOutBoard(chosen: 1, panel: PanelGeometry.cardPanelWidth(columns: 2)).card, sessionCardCap,
-      "…and one column there is a card at the cap, 56pt short of the grid")
-// The narrow direction, where the count cannot be kept: the board lays out the one column that
-// fits, and the picker says "up to" rather than promising the two it cannot seat.
-check(laidOutBoard(chosen: 2, panel: PanelGeometry.cardPanelWidth(columns: 1)).columns == 1,
-      "380pt panel, two asked for: one column, because two do not fit")
-check(laidOutBoard(chosen: 2, panel: PanelGeometry.cardPanelWidth(columns: 1)).card, 356,
-      "…laid out at the whole 356pt grid rather than at 263")
-
-// EVERY COUNT IN EVERY PANEL EITHER DENSITY PRODUCES, auto included: the board fits inside the
-// panel, the count inside it is the one that was asked for or less, and a card is never squeezed
-// below the width the board's arithmetic is built on nor stretched past the cap.
-let panels = [PanelGeometry.cardPanelWidth(columns: 1), PanelGeometry.cardPanelWidth(columns: 2),
-              PanelGeometry.cardPanelWidth(columns: 3), PanelGeometry.cardPanelWidth(columns: 4),
-              PanelGeometry.listPanelWidth(columns: 1, rowWidth: listRowWidth),
-              PanelGeometry.listPanelWidth(columns: 2, rowWidth: listRowWidth),
-              PanelGeometry.listPanelWidth(columns: 3, rowWidth: listRowWidth)]
-for panel in panels {
-    for cards in [0, 1, 2, 3, 5, 9] {
-        for chosen in [nil] + (1 ... maxSessionsColumns).map(Optional.init) {
-            let board = laidOutBoard(chosen: chosen, cards: cards, panel: panel)
-            let asked = chosen ?? max(1, cards)
-            check(board.columns <= asked && board.columns >= 1
-                    && board.width <= sessionGrid(width: panel)
-                    && board.card >= sessionCard && board.card <= sessionCardCap,
-                  "\(Int(panel))pt panel, \(cards) cards, \(chosen.map(String.init) ?? "auto") "
-                    + "-> \(board.columns) column(s) of \(board.card)pt")
-        }
-    }
-}
-// The run is exactly its cards and its gutters, which is what makes the flexible cells inside the
-// frame come out at the card width asserted above rather than at some share of a wider box.
-for panel in panels {
-    for columns in 1 ... 4 {
-        check(boardWidth(panel: panel, columns: columns),
-              CGFloat(columns) * sessionCardWidth(panel: panel, columns: columns)
-                + CGFloat(columns - 1) * sessionGap,
-              "\(Int(panel))pt panel, \(columns) columns: the run is its cards and its gutters")
-    }
-}
-
 print("the panel offers no layout choice")
 // B-4059: the panel is always the Detailed one with an automatic column count, so neither surface
 // has a density or column control and the catalogue carries none of their words.
@@ -396,23 +216,10 @@ for display in displays {
         check(PanelGeometry.listPanelWidth(columns: columns, rowWidth: listRowWidth) <= usable,
               "\(Int(display))pt display, \(chosen) list columns -> \(columns) fits")
     }
-    // The sessions page is bounded by the same reading, and by way of the same panel: it has no
-    // width of its own to bound, so what is checked here is that the board laid out inside every
-    // panel this display allows still fits it, at cards never below the width the board's
-    // arithmetic is built on.
-    let widest = PanelGeometry.cardPanelWidth(
-        columns: PanelGeometry.seated(4, columnWidth: PanelGeometry.cardColumnWidth, in: usable))
-    for chosen in 1 ... maxSessionsColumns {
-        let board = laidOutBoard(chosen: chosen, panel: widest)
-        check(widest <= usable && board.width <= sessionGrid(width: widest)
-                && board.columns <= chosen && board.card >= sessionCard
-                && board.card <= sessionCardCap,
-              "\(Int(display))pt display, \(chosen) session columns -> \(Int(board.width))pt of board in \(Int(widest))pt")
-    }
 }
 
 checkMeterColumns()
-checkWeeklyRight()
+checkWeeklyLeading()
 
 if failures == 0 {
     print("\nall panel width assertions passed")

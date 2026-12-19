@@ -47,8 +47,11 @@ let nativeModelStdoutOpening = "<local-command-stdout>"
 ///
 /// Anything else answers nil rather than a guess, which the caller reads as "leave the effort axis
 /// where it is" - the same thing `tally model <model>` with no effort means.
+///
+/// Claude Code 2.1.325 and later wrap the level in backticks (``... for this session only with `high`
+/// effort``), so they are removed before matching, the same way `SessionModelPick` reads the receipt.
 func nativeModelEffort(inStdout text: String, efforts: [String] = claudeEffortNames()) -> String? {
-    let plain = strippingANSI(text)
+    let plain = strippingANSI(text).replacingOccurrences(of: "`", with: "")
     return efforts.first { plain.lowercased().contains("with \($0.lowercased()) effort") }
 }
 

@@ -138,7 +138,7 @@ enum WelcomeFlow {
         case "installing", "installing-details": return .installing(providerID: "claude")
         case "install-failed": return .installFailed(providerID: "claude")
         case "signing-in", "signing-in-waiting", "signing-in-installed": return .signingIn(providerID: "claude")
-        case "success": return .success
+        case "success", "success-offpath": return .success
         case "failed": return .failed(providerID: "claude", reason: .timedOut)
         default: return nil
         }
@@ -177,12 +177,13 @@ enum WelcomeFlow {
         failure: .unreachable,
         lastLine: "Failed to get a valid version from downloads.claude.ai (got unexpected content).")
 
-    /// The path guidance a held preview adds to its screen (B-3745): `signin-offpath` shows the
-    /// card for a CLI Terminal cannot find, `needs-claude-notfound` the card after "Check again"
-    /// found nothing. Every other name shows neither.
+    /// The path guidance a held preview adds to its screen (B-3745, B-4829): `signin-offpath` shows
+    /// the sign-in page without its "Found in" line, `success-offpath` the block for a CLI Terminal
+    /// cannot find on the success page, `needs-claude-notfound` the card
+    /// after "Check again" found nothing. Every other name shows neither.
     static func previewPathState(named name: String?) -> (offPath: Bool, notFound: Bool) {
         switch name?.lowercased() {
-        case "signin-offpath": return (true, false)
+        case "signin-offpath", "success-offpath": return (true, false)
         case "needs-claude-notfound": return (false, true)
         default: return (false, false)
         }

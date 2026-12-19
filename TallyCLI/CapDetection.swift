@@ -27,6 +27,7 @@ func observeCapHit(pendingCap: inout PendingCapRecovery?,
                    quarantine: inout [String: (model: String?, until: Date)],
                    watcher: inout TranscriptWatcher, account: Snapshot.Account,
                    primaryModel: String?, now: Date = Date(),
+                   quarantineIn: URL = quarantineDir,
                    snapshotAccounts: () -> [Snapshot.Account] = { loadSnapshot().0?.accounts ?? [] }) {
     // The scan also refreshes the model-degradation signal the rescue and fallback blocks read, so
     // it runs on every tick rather than only while a cap is possible.
@@ -50,13 +51,20 @@ func observeCapHit(pendingCap: inout PendingCapRecovery?,
     // session moved from Claude 5 to Claude 2 and the status line went on saying "no account with
     // quota to spare", 2026-08-06) and a clear that has to be remembered at each of them is a clear
     // that will be forgotten at the next one.
+    //
+    // THE ASSISTANT TURN COUNTS ONLY FROM A FILE KNOWN TO BE THIS SESSION'S (`cap`): a sibling's reply in
+    // a guessed file says nothing about this window's wall, the same as its cap line says nothing.
+    let mine = watcher.sessionID(for: "cap") != nil
     if let pending = pendingCap,
        pending.cappedAccountID != account.id
-           || watcher.lastMainChainEventAt.map({ $0 > pending.cappedAt }) == true
+           || (mine && watcher.lastMainChainEventAt.map({ $0 > pending.cappedAt }) == true)
            || capRecoveredByReset(pending, now: now) {
         pendingCap = nil
     }
-    guard sawCap, pendingCap == nil else { return }
+    // A cap is this account's only when the file it was read in is this window's: raising a recovery
+    // and quarantining the account for every other session is a write on the strength of that. The
+    // scan already declines to read one in a guessed file; this refuses it again at the write.
+    guard sawCap, mine, pendingCap == nil else { return }
     // The cap's own instant, not the moment this 2s poll noticed it. The recovery boundary is
     // measured against this once and never recomputed, so the poll delay would otherwise be enough
     // to read a reset landing inside it as a stale stamp and strand the session with no reset path
@@ -78,7 +86,12 @@ func observeCapHit(pendingCap: inout PendingCapRecovery?,
     // blocked.
     let until = now.addingTimeInterval(capQuarantineTTL)
     quarantine[account.id] = (model: primaryModel, until: until)
-    quarantineAccount(account.id, model: primaryModel, until: until)
+    quarantineAccount(account.id, model: primaryModel, until: until, dir: quarantineIn)
+}
+
+/// The handoff.log line for a wall the scan left unread because nobody vouched for the file it is in.
+func capWithheldLine(pid: String, account: String, cwd: String, now: Date = Date()) -> String {
+    "\(ISO8601DateFormatter().string(from: now)) pid=\(pid) cap=withheld account=\(account) cwd=\(cwd)\n"
 }
 
 // MARK: - Answering a cap without leaving the account
@@ -380,6 +393,12 @@ func applyCapHandoff(plan: inout RelaunchPlan?, pendingCap: inout PendingCapReco
     guard action == .handoff, let target else {
         // The reason rides in the badge (the child keeps running, so nothing may be printed over
         // it); it is held here so the badge only changes when it changes.
+        if action == .waitNoTarget, pending.reason != action.waitingNote {
+            emitAutomationEvent("provider.exhausted", fields: [
+                "provider": providerID, "session": String(getpid()), "reason": "exhausted",
+                "cycle": pending.recoveryResetsAt.map { String(Int($0.timeIntervalSince1970)) } ?? ""
+            ])
+        }
         if let note = action.waitingNote { pending.reason = note }
         pending.nextRetry = now.addingTimeInterval(capRetryBackoff)
         pendingCap = pending
@@ -388,48 +407,4 @@ func applyCapHandoff(plan: inout RelaunchPlan?, pendingCap: inout PendingCapReco
     warn("cap hit → handing off to \(target.label) (\(pickReason(target, primaryModel: primary)))")
     // Own the account move; a follow adoption later in the tick folds its pair into this plan.
     plan = RelaunchPlan(target: target, reason: "cap", countsFuse: true)
-}
-
-/// The account a CAP handoff moves to. Prefers a sibling with a full runway (every counted window
-/// above the running-low line the knock uses, `quotaKnockPercent`), and only when none has one falls
-/// back to the shared chooser and its nearly-dry gate. A cap handoff already costs a restart;
-/// landing on an account its own knock calls running low three seconds later buys the next wall and
-/// the next restart (2026-09-26: moved to 7% weekly while a 100% sibling was idle).
-/// When nobody is even nearly-dry comfortable, the thin field is spent down rather than waited on
-/// (`capLastResortPick`): a session sitting on "no account with quota to spare" while `tally claude`
-/// launches fine wastes every sibling's remainder (B-5634, 2026-10-05).
-/// Cap only: rebalance, turn boundary and window repick keep `capHandoffTarget` as it is.
-func capHandoffPick(_ candidates: [Snapshot.Account], primaryModel: String?,
-                    reserves: AccountReserves, now: Date) -> Snapshot.Account? {
-    let roomy = requiringRunway(candidates, floor: quotaKnockPercent, primaryModel: primaryModel,
-                                reserves: reserves, now: now)
-    return capHandoffTarget(roomy, primaryModel: primaryModel, reserves: reserves, now: now)
-        ?? capHandoffTarget(candidates, primaryModel: primaryModel, reserves: reserves, now: now)
-        ?? capLastResortPick(candidates, primaryModel: primaryModel, reserves: reserves, now: now)
-}
-
-/// The cap's last tier: every candidate is thin, so the session will drain whichever it lands on and
-/// cap again onto the next. In that sequence the order decides waste, and earliest weekly reset
-/// first loses the least (a remainder that resets before it is reached is gone). Ties fall to
-/// `smartScore`, the launch ranking, which already weighs every counted window by hours to reset.
-///
-/// Two filters: the reserve, never dropped here (a launch may spend into one, a move may not,
-/// B-1213); and the 5h window, which must be above the nearly-dry line (a refill inside the grace
-/// counts as full). A 5h window at 2% would cap the session within minutes for a restart's cost, so
-/// it is skipped and comes back once that window resets. `candidates` are already `eligible`, so
-/// any account with a window at 0 is not here: an empty answer means wait.
-func capLastResortPick(_ candidates: [Snapshot.Account], primaryModel: String?,
-                       reserves: AccountReserves, now: Date) -> Snapshot.Account? {
-    let pool = aboveReserve(candidates, primaryModel: primaryModel, reserves: reserves, now: now)
-        .filter { account in
-            account.sessionRemaining.map {
-                effectiveRemaining(ComfortWindow(remaining: $0, resetsAt: account.sessionResetsAt),
-                                   now: now) > nearlyDryPercent
-            } ?? true
-        }
-    func key(_ account: Snapshot.Account) -> (Date, Double) {
-        (account.weeklyResetsAt ?? .distantFuture,
-         -smartScore(account, primaryModel: primaryModel, now: now))
-    }
-    return pool.min { key($0) < key($1) }
 }

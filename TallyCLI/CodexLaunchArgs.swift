@@ -16,17 +16,10 @@ import Foundation
 // --help` output at all, and neither does `--yolo`, which is the bypass flag under a second name.
 // Those came from `codex completion bash`, whose word list is generated from the parser itself.
 
-/// The options whose VALUE is the next word. Used to walk an argument vector looking for its first
-/// POSITIONAL: without this, `-m gpt-5.6-sol` reads as a flag followed by codex's prompt.
-///
-/// Only the SEPARATED spelling is here. clap takes three spellings of one option (`-s v`,
-/// `--sandbox=v`, `-sv`) and the other two carry their value inside the token, so nothing follows
-/// them to skip.
-let codexValueTakingOptions: Set<String> = [
-    "-c", "--config", "--enable", "--disable", "--remote", "--remote-auth-token-env",
-    "-i", "--image", "-m", "--model", "--local-provider", "-p", "--profile",
-    "-s", "--sandbox", "-C", "--cd", "--add-dir", "-a", "--ask-for-approval",
-]
+// The typed arguments are READ by one parser in Rust (rust/crates/claude-state/src/codex/launch_args.rs,
+// `codexLaunchArgs(args:)` here): which options take a value and in which spellings, the variadic
+// `-i`, the bare `--`, a value that is itself a flag. The tables below are the part that is a fact
+// about a VERSION of the CLI (its subcommand names) and the launch policy built on the reading.
 
 /// Every word codex matches as a SUBCOMMAND rather than as the start of a prompt, its aliases
 /// included (`e` for exec, `a` for apply). Anything not in here is the prompt, and a launch whose
@@ -59,54 +52,10 @@ let codexSubcommandsTakingSessionFlags: Set<String> = [
 // workspace-write the Settings row says it applied. So that half is said as a config override
 // instead, which every subcommand takes because `-c` is clap's global option.
 
-/// The KEY and VALUE of a `-c key=value` override, in the spellings TOML allows for them. codex
-/// splits the argument on its first `=` and parses the rest as TOML, so the space around the `=` is
-/// TOML's to ignore and the quotes around a string are the string's delimiter rather than part of
-/// its contents: `-c 'sandbox_mode = "read-only"'` is the same override as
-/// `-c sandbox_mode=read-only`, and it really lands - `codex doctor` reports `approval policy Never`
-/// for the spaced spelling of the approval key against a baseline of `OnRequest`.
-///
-/// A wrapping pair of quotes is stripped from the key as well, even though 0.153.4 does NOT honour
-/// one: `-c '"approval_policy"="never"'` parses, changes nothing, and leaves doctor reporting
-/// `OnRequest`. Reading it as an override anyway is the safe direction - the launch stands down and
-/// codex's own configuration decides, rather than Tally appending a bypass behind something the
-/// user plainly meant as a restriction - and it is already right for a codex that starts honouring
-/// it.
-func codexConfigOverride(_ override: String) -> (key: String, value: String)? {
-    // `-c=key=value` is the attached spelling with clap's optional `=` in front of it.
-    let bare = override.hasPrefix("=") ? String(override.dropFirst()) : override
-    guard let split = bare.firstIndex(of: "=") else { return nil }
-    let key = codexTOMLScalar(String(bare[..<split]))
-    guard !key.isEmpty else { return nil }
-    return (key, codexTOMLScalar(String(bare[bare.index(after: split)...])))
-}
-
-/// One TOML scalar as codex reads it: the space around it is the parser's to ignore, and a wrapping
-/// pair of quotes delimits a string rather than belonging to it.
-func codexTOMLScalar(_ text: String) -> String {
-    let trimmed = text.trimmingCharacters(in: .whitespaces)
-    guard trimmed.count > 1, let quote = trimmed.first, quote == "\"" || quote == "'",
-          trimmed.hasSuffix(String(quote)) else { return trimmed }
-    return String(trimmed.dropFirst().dropLast())
-}
-
 /// Every `-c`/`--config` override this launch typed, in any of the three spellings clap takes for
-/// the option itself: separated (`-c key=v`), joined (`--config=key=v`) and attached (`-ckey=v`,
-/// `-c=key=v`).
+/// the option (separated, joined, attached), keys and values read as TOML scalars.
 func codexTypedConfigOverrides(_ typed: [String]) -> [(key: String, value: String)] {
-    var overrides: [(key: String, value: String)] = []
-    for (index, token) in typed.enumerated() {
-        var override: String?
-        if token == "-c" || token == "--config" {
-            override = index + 1 < typed.count ? typed[index + 1] : nil
-        } else if token.hasPrefix("--config=") {
-            override = String(token.dropFirst("--config=".count))
-        } else if !token.hasPrefix("--"), token.hasPrefix("-c"), token.count > 2 {
-            override = String(token.dropFirst(2))
-        }
-        if let override, let pair = codexConfigOverride(override) { overrides.append(pair) }
-    }
-    return overrides
+    codexLaunchArgs(args: typed).overrides.map { ($0.key, $0.value) }
 }
 
 /// Whether the launch typed a `-c`/`--config` override for one of `keys`.
@@ -146,88 +95,17 @@ struct CodexModelChoice {
 /// banner: `-m gpt-6-astra -c 'model="gpt-5.6-sol"'` comes up `model: gpt-6-astra`. Which is why
 /// the override is read first and the flags after it.
 func codexModelChoice(_ typed: [String]) -> CodexModelChoice {
-    var choice = CodexModelChoice()
-    if let override = codexTypedConfigOverrides(typed).last(where: { $0.key == "model" }) {
-        choice.named = true
-        choice.value = override.value.isEmpty ? nil : override.value
-    }
-    for (index, token) in typed.enumerated() {
-        if token == "-m" || token == "--model" {
-            // A value that is itself a flag is not a model. Measured 2026-08-06 on the claude half
-            // of this: a dangling flag suppresses the injection (the axis was typed) and the NEXT
-            // injection lands right behind it, so a plain read hands back the following flag's name
-            // as the model this launch runs.
-            let following = index + 1 < typed.count ? typed[index + 1] : nil
-            choice.named = true
-            choice.value = (following?.hasPrefix("-") ?? true) ? nil : following
-        } else if token.hasPrefix("--model=") {
-            choice.named = true
-            let value = String(token.dropFirst("--model=".count))
-            choice.value = value.isEmpty ? nil : value
-        } else if !token.hasPrefix("--"), token.hasPrefix("-m"), token.count > 2 {
-            // Joined (`-m=x`) and attached (`-mx`). The value is INSIDE the token here, so a dash
-            // at the front of it is part of the name rather than the next option.
-            choice.named = true
-            let value = token.dropFirst(token.hasPrefix("-m=") ? 3 : 2)
-            choice.value = value.isEmpty ? nil : String(value)
-        }
-    }
-    return choice
+    let launch = codexLaunchArgs(args: typed)
+    return CodexModelChoice(named: launch.modelNamed, value: launch.model)
 }
-
-/// The second name for `--dangerously-bypass-approvals-and-sandbox`, absent from `codex --help` and
-/// bound to the same argument. Injecting behind it does not merely double a flag: clap refuses the
-/// argument twice and the launch exits 2.
-let codexBypassSpellings: Set<String> = ["--dangerously-bypass-approvals-and-sandbox", "--yolo"]
-
-/// The options that STATE a permission, each in both the names codex's parser answers to. ONE row
-/// per option rather than a list of short names beside a list of long ones: a fourth permission
-/// option added to codex is a row here, and cannot be half-added by being remembered in one list
-/// and forgotten in the other. Read by `codexTypedPermission`, which is where the spellings of a
-/// single name are unpacked.
-let codexPermissionOptions: [(short: String, long: String)] = [
-    ("-s", "--sandbox"), ("-a", "--ask-for-approval"), ("-p", "--profile"),
-]
 
 /// The first word of `typed` that is neither an option nor an option's value: codex's subcommand
 /// when the launch names one, the first word of the prompt when it does not, nil when the launch is
-/// all flags.
-///
-/// `typed` is the OPTIONS half of a vector (`optionsOnly`), because past a bare `--` the same word
-/// is something the user wrote rather than something they asked for.
+/// all flags. `typed` is the OPTIONS half of a vector (`optionsOnly`), because past a bare `--` the
+/// same word is something the user wrote rather than something they asked for.
 func codexFirstPositional(_ typed: [String]) -> String? {
-    var index = 0
-    while index < typed.count {
-        let token = typed[index]
-        guard codexReadsAsOption(token) else { return token }
-        index += 1
-        if codexVariadicOptions.contains(token) {
-            // Every word up to the next option is one of this option's values.
-            while index < typed.count, !codexReadsAsOption(typed[index]) { index += 1 }
-        } else if codexValueTakingOptions.contains(token) {
-            index += 1
-        }
-    }
-    return nil
+    codexLaunchArgs(args: typed).firstPositional
 }
-
-/// The options whose separated spelling takes MORE THAN ONE value: every word after them is a value
-/// until the next word clap reads as an option. `-i, --image <FILE>...` is the only one codex
-/// 0.153.4 declares, and skipping just one of its values misread what a launch RUNS: measured,
-/// `codex -i a.png doctor` starts the interactive session with two images (exit 1,
-/// `Error: stdin is not a terminal`) while `codex -i a.png -s read-only doctor` prints
-/// `Codex Doctor v0.153.4`, so the word after a lone image is another image and the word after an
-/// option is the subcommand.
-///
-/// SEPARATED only, for the same reason as `codexValueTakingOptions`: the joined and attached
-/// spellings carry exactly one value inside the token, measured - `codex --image=a.png doctor` and
-/// `codex -ia.png doctor` both run the doctor.
-let codexVariadicOptions: Set<String> = ["-i", "--image"]
-
-/// Whether clap reads this word as an option rather than as somebody's value. A lone "-" is codex's
-/// "read the prompt from stdin" and belongs to whatever is collecting values: measured,
-/// `codex -i a.png - doctor` is still the interactive session.
-func codexReadsAsOption(_ token: String) -> Bool { token.hasPrefix("-") && token != "-" }
 
 /// The subcommand this launch runs, or nil when it runs the interactive session.
 func codexSubcommand(_ typed: [String]) -> String? {
@@ -258,21 +136,7 @@ func codexSubcommand(_ typed: [String]) -> String? {
 /// declaring read-only comes up `danger-full-access` once the bypass flag is injected behind it -
 /// so naming one is a permission choice, even though the choice is not in the argument vector.
 func codexTypedPermission(_ typed: [String]) -> Bool {
-    if codexTypedConfigOverride(typed, keys: ["sandbox_mode", "approval_policy"]) { return true }
-    return typed.contains { token in
-        if token == "--approve-for-me" || codexBypassSpellings.contains(token) { return true }
-        return codexPermissionOptions.contains { option in
-            // The long name is the whole token or carries a joined value; EVERY short spelling
-            // begins with the short name and nothing else does, separated (`-s read-only`), joined
-            // (`-s=read-only`) and attached (`-sread-only`) alike. Split on the double dash so
-            // `--add-dir` cannot read as an `-a` carrying "dd-dir", and matched case-sensitively so
-            // `-C` (the working root) is not `-c`.
-            if token.hasPrefix("--") {
-                return token == option.long || token.hasPrefix(option.long + "=")
-            }
-            return token.hasPrefix(option.short)
-        }
-    }
+    codexLaunchArgs(args: typed).permissionTyped
 }
 
 /// codex's half of `applyLaunchDefaults`: the permission mode, the model and the effort, said in
@@ -300,7 +164,15 @@ func codexTypedPermission(_ typed: [String]) -> Bool {
 /// `tally codex review` runs the model the project declared rather than codex's own default; and
 /// the effort, which only ever had that second spelling, stops where an APPENDED `-c` is not
 /// codex's to read (`codexSubcommandsRejectingAppendedConfig`).
-func applyCodexLaunchDefaults(_ args: [String], policy: LaunchPolicy) -> [String] {
+///
+/// A stored family word (`sol`) is turned into the newest slug of that family HERE, at the moment
+/// the window opens and nowhere earlier: Settings, the project file, a reopen and a resume all
+/// arrive at this one function, so none of them needs its own copy of the "newest" rule. When the
+/// family cannot be resolved nothing is injected for the model (codex then picks its own default,
+/// which is honest; a family word is not a model id codex accepts) and `onUnresolved` is told why.
+func applyCodexLaunchDefaults(_ args: [String], policy: LaunchPolicy,
+                              catalog: () -> CodexCatalogRead = codexCatalogSource,
+                              onUnresolved: (String) -> Void = { warn($0) }) -> [String] {
     var next = args
     let typed = optionsOnly(args)
     let subcommand = codexSubcommand(typed)
@@ -322,11 +194,18 @@ func applyCodexLaunchDefaults(_ args: [String], policy: LaunchPolicy) -> [String
     // the spelling that made this worth saying twice: `codex review -m gpt-5.6-sol` is
     // `error: unexpected argument '-m' found` while `codex review -c 'model="gpt-5.6-sol"'` exits
     // 0, and `codex exec -c 'model="gpt-5.6-sol"'` comes up `model: gpt-5.6-sol` on its own banner.
-    if let model = policy.model, !codexModelChoice(typed).named {
-        if takesSessionFlags {
-            next = injectingOptions(next, ["-m", model])
-        } else if takesAppendedConfig {
-            next = injectingOptions(next, ["-c", "model=\"\(model)\""])
+    if let stored = policy.model, !codexModelChoice(typed).named {
+        let model: String?
+        switch resolveCodexModel(stored, catalog: isCodexModelFamily(stored) ? catalog() : .unavailable(.notFound)) {
+        case .concrete(let slug), .resolved(_, let slug, _, _): model = slug
+        case .unresolved(_, let reason): onUnresolved(reason); model = nil   // no model injected; the effort still goes in
+        }
+        if let model {
+            if takesSessionFlags {
+                next = injectingOptions(next, ["-m", model])
+            } else if takesAppendedConfig {
+                next = injectingOptions(next, ["-c", "model=\"\(model)\""])
+            }
         }
     }
     if let effort = policy.effort, takesAppendedConfig,
@@ -364,3 +243,22 @@ func applyCodexLaunchDefaults(_ args: [String], policy: LaunchPolicy) -> [String
 /// Keyed on the TOP-LEVEL name even though two of the three only swallow at a nested one, because
 /// standing down costs these three nothing: none of them runs a model or spends any reasoning.
 let codexSubcommandsRejectingAppendedConfig: Set<String> = ["help", "sandbox", "execpolicy"]
+
+/// What a launch reads Codex's model list through. A variable so that a test harness can hand the
+/// injection a fixture list instead of this machine's `~/.codex` (the same seam `warnTee` and
+/// `snapshotAppRunning` are); nothing in the product reassigns it.
+nonisolated(unsafe) var codexCatalogSource: () -> CodexCatalogRead = { readCodexCatalog(homes: codexCatalogHomes()) }
+
+/// Where the model list may live for a launch whose account is not yet chosen (the launch defaults
+/// are applied before the account pick): `CODEX_HOME`, the default `~/.codex`, and every Codex
+/// account home the snapshot knows. `readCodexCatalog` takes the list fetched most recently, so the
+/// order only breaks ties.
+func codexCatalogHomes() -> [String] {
+    var homes: [String] = []
+    if let env = ProcessInfo.processInfo.environment["CODEX_HOME"], !env.isEmpty { homes.append(env) }
+    homes.append(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex").path)
+    if case .loaded(let snapshot, _) = readSnapshot() {
+        homes += snapshot.accounts.filter { $0.provider == "codex" }.compactMap(\.launchHome)
+    }
+    return homes
+}

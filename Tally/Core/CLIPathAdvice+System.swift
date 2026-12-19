@@ -11,6 +11,20 @@ extension CLIPathAdvice {
                       isRunnable: { FileManager.default.isExecutableFile(atPath: $0) })
     }
 
+    /// What to tell a user whose Terminal cannot find `providerID`'s CLI although Tally did; nil when it
+    /// can, or when that cannot be told (the login PATH is not read yet).
+    static func advice(_ providerID: String) -> PathAdvice? {
+        guard let executable = ProviderCLI.resolved(providerID, devOverrideKey: "TallyRenewLoginCLI"),
+              terminalFinds(providerID, executable: executable) == false else { return nil }
+        let home = CLISearchPath.shared.home
+        let directory = (executable as NSString).deletingLastPathComponent
+        let shell = (CLISearchPath.shared.loginShell as NSString).lastPathComponent
+        return PathAdvice(
+            directory: display(directory, home: home), cliName: providerID,
+            fixCommand: fixCommand(directory: directory, home: home, shell: shell),
+            fullPath: commandWord(cli: providerID, executable: executable, terminalFinds: false, home: home))
+    }
+
     /// The word to type for `providerID`'s CLI in a command the user copies.
     static func cliWord(_ providerID: String) -> String {
         let executable = ProviderCLI.resolved(providerID, devOverrideKey: "TallyRenewLoginCLI")

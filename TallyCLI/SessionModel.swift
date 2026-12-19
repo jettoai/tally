@@ -130,13 +130,31 @@ func adoptNativeModelChoice(state: inout SessionModelState, follow: inout Follow
     // destroyed by pinning the fallback instead. A third model later in the same chunk changes
     // nothing here: it is not the reply to that prompt, so it is never the confirmation.
     let observed = settled
-    let movedModel = !modelsAgree(primaryModel, observed) && !modelsAgree(state.pin.model, observed)
+    let at = commandAt.timeIntervalSince1970
     let chosenEffort = watcher.lastModelCommandEffort
     let runningEffort = state.pin.effort ?? flagValue(launchArgs, "--effort")
-    let movedEffort = chosenEffort.map { $0.lowercased() != runningEffort?.lowercased() } ?? false
-    guard movedModel || movedEffort else { return false }
-    if movedModel { state.pin.model = observed; state.gap.noteDeclarationAdopted() }
-    if movedEffort { state.pin.effort = chosenEffort }
+    // WHAT THE COMMAND SAYS ABOUT EACH AXIS (B-6067), nil where it says nothing a pin has to record.
+    // A re-pick of the pinned value keeps the pin's own spelling and is still the later instruction.
+    let saysModel: String? = modelsAgree(state.pin.model, observed) ? state.pin.model
+        : (modelsAgree(primaryModel, observed) ? nil : observed)
+    let saysEffort: String? = chosenEffort.flatMap { chosen in
+        state.pin.effort?.lowercased() == chosen.lowercased() ? state.pin.effort
+            : (chosen.lowercased() == runningEffort?.lowercased() ? nil : chosen)
+    }
+    // `take` is the only writer: a command older than the axis's own instruction is void for that axis
+    // (value, source and time stay), so a late-confirmed `/model` can neither overwrite a newer
+    // `tally model` nor borrow its time. The command is a person's, so what it takes is explicit.
+    let before = state.pin
+    var stale = false
+    if let saysModel, !state.pin.take(.model, saysModel, at: at) { stale = true }
+    if let saysEffort, !state.pin.take(.effort, saysEffort, at: at) { stale = true }
+    if stale {
+        appendHandoffLine(sessionModelStaleLine(sessionID: watcher.file?.deletingPathExtension()
+            .lastPathComponent, now: now), to: log)
+    }
+    let movedModel = state.pin.model != before.model
+    guard movedModel || state.pin.effort != before.effort else { return false }
+    if movedModel { state.gap.noteDeclarationAdopted() }
     follow.adopt(model: state.pin.model ?? flagValue(launchArgs, "--model"),
                  effort: state.pin.effort ?? flagValue(launchArgs, "--effort"))
     state.gap.spendDeclaration()
@@ -179,6 +197,13 @@ func sessionModelAdoptionLine(pair: String, sessionID: String?, now: Date) -> St
     let sid = sessionID.map { String($0.prefix(8)) } ?? "unknown"
     return "\(ISO8601DateFormatter().string(from: now)) session=\(sid) model-pin=adopted "
         + "pair=\(pair) source=/model\n"
+}
+
+/// The audit line for a `/model` confirmed AFTER a newer instruction already set the pin: it was
+/// ignored for the axis it would have moved (grep `model-pin=stale-ignored`).
+func sessionModelStaleLine(sessionID: String?, now: Date) -> String {
+    "\(ISO8601DateFormatter().string(from: now)) session=\(sessionID.map { String($0.prefix(8)) } ?? "unknown") "
+        + "model-pin=stale-ignored source=/model\n"
 }
 
 func logSessionModelAdoption(pair: String, sessionID: String?, now: Date,
@@ -230,7 +255,8 @@ func applySessionModel(plan: inout TickPlan, state: inout SessionModelState,
     // (`applySwitchRequest`, SessionSwitch.swift). Both halves are closed together rather than
     // leaving the identical hole one file away: `/tally` after a `/clear` is answered by the
     // same prompt hook, writes no turn either, and hung in exactly the same way.
-    adoptRequestedTranscript(request.transcriptID, watcher: &watcher, sessionKey: state.sessionKey)
+    adoptRequestedTranscript(request.transcriptID, watcher: &watcher, sessionKey: state.sessionKey,
+                             requestedAt: Date(timeIntervalSince1970: Double(request.epoch) / 1000))
     let pair = sessionModelPair(request, policy: policy, launchArgs: launchArgs)
 
     /// Everything a served request owes whether or not it relaunches: the pin, the consumed stamp,
@@ -276,7 +302,7 @@ func applySessionModel(plan: inout TickPlan, state: inout SessionModelState,
     // components for exactly that (`applySwitchRequest`, SessionSwitch.swift). `watcher.file` is
     // only meaningful after `isQuiet` has run its locate, hence the order.
     let transcriptQuiet = watcher.isQuiet(manualMoveIdleSeconds)
-    let hasTranscript = watcher.file != nil
+    let hasTranscript = watcher.hasOwnTranscript
     let keyboardQuiet = keyboardIdle(manualMoveIdleSeconds)
     guard reloadQuiet(transcriptQuiet: transcriptQuiet, hasTranscript: hasTranscript,
                       childAge: childAge, bar: manualMoveIdleSeconds,

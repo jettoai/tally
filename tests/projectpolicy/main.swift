@@ -14,6 +14,7 @@ func check(_ name: String, _ cond: Bool) {
 }
 
 let now = parseISO("2026-07-23T12:00:00Z")!
+installFixtureCodexCatalog()
 let tmp = URL(fileURLWithPath: NSTemporaryDirectory())
     .appendingPathComponent("tally-projectpolicy-\(UUID().uuidString)")
 try! FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
@@ -278,10 +279,12 @@ func topLevelFunction(_ name: String, in source: String) -> String {
 
 // `runLaunch` only: `best-dir` and `launch-dir` legitimately score on the policy, having no args a
 // model could have been typed into.
-let launcher = topLevelFunction("runLaunch", in: source)
+// Cut at the closing brace: runStatus no longer sits after runLaunch in main.swift, so the helper's
+// next-declaration end would run on through the entry block below it.
+let launcher = topLevelFunction("runLaunch", in: source).components(separatedBy: "\n}\n").first ?? ""
 check("the harness really read the launcher", launcher.contains("func runLaunch"))
 check("…and stopped at its end rather than swallowing the rest of the file",
-      !launcher.contains("func runStatus"))
+      !launcher.contains("// MARK: - Entry"))
 check("the slice survives the functions being reordered",
       topLevelFunction("runLaunch", in: "func runStatus() {}\n" + source)
           .contains("let primaryModel = launchPrimaryModel"))
@@ -499,6 +502,8 @@ check("neither does a key nobody has written",
 runDefaultProviderChecks(repoKey: repoKey)
 
 runChromePreferenceChecks()
+
+runEffortNameChecks(setSource: setSource)
 
 print(failed == 0 ? "ALL \(passed) PASS" : "\(failed) FAILED")
 exit(failed == 0 ? 0 : 1)

@@ -1,0 +1,1 @@
+{"hooks": {"SessionStart": {"matcher": ""}, "UserPromptSubmit": [{"matcher": "", "hooks": [{"type": "command", "command": "/usr/local/bin/tally codex-session-hook", "timeout": 5}]}]}}

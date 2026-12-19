@@ -15,6 +15,16 @@ func capResumeDropLine(pid: String, why: CapResumeDrop, outcome: String = capRes
         + "reason=\(why.word)\n"
 }
 
+/// `input=cap-resume-held reason=<word>`: a wait on the cap resume is one line per change of reason, not
+/// one per tick. Until B-5936 nothing recorded it, so an offer that expired left no word on why.
+func noteCapResumeHold(_ hold: CapResumeHold, last: inout CapResumeHold?, pid: String, now: Date = Date(),
+                       log: URL = sessionInputLog) {
+    guard hold != last else { return }
+    last = hold
+    appendSessionInputLine(restartWakeLogLine(pid: pid, outcome: "cap-resume-held",
+                                              fields: "reason=\(restartWakeHoldWord(hold))", now: now), to: log)
+}
+
 /// The line a raised arm leaves: which conversation, and the wall it is about.
 func capResumeArmedLine(pid: String, offer: CapResumeState.Offer, now: Date = Date()) -> String {
     let stamp = ISO8601DateFormatter()
@@ -138,4 +148,41 @@ struct CapResumeOutcomes {
     let dropped: String
     static let cap = CapResumeOutcomes(typed: capResumeOutcome, failed: capResumeFailedOutcome,
                                        dropped: capResumeDroppedOutcome)
+}
+
+// MARK: - The rules, on their own
+
+/// Whether a relaunch is one that left work hanging.
+///
+/// THREE REFUSALS, and each of them is a way for there to be nothing to resume:
+///
+///  - the reason is not a cap handoff, so no wall cut anything short (the header names
+///    `cap-fallback`, the one neighbour this deliberately excludes);
+///  - the relaunch is FRESH, which is `tally session clear` asking for an empty window: what starts
+///    is a different conversation, and offering to continue the old one's work in it is the one
+///    thing that request said not to do;
+///  - a real assistant turn landed AFTER the cap, which is `observeCapHit`'s own recovery test read
+///    the other way round: the conversation answered something after the wall, so whatever the wall
+///    interrupted is not still sitting there.
+///
+/// A FOURTH - that there is a conversation to resume at all - is not asked here, and deliberately:
+/// `arm` has to UNWRAP that id to store it on the offer, so asking it here as well would be the
+/// same fact tested in two places, which is how the two come to disagree.
+///
+/// `answeredAt` nil means no post-launch main-chain turn was seen at all, which is the ordinary
+/// shape of a session whose only recent event IS the 429 - so it counts as interrupted.
+func capResumeInterrupted(reason: String, fresh: Bool, cappedAt: Date?,
+                          answeredAt: Date?) -> Bool {
+    guard reason == "cap", !fresh, let cappedAt else { return false }
+    return answeredAt.map { $0 <= cappedAt } ?? true
+}
+
+/// Whether this cap is one this session has not already armed for (`lastCapAt`).
+///
+/// STRICTLY NEWER, so a second handoff carrying the same pending cap arms nothing: that is the
+/// "one latch per wall" rule, and it is keyed on the cap's OWN instant rather than on the moment a
+/// tick noticed it, because that is the value the whole cap track is keyed on already
+/// (`PendingCapRecovery.cappedAt`, fixed once and never recomputed).
+func capResumeFreshCap(cappedAt: Date, lastCapAt: Date?) -> Bool {
+    lastCapAt.map { cappedAt > $0 } ?? true
 }

@@ -211,8 +211,11 @@ func runDemoSessionBoardChecks() {
     // MARK: how many fixtures there are, and what a bigger board does
 
     let wide = DemoUsage.sessions((1 ... 16).map { realRow(String(format: "%02d", $0)) })
-    check("there are eight of them, and a wider board shows each one once",
-          wide.count == 8 && Set(wide.map(\.title)).count == 8)
+    check("there are nine of them, and a wider board shows each one once",
+          wide.count == 9 && Set(wide.map(\.title)).count == 9)
+    check("…the ninth being the one window idle sleep put to sleep, with no Claude Code under it",
+          wide.filter { $0.state == .sleeping }.count == 1
+              && wide.first { $0.state == .sleeping }?.record?.childPid == nil)
 
     // MARK: what lays them over the board, and what counts the result
 
@@ -220,7 +223,7 @@ func runDemoSessionBoardChecks() {
                              encoding: .utf8)) ?? ""
     let statusItem = (try? String(contentsOfFile: "Tally/MenuBar/StatusItemButton.swift",
                                   encoding: .utf8)) ?? ""
-    let cards = ["Tally/Views/SessionCardView.swift", "Tally/Views/SessionCardState.swift",
+    let cards = ["Tally/Views/SessionTableCell.swift", "Tally/Views/SessionMachineSection.swift",
                  "Tally/Views/SessionCardFootprint.swift"]
         .map { (try? String(contentsOfFile: $0, encoding: .utf8)) ?? "" }
         .joined(separator: "\n")
@@ -255,7 +258,10 @@ func runDemoSessionBoardChecks() {
                                 "providerID", "isReporting", "accountID", "id", "childPid",
                                 "outdatedSupervisorVersion", "pinScope",
                                 // Read only for `session?.pinAway`, which the fixture builds (B-1540).
-                                "session"]
+                                "session",
+                                // Derived from the state record, which a demo row builds fresh
+                                // (`DemoSessions`) with no background fields: a demo card draws none.
+                                "backgroundPresent", "backgroundCount"]
     check("every field the cards read off a row is one this file replaces or keeps on purpose",
           asked.subtracting(covered).isEmpty)
 }

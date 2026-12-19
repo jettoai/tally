@@ -119,17 +119,21 @@ func runFootprintChecks() {
     // AND THAT THE LOOP ACTUALLY HAS ONE. The measurement above proves the pool reclaims these
     // objects; only the source says the resident loop puts one round its tick, because `runSupervised`
     // spawns a real child and never returns, so no assertion here can call it.
-    let loop = (try? String(contentsOfFile: "TallyCLI/Supervisor.swift", encoding: .utf8)) ?? ""
-    let pollLoop = String((loop.components(separatedBy: "while child.isRunning {").last ?? "")
-        .prefix(600))
+    let loop = supervisorAllFiles()
+    let pump = (try? String(contentsOfFile: "TallyCLI/SupervisorPump.swift", encoding: .utf8)) ?? ""
+    let pollLoop = String((pump.components(separatedBy: "while isRunning() {").last ?? "").prefix(600))
     check("the resident poll loop runs each tick inside an autoreleasepool",
-          !loop.isEmpty && pollLoop.contains("autoreleasepool") && loop.contains("func tick()"))
+          !loop.isEmpty && pollLoop.contains("autoreleasepool(invoking: tick)") && loop.contains("func tick()")
+              && loop.contains("tick: tick)"))
+    // The pump only helps if what it calls is not inlined back into it (tests/supervisor-stackgate checks the binary).
+    check("the tick is out of line, so the stack it reserves is given back on every pass",
+          loop.contains("@inline(never)\n    func tick() -> TickOutcome"))
 
     // And that neither directory pass hangs a prefetched `_FileCache` (320 of the 979 bytes an entry
     // cost) onto entries it is about to discard: a project directory is transcripts mixed with one
     // subdirectory per session, and the dates are asked for below the extension filter instead.
     let fork = (try? String(contentsOfFile: "TallyCLI/TranscriptFork.swift", encoding: .utf8)) ?? ""
-    let watcher = (try? String(contentsOfFile: "TallyCLI/TranscriptWatcher.swift",
+    let watcher = (try? String(contentsOfFile: "TallyCLI/TranscriptLocation.swift",   // the mtime guess moved here
                                encoding: .utf8)) ?? ""
     check("neither transcript-directory pass prefetches resource values it will throw away",
           fork.contains("at: projectDir, includingPropertiesForKeys: nil)")

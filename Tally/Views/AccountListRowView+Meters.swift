@@ -19,10 +19,10 @@ extension AccountFacts {
 
 /// The list row's meter clusters (track, figure, water line, hover text), split out of AccountListRowView for file size.
 extension AccountListRowView {
-    /// One window this account reports, as a figure and a one-unit reset countdown over a full-width
+    /// One window this account reports, as a figure and a reset countdown (two units when the cell has room, packed days and hours past 72h in a tight one) over a full-width
     /// track, in the card's order; the window's NAME and the exact reset time live in the cluster's tooltip,
     /// because spelling them out per window is what makes the card as tall as it is.
-    func meterCluster(_ metric: UsageMetric, emphasized: Bool = false) -> some View {
+    func meterCluster(_ metric: UsageMetric, emphasized: Bool = false, wideReset: Bool = true) -> some View {
         let passed = usage.resetPassed(metric)
         let spent = metric.severity == .exhausted && !passed && !facts.isSettlingReset
         // A spent window says so in words: "0%" and "100%" read as two different facts in the two
@@ -32,7 +32,7 @@ extension AccountListRowView {
         return VStack(spacing: Self.clusterGap) {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Text(figure)
-                    .font(PanelStyle.font(12, 650).monospacedDigit())
+                    .font(PanelStyle.figure(12.5, .semibold))
                 // The figure carries the warning here, unlike on a card. A track this short is too small
                 // for its colour alone to be the alarm, and the row has no space for the card's
                 // "Limit reached" line. Not while a redeemed reset settles, though: the number is
@@ -41,7 +41,8 @@ extension AccountListRowView {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 Spacer(minLength: 2)
-                ResetCaption(state: reset, style: .compact, emphasized: emphasized,
+                ResetCaption(state: reset, style: .compact, emphasized: emphasized, wide: wideReset,
+                             packed: !spent,
                              tint: resetTint(metric, reset: reset, resetPassed: passed))
             }
             bar(metric, resetPassed: passed)
@@ -55,21 +56,22 @@ extension AccountListRowView {
     func figureColor(_ metric: UsageMetric, resetPassed: Bool) -> Color {
         if resetPassed { return PanelStyle.text2 }
         if facts.isSettlingReset { return PanelStyle.text }
-        return metric.severity.figureInk ?? PanelStyle.text
+        return metric.severity.figureInk ?? (metric.severity == .exhausted ? PanelStyle.text2 : PanelStyle.text)
     }
 
-    /// A spent window's countdown is red (it is what the reader is waiting for), and a window that has
+    /// A spent window's countdown is quiet grey (it is a wait, not an alarm), and a window that has
     /// not started its clock yet says so in green.
     private func resetTint(_ metric: UsageMetric, reset: UsageFormat.ResetState, resetPassed: Bool) -> Color? {
         if case .notStarted = reset { return PanelStyle.green }
         return metric.usedPercent >= 100 && !resetPassed && !facts.isSettlingReset
-            ? TallyColor.alarmInk : nil
+            ? PanelStyle.text2 : nil
     }
 
     /// Used fills from the left, remaining anchors right - the same boundary the card's bars split
     /// at, so the two densities never draw one number two ways. The track takes the cell's full width
     /// (never under `barWidth`), the fill is measured off the track it is drawn in and wears the
-    /// state's colour from the one meter palette (MeterPalette); a spent window's track turns red.
+    /// state's colour from the one meter palette (MeterPalette: green, amber, red); a spent
+    /// window's track turns dim grey.
     func bar(_ metric: UsageMetric, resetPassed: Bool) -> some View {
         let fraction = UsageFormat.fillFraction(metric, mode: settings.displayMode)
         let fillAlignment: Alignment = settings.displayMode == .used ? .leading : .trailing
@@ -80,7 +82,7 @@ extension AccountListRowView {
             .overlay {
                 GeometryReader { geo in
                     Capsule()
-                        .fill(resetPassed ? Color.clear : metric.severity.color)
+                        .fill(resetPassed ? Color.clear : barFill(metric))
                         .frame(width: fraction > 0 ? max(2, geo.size.width * fraction) : 0, height: Self.barHeight)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: fillAlignment)
                 }
@@ -90,6 +92,12 @@ extension AccountListRowView {
             // windows too - the weekly all-models one, the 5h one and the flagship model's, and no
             // other (`PersonalAccount.reserved`).
             .overlay { ReserveMark(reserve: barReserve(metric)) }
+    }
+
+    /// The state's colour (`MetricSeverity.color`). A redeemed reset that is settling stays neutral,
+    /// as its figure does.
+    private func barFill(_ metric: UsageMetric) -> Color {
+        facts.isSettlingReset ? PanelStyle.barNeutral : metric.severity.color
     }
 
     /// The water line this window carries: the account's number where the reserve is held back from

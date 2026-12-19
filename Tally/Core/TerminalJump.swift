@@ -2,53 +2,9 @@ import AppKit
 import Darwin
 import os
 
-/// TAKING SOMEBODY TO THE SESSION THEY JUST CLICKED, which is the whole point of a status board: a
-/// row that says a session is waiting and cannot be got to has moved the hunt rather than ended it.
-///
-/// FOUR WAYS, in falling order of how precisely each can answer "which surface".
-///
-///   1. Ask Ghostty for the surface whose `tty` IS the device the session's own process is attached
-///      to. A tty belongs to exactly one surface, so this cannot pick the wrong tab. ONLY A GHOSTTY
-///      THAT CARRIES THAT PROPERTY IS ASKED, which is 1.4.0 and later and no version anybody is
-///      running today (`readsSurfaceTTY`).
-///   2. Failing that, WRITE a name nobody else can be carrying to that same device and ask which
-///      surface came to be called it, then put the old name back (`focusGhostty`). Every terminal
-///      reads that escape, so this answers on the versions in the world: it reaches the same one
-///      surface way 1 does, by telling the session to say where it is rather than by reading a
-///      property that is not published yet.
-///   3. Failing that, ask for the FIRST surface whose working directory IS that checkout. Right
-///      repository, arbitrary tab within it. This is what answers when the session has no child
-///      process left to ask about, or is running in a terminal that is not Ghostty at all and
-///      therefore appears in no surface's `tty`.
-///   4. Failing that, walk the Claude Code process's ancestors until one of them is an application,
-///      and activate it. This knows nothing about windows, so it lands the user in the right APP
-///      rather than the right tab, and it works for every terminal there is.
-///
-/// WHAT IS STILL NOT ANSWERED, named rather than papered over. Way 2 rests on the title being the
-/// app's to set for a moment, and there are two surfaces where it is not:
-///
-///   - A TAB SOMEBODY NAMED BY HAND keeps that name, and the escape is ignored (Ghostty's own
-///     rename holds the title against the program running in it).
-///   - A SESSION WRITING ITS OWN TITLE AS IT STREAMS can overwrite the mark inside the grace it is
-///     looked for in.
-///
-/// Both fall through to way 3, which is the behaviour that stood before way 2 existed: the right
-/// repository and an arbitrary tab within it. The first of those two is also the case way 3
-/// happens to be good at, since a hand-picked name is usually the repository's. What neither of
-/// them is, is silent: `pass=` in the line below says which way answered.
-///
-/// THE FOREGROUND IS TAKEN BEFORE ANY OF THAT AND HANDED ON THROUGH IT (`prepare`), which is the
-/// half of the click that has nothing to do with finding a surface. Since macOS 14 an app cannot
-/// take the front; it can only be GIVEN it by whoever holds it, and the surface most of these
-/// clicks arrive in is a non-activating panel that deliberately never made this app active. So the
-/// click's own synchronous turn is where the foreground is taken and released, and the script's
-/// `activate` becomes the target asking for something that has already been let go of.
-///
-/// EVERY FAILURE FALLS THROUGH RATHER THAN STOPPING. Driving another app is a permission macOS asks
-/// the user for once, and a refusal is permanent and silent from here; a Ghostty too old to be
-/// asked answers with an error; a session launched from a terminal that has since closed has no
-/// ancestor left. None of those is worth a dialog, and all of them end in the same place: the user
-/// is where they were, and the panel is still open.
+/// Resolve the host of the clicked session before asking any app to come forward.
+/// A detached multiplexer has no UI ancestor. Its binding is stronger evidence than
+/// a matching checkout in an unrelated terminal.
 enum TerminalJump {
     /// Ghostty's bundle id, which is also how "is it even running" is asked before an Apple event
     /// is sent: sending one to an app that is not running LAUNCHES it, and a status board must
@@ -92,6 +48,7 @@ enum TerminalJump {
         /// host passed down from the view would be a second statement of the same fact, able to
         /// disagree with it.
         let surface: String
+        let click: NSPoint
 
         /// Put the foreground back where the click found it, for a trip that did not happen. ONE
         /// STATEMENT OF IT, because both exits that can fail want it and a second copy is the one
@@ -102,101 +59,89 @@ enum TerminalJump {
         func giveBack() { if NSApp.isActive { previousApp?.activate() } }
     }
 
-    /// Take the foreground and release it to the terminal, in the click's own synchronous turn.
-    ///
-    /// THE ORDER IS THE WHOLE OF IT. `NSApplication.yieldActivation(to:)` is what the HOLDER of the
-    /// foreground does BEFORE the target asks for it, and both halves of that sentence used to be
-    /// missing here: this app was never active at all (a click in a non-activating panel makes the
-    /// panel key without making the app active), and the yield was made after the script had
-    /// already asked. An app with no foreground yielding one is a cheque with nothing behind it,
-    /// which is why the window came up and the typing stayed where it was.
-    ///
-    /// HARMLESS WHERE IT IS NOT NEEDED, and needed more often than it used to be: the dashboard
-    /// window always activates before it can be clicked, and the popover activates only when no
-    /// other Tally window is on screen (`StatusItemController.takeForegroundForPopover`, 2026-08-15
-    /// - activating with one open dragged it forward). So this is sometimes the app asking for what
-    /// it already holds and sometimes a real request, which is exactly why it is ONE path: the
-    /// difference between the surfaces is a fact about activation that this call reads for itself.
+    /// Take the foreground during the synchronous click. Only yield it after identifying the owner.
     @MainActor
     static func prepare() -> Handover {
+        TerminalJumpNotice.shared.clear()
         let surface = NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "none"
         let front = NSWorkspace.shared.frontmostApplication
         let ours = front?.processIdentifier == NSRunningApplication.current.processIdentifier
         let terminal = runningApplication(ghosttyBundleID)
         NSApp.activate()
-        if let terminal { NSApp.yieldActivation(to: terminal) }
-        return Handover(previousApp: ours ? nil : front, terminal: terminal, surface: surface)
+        return Handover(previousApp: ours ? nil : front, terminal: terminal, surface: surface, click: NSEvent.mouseLocation)
     }
 
-    /// Focus the terminal this session is running in. `childPid` normally names the controlling
-    /// terminal directly; a verified Codex relay resolves only its exact supervisor parent. The
-    /// `directory` is the checkout, which names the repository and only the repository.
-    ///
-    /// EVERY WAY OUT OF HERE ENDS IN `land`, because finding the surface is only half of the click:
-    /// the other half is the keyboard, and since macOS 14 that half is given away rather than taken
-    /// (`prepare`) - and given away is not the same as arrived, which is why each exit then looks.
-    /// - Returns: whether the jump landed anywhere; false only when none of the three exits had a
-    ///   place to go (`TerminalJumpNotice` turns that into a sentence when Ghostty is not installed).
+    /// Shared by session cards, login alerts and notifications.
     @MainActor
     @discardableResult
     static func jump(directory: String?, childPid: Int?, from handover: Handover) async -> Bool {
+        await jumpOutcome(directory: directory, childPid: childPid, from: handover, allowMark: true) != .failed
+    }
+
+    /// How far a jump got, which a Bool cannot say: `true` also meant "brought a terminal forward".
+    enum Outcome: Equatable, Sendable {
+        /// The surface this very session runs in was found and focused (`tty`, or the mark it answered).
+        case focused
+        /// Somewhere near it: the first surface standing in the checkout, or only the terminal app.
+        /// A person who lands here has not been shown this session, so nothing is marked looked-at.
+        case fallback
+        case failed
+    }
+
+    /// The device and the session's own mark name exactly one surface; the checkout names a repository.
+    static func outcome(of match: SurfaceMatch) -> Outcome { match == .directory ? .fallback : .focused }
+
+    /// `jump`, with the three ends told apart. `allowMark` is the marked pass that writes a title to
+    /// the session's terminal: on for the cards that always had it, off for the merged page.
+    @MainActor
+    static func jumpOutcome(directory: String?, childPid: Int?, from handover: Handover,
+                            allowMark: Bool = false) async -> Outcome {
         let directory = directory ?? ""
         let folder = (directory as NSString).lastPathComponent
-        let terminalPID = childPid.map { terminalOwnerPID(for: pid_t($0)) }
-        // The session's terminal device, which both exact passes are built on: the marked pass WRITES
-        // to it (so any Ghostty at all can be asked which surface is the session's), and the
-        // device pass matches on it directly.
-        //
-        // ONLY WHEN GHOSTTY IS THE APP THE SESSION IS ACTUALLY RUNNING IN. The mark renames
-        // whatever terminal owns that device, and the only titles this app read a moment ago are
-        // Ghostty's: a session living in another terminal (or under a multiplexer, whose pty is
-        // not a surface at all) would be renamed by this and never renamed back. The same walk the
-        // last exit takes, asked one question earlier.
-        let device: String? = {
-            guard let terminalPID, let ghostty = handover.terminal,
-                  let owner = owningApplication(of: terminalPID),
-                  owner.processIdentifier == ghostty.processIdentifier else { return nil }
-            return controllingTTY(of: terminalPID)
-        }()
-        // Asking Ghostty ABOUT a device is worth a pass only when this one publishes one: on an
-        // older dictionary that pass raises on every surface and matches nothing, which is a scan
-        // spent to learn what the version already said.
-        let tty: String? = {
-            guard let terminal = handover.terminal, readsSurfaceTTY(terminal) else { return nil }
-            return device
-        }()
-        // Nothing to match on at all (no device, no recorded checkout) means nothing to ask, and
-        // asking anyway would focus whichever surface happens to stand in "".
-        if device != nil || !directory.isEmpty, let ghostty = handover.terminal,
-           let answer = await focusGhostty(directory: directory, tty: tty, device: device) {
-            await land(on: ghostty, matched: answer.match, surface: answer.surface,
-                       from: handover, directory: folder)
-            return true
+        if let child = childPid.flatMap({ pid_t(exactly: $0) }), child > 1 {
+            let desktop = DesktopJump(child: child, supervisor: parentProcess(child))
+            let herdr = runningApplication("dev.herdr.app")
+            let result = await desktop.resolve(.focus, app: herdr)
+            switch result {
+            case .pane(let id):
+                guard let herdr, !herdr.isTerminated, retryMayTakeForeground(
+                    front: NSWorkspace.shared.frontmostApplication?.processIdentifier,
+                    handover: handover, target: herdr) else { break }
+                bringForward(herdr)
+                let landed = await land(on: herdr, matched: .herdr, surface: id, from: handover, directory: folder)
+                guard landed, await desktop.resolve(.confirm, app: herdr) == .pane(id: id),
+                      frontmost(is: herdr).landed else { return .fallback }
+                return .focused
+            case .reconnect(let address, let spaces):
+                await desktop.offer(address: address, spaces: spaces, folder: folder, app: herdr, from: handover)
+                return .fallback
+            case .unavailable, .requested, .document:
+                break
+            case .direct:
+                let terminalPID = terminalOwnerPID(for: child)
+                guard let owner = owningApplication(of: terminalPID) else { break }
+                if let ghostty = handover.terminal, owner.processIdentifier == ghostty.processIdentifier {
+                    NSApp.yieldActivation(to: ghostty)
+                    let device = controllingTTY(of: terminalPID)
+                    let tty = readsSurfaceTTY(ghostty) ? device : nil
+                    if device != nil || !directory.isEmpty,
+                       let answer = await focusGhostty(directory: directory, tty: tty, device: device, allowMark: allowMark) {
+                        let landed = await land(on: ghostty, matched: answer.match, surface: answer.surface,
+                                                from: handover, directory: folder)
+                        return landed ? outcome(of: answer.match) : .fallback
+                    }
+                }
+                await land(on: owner, matched: nil, surface: nil, from: handover, directory: folder)
+                return .fallback
+            }
         }
-        if let childPid, let owner = owningApplication(of: pid_t(childPid)) {
-            await land(on: owner, matched: nil, surface: nil, from: handover, directory: folder)
-            return true
-        }
-        // Nothing could be matched, so the last useful act is to put the terminal in front and let
-        // the user find the tab: better than a click that visibly does nothing. Only for an app
-        // that was ALREADY running, for the reason the bundle id above is checked at all.
-        if let ghostty = handover.terminal {
-            await land(on: ghostty, matched: nil, surface: nil, from: handover, directory: folder)
-            return true
-        }
-        // Not one of the three had anywhere to go, and this app is holding a foreground it took for
-        // the trip: it goes straight back, or a click that could do nothing would still have moved
-        // somebody out of what they were in.
+        // No verified host. A running Ghostty alone says nothing about ownership.
+        NSSound.beep()
         handover.giveBack()
         report(handover: handover, matched: nil, surface: nil, target: nil,
                front: NSWorkspace.shared.frontmostApplication, key: NSApp.keyWindow,
                directory: folder)
-        return false
-    }
-
-    /// Whether Ghostty is installed at all, running or not. LaunchServices, so never on the main thread.
-    nonisolated static func ghosttyInstalled() -> Bool {
-        NSWorkspace.shared.urlForApplication(withBundleIdentifier: ghosttyBundleID) != nil
+        return .failed
     }
 
     /// Bring an app forward AND THEN LOOK, once, a grace later - which is the difference between a
@@ -227,9 +172,9 @@ enum TerminalJump {
     ///     is documented as never to be called directly, and ordering the panel out would take away
     ///     the surface the person pinned. Whether that is enough is what `key=` in the log line
     ///     says, and it is the one question the source cannot answer on its own.
-    @MainActor
+    @discardableResult @MainActor
     private static func land(on target: NSRunningApplication, matched: SurfaceMatch?,
-                             surface: String?, from handover: Handover, directory: String) async {
+                             surface: String?, from handover: Handover, directory: String) async -> Bool {
         if matched == nil { bringForward(target) }
         try? await Task.sleep(for: activationGrace)
         let settled = frontmost(is: target)
@@ -251,6 +196,7 @@ enum TerminalJump {
         if !landed { handover.giveBack() }
         report(handover: handover, matched: matched, surface: surface, target: target, front: front,
                key: key, directory: directory)
+        return landed
     }
 
     /// Who is in front, and whether that is the app that was asked for - BOTH OUT OF ONE READ. Two
@@ -330,11 +276,6 @@ enum TerminalJump {
     /// still comes up (ordering windows was never restricted, and `focus` raises the surface's
     /// window on its own), so the failure looks exactly like a working jump until the user types
     /// and the letters go wherever they were going before.
-    ///
-    /// THE YIELD IS MADE TWICE, and deliberately: `prepare` releases the foreground to Ghostty in
-    /// the click's own turn (which is the only turn in which this app can have taken one), and this
-    /// releases it to whichever app the exit actually settled on - the ancestor walk can land on a
-    /// terminal that is not Ghostty at all. A yield to an app that was already yielded to is free.
     ///
     /// NO WINDOW IS REORDERED BY THIS. `activateAllWindows` is documented to bring ALL of the app's
     /// windows forward, which on a terminal with several windows open is a request to put every one
@@ -441,5 +382,119 @@ enum TerminalJump {
     /// user, both of which end the walk.
     private static func parentProcess(_ pid: pid_t) -> pid_t? {
         bsdInfo(pid).map { pid_t($0.pbi_ppid) }
+    }
+}
+
+/// Rust checks the live binding and owns the host protocol. AppKit owns foreground and menu tracking.
+private struct DesktopJump: Sendable {
+    let child: pid_t
+    let supervisor: pid_t?
+    let start: Int64?
+
+    init(child: pid_t, supervisor: pid_t?) {
+        self.child = child
+        self.supervisor = supervisor
+        start = supervisor.flatMap { SessionMonitoring.generation($0) }
+    }
+
+    @MainActor func resolve(_ action: FfiDesktopAction, app: NSRunningApplication?) async -> FfiDesktopJump {
+        guard let supervisor, supervisor > 1, let start else { return .unavailable }
+        let pid = UInt32(clamping: app?.processIdentifier ?? 0)
+        return await Task.detached(priority: .userInitiated) {
+            terminalHostDesktop(stateDir: supervisorStateDir.path, home: FileManager.default.homeDirectoryForCurrentUser.path,
+                                supervisor: UInt32(supervisor), start: String(start), child: UInt32(child),
+                                appPid: pid, action: action)
+        }.value
+    }
+
+    @MainActor final class Choice: NSObject {
+        var selected: String?
+        var selectedSpace: Int?
+        @objc func choose(_ item: NSMenuItem) {
+            selected = item.representedObject as? String
+            selectedSpace = item.representedObject as? Int
+        }
+
+        func item(_ title: String, id: String) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: #selector(choose), keyEquivalent: "")
+            item.target = self
+            item.representedObject = id
+            return item
+        }
+    }
+
+    @MainActor func offer(address: String, spaces: [FfiHerdrSpace], folder: String, app: NSRunningApplication?,
+                          from handover: TerminalJump.Handover) async {
+        let bundled = Bundle.main.bundleURL.appendingPathComponent(BuildVariant.bundledCLIRelativePath).path
+        let helper = BuildVariant.isDev ? "/Applications/Tally.app/Contents/Helpers/tally" : bundled
+        let ready = await Task.detached(priority: .userInitiated) { FileManager.default.isExecutableFile(atPath: helper) }.value
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        guard NSApp.isActive || front == handover.previousApp?.processIdentifier else { return }
+        let menu = NSMenu()
+        let choice = Choice()
+        menu.addItem(.sectionHeader(title: [folder, address].filter { !$0.isEmpty }.joined(separator: " · ")))
+        let available = DesktopTerminal.allCases.filter { terminal in
+            ready && (terminal == .herdr ? !spaces.isEmpty && app?.isTerminated == false : terminal.url != nil)
+        }
+        let preference = UserDefaults.standard.string(forKey: TerminalPreference.key) ?? "auto"
+        let preferred = TerminalPreference.shared.preferred(preference, front: handover.previousApp?.bundleIdentifier,
+                                                            available: available)
+        func herdrItem() -> NSMenuItem {
+            func target(_ space: FfiHerdrSpace, index: Int) -> NSMenuItem {
+                let directory = (space.folder as NSString).abbreviatingWithTildeInPath
+                let destination = spaces.count > 1
+                    ? "\(space.name) · \(directory) · #\(index + 1)"
+                    : space.name
+                let title = String(format: L(space.id == nil ? "Create Herdr space: %@" : "New Herdr tab in %@"), destination)
+                let item = choice.item(title, id: "")
+                item.representedObject = index
+                return item
+            }
+            if spaces.count == 1 { return target(spaces[0], index: 0) }
+            let item = NSMenuItem(title: L("Reconnect in Herdr…"), action: nil, keyEquivalent: "")
+            let submenu = NSMenu()
+            for (index, space) in spaces.enumerated() { submenu.addItem(target(space, index: index)) }
+            item.submenu = submenu
+            return item
+        }
+        if let preferred {
+            menu.addItem(preferred == .herdr ? herdrItem() : choice.item(String(format: L("Reconnect in %@"), preferred.name), id: preferred.rawValue))
+        }
+        let alternatives = available.filter { $0 != preferred }
+        if !alternatives.isEmpty {
+            let other = NSMenuItem(title: L("Reconnect with…"), action: nil, keyEquivalent: "")
+            let submenu = NSMenu()
+            for terminal in alternatives {
+                submenu.addItem(terminal == .herdr ? herdrItem() : choice.item(terminal.name, id: terminal.rawValue))
+            }
+            other.submenu = submenu
+            menu.addItem(other)
+        }
+        let command = "ty attach " + address
+        menu.addItem(choice.item(String(format: L("Copy command: %@"), command), id: "copy"))
+        menu.popUp(positioning: nil, at: handover.click, in: nil)
+        if let index = choice.selectedSpace, spaces.indices.contains(index), let app, !app.isTerminated {
+            // The Rust frontend mirrors a verified tmux agent to the outer Herdr terminal.
+            let frontend = BuildVariant.isDev
+                ? Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("ty").path
+                : Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/ty").path
+            let result = await resolve(.open(address: address, space: spaces[index], helper: frontend), app: app)
+            if result == .requested {
+                if NSApp.isActive {
+                    NSApp.yieldActivation(to: app)
+                    app.activate()
+                }
+                return
+            }
+            NSSound.beep()
+        } else if let terminal = choice.selected.flatMap(DesktopTerminal.init(rawValue:)), terminal != .herdr {
+            let result = await resolve(.document(address: address, helper: helper), app: app)
+            if case .document(let path) = result, await TerminalPreference.open(path, with: terminal) { return }
+            NSSound.beep()
+        } else if choice.selected == "copy" {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(command, forType: .string)
+        }
+        handover.giveBack()
     }
 }

@@ -1,0 +1,3 @@
+{"type":"user","timestamp":"2026-12-07T08:34:21.426Z","toolUseResult":{"taskId":"bp0ht8zf0","persistent":false,"timeoutMs":1800000}}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-07T08:41:36.721Z","content":"<task-notification>\n<task-id>bp0ht8zf0</task-id>\n<summary>Monitor event: \"x\"</summary>\n</task-notification>"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-07T08:45:06.660Z","content":"<task-notification>\n<task-id>bp0ht8zf0</task-id>\n<status>completed</status>\n<summary>Monitor \"x\" stream ended</summary>\n</task-notification>"}

@@ -471,6 +471,60 @@ private func stableSignedChecks(program: URL?, embedded: Data, kitDirectory: URL
         check("stable: an embedded section over the size limit is not read",
               big != nil && claudeEmbeddedInfoPlist(big!.path) == nil)
     }
+    // T26: windows started before an update still run the bundle's current file. Re-linking it would
+    // make macOS ask again under the old version's name, so it is left alone while anything runs it.
+    // The holder is a real running program (a signed copy of /bin/sleep) executed through the
+    // versions/ name, never through the bundle path; the bundle is only a second name for its file.
+    do {
+        let sleeper = kitDirectory.appendingPathComponent("sleeper")
+        let built = (try? fm.copyItem(at: URL(fileURLWithPath: "/bin/sleep"), to: sleeper)) != nil
+            && runTool("/usr/bin/codesign", ["-s", "-", "-f", sleeper.path]).ok
+        check("stable: the stand-in program for a running window builds", built)
+        func heldFixture() -> StableFixture {
+            let f = makeStableFixture(.oldInode)
+            try! fm.removeItem(atPath: f.bundle); try! fm.removeItem(atPath: f.old)
+            try! fm.copyItem(at: sleeper, to: URL(fileURLWithPath: f.old))
+            // the latest version carries a plist the bundle's Info.plist does not match
+            try! fm.removeItem(atPath: f.latest); try! fm.copyItem(at: program, to: URL(fileURLWithPath: f.latest))
+            precondition(link(f.old, f.bundle) == 0)
+            return f
+        }
+        func startWindow(_ f: StableFixture) -> Process {
+            let window = Process()
+            window.executableURL = URL(fileURLWithPath: f.old)  // versions/1.0.0, not the bundle path
+            window.arguments = ["120"]
+            try! window.run()
+            return window
+        }
+        let plistBefore = "<plist/>"
+        // (a) held: no relink, no plist sync, the bundle path comes back (the signature check still runs).
+        let f = heldFixture(); defer { try? fm.removeItem(at: f.root) }
+        let window = startWindow(f)
+        defer { if window.isRunning { window.terminate(); window.waitUntilExit() } }
+        let held = claudeStableExecutable(f.launcher, install: f.install)
+        let plistHeld = try? String(contentsOf: f.install.bundleContents.appendingPathComponent("Info.plist"), encoding: .utf8)
+        check("stable: a bundle file a running program still uses is not re-linked, and the bundle comes back",
+              held == f.bundle && sameFile(f.bundle, f.old) && !sameFile(f.bundle, f.latest)
+              && plistHeld == plistBefore && !leftoverTemporaries(f))
+        var failing = f.install
+        failing.signatureCheck = { _ in -67030 }
+        check("stable: a bundle left alone because it is in use still goes through the signature check",
+              claudeStableExecutable(f.launcher, install: failing) == f.launcher && sameFile(f.bundle, f.old))
+        // (b) the last holder ends: the very next launch re-links.
+        window.terminate(); window.waitUntilExit()
+        check("stable: once nothing runs the old bundle file it is re-linked to the latest and used, plist synced",
+              claudeStableExecutable(f.launcher, install: f.install) == f.bundle && sameFile(f.bundle, f.latest)
+              && infoPlistBytes(f) == embedded && !leftoverTemporaries(f))
+        // (c) the process table cannot be read: treated as in use, nothing is swapped.
+        let g = heldFixture(); defer { try? fm.removeItem(at: g.root) }
+        var unreadable = g.install
+        unreadable.holderCount = { _ in nil }
+        check("stable: an unreadable process table is treated as in use and nothing is re-linked",
+              claudeStableExecutable(g.launcher, install: unreadable) == g.bundle
+              && sameFile(g.bundle, g.old) && !sameFile(g.bundle, g.latest) && !leftoverTemporaries(g))
+        check("stable: with nothing holding the file the same install re-links",
+              claudeStableExecutable(g.launcher, install: g.install) == g.bundle && sameFile(g.bundle, g.latest))
+    }
 }
 
 private final class StableResults: @unchecked Sendable {

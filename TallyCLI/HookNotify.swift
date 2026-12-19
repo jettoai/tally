@@ -49,30 +49,29 @@ func runHookNotify(args: [String]) -> Int32 {
           let pid = pid_t(supervisor), supervisorAlive(pid) else { return 0 }
     let input = FileHandle.standardInput.readDataToEndOfFile()
     let event = (try? JSONSerialization.jsonObject(with: input)) as? [String: Any]
-    // NOT EVERY NOTIFICATION IS A WAIT. Four of the nine are news - a login that succeeded, a
-    // background agent that FINISHED, an elicitation completed or answered - and recording one as a
-    // wait would turn every subagent's last breath into a red dot that stands until somebody types
-    // (SessionState.swift carries the vocabulary and why both ends read it).
-    //
-    // The registration's matcher already asks Claude Code not to fire for these, so reaching here
-    // means one of: a registration written by an older app, a matcher a future Claude Code stops
-    // honouring, or a hook somebody wired by hand. This is the layer that does not depend on the
-    // far end doing as it was asked.
+    return recordNotificationEvent(event, supervisor: supervisor)
+}
+
+/// What the hook does with one parsed event for supervisor `supervisor`. Split from the stdin read
+/// so the decision can be driven by a harness; answers 0 whatever happens, as the hook does.
+func recordNotificationEvent(_ event: [String: Any]?, supervisor: String, now: Date = Date(),
+                             dir: URL = supervisorStateDir) -> Int32 {
+    // WHAT TO DO WITH THE EVENT IS RUST'S CALL (claude-state/src/notice.rs `hook_action`): news is
+    // dropped, an event of a nested session (the supervisor marker is inherited by every
+    // descendant) is dropped before it can touch its parent's mark, a `/login` that succeeded
+    // retires the "sign in again" mark (LoginRenewal.swift, B-4530), anything else is a wait. This
+    // side only reads the event and the supervisor's published conversation, and does the write.
     let type = notificationTypeInEvent(event)
-    guard notificationWaitsForUser(type) else { return 0 }
     let sessionID = (event?["session_id"] as? String).flatMap {
         isTranscriptSessionID($0) ? $0 : nil
     }
-    // WHOSE EVENT IS THIS. The marker above is inherited by every descendant of a supervised
-    // session, including a `claude` launched from inside one, so a nested session's permission
-    // request would otherwise be reported against the conversation its parent is having (the
-    // defect family `SupervisedSession.transcriptSessionID` was added to close). Both ends have to
-    // be able to say who they are for this to decide anything: an event with no id, or a
-    // supervisor too old to publish which conversation it watches, reads as "cannot say" and the
-    // event is recorded, which is the same fail-open every other witness on this track takes.
-    if let sessionID, let watching = readSessionContext(pid: supervisor)?.transcriptSessionID,
-       watching != sessionID {
+    let watching = sessionID.flatMap { _ in readSessionContext(pid: supervisor, dir: dir)?.transcriptSessionID }
+    switch noticeHookAction(kind: type, eventSession: sessionID, watching: watching) {
+    case "record": break
+    case "loginRenewed":
+        writeLoginRenewed(pid: supervisor, at: now, dir: dir)
         return 0
+    default: return 0
     }
     // THE TYPE IS WRITTEN DOWN AS WELL AS FILTERED ON, which is the whole of what makes the two
     // kinds of wait separable one file over (`UserNotice.type` states what reading them alike
@@ -83,8 +82,8 @@ func runHookNotify(args: [String]) -> Int32 {
     // that nobody has answered (`recordUserNotice` carries the mechanism and what the single slot
     // still costs). Nothing else about the write changes, and a declined one answers 0 like any
     // other outcome here.
-    recordUserNotice(UserNotice(message: (event?["message"] as? String) ?? "", at: Date(),
+    recordUserNotice(UserNotice(message: (event?["message"] as? String) ?? "", at: now,
                                 type: type, sessionID: sessionID),
-                     pid: supervisor)
+                     pid: supervisor, dir: dir)
     return 0
 }

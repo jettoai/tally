@@ -46,7 +46,7 @@ enum CaptureLaunch {
     static let welcomeAutoInstall = "TallyWelcomeAutoInstall"
     static let welcomeTrace = "TallyWelcomeTrace"
 
-    /// The panel's two one-time nudges (`PanelHintsSection`) and the small "Add the tally command"
+    /// The panel's one-time nudge (`PanelHintsSection`) and the small "Add the tally command"
     /// window (`TallyCommandWindowController`), each held for a look. Spelled here for the same
     /// reason: the views read them, and this file must compile alone.
     static let panelHintPreview = "TallyPanelHintPreview"
@@ -60,10 +60,10 @@ enum CaptureLaunch {
         "TallyDemoData",        // fixture accounts, the README and marketing shots
         "TallyAppearance",      // pins this instance light or dark for a capture
         "TallyCardStyle",       // which glass variant, judged on screen rather than in a diff
-        "TallySessionCardCap",  // how wide a session card may get, the same judgement on the board
         "TallyUsageLayout",     // which usage-tab layout to preview (ledger or tray), judged on screen
         // Surfaces held open so they can be photographed without synthesized input.
         "TallyPanelCapture",    // the pinned usage panel
+        "TallyEdgeStripCapture", // the edge strip with one card held open: rest, claude, codex or pool
         "TallyPinnedDropProbe", // the pinned panel dropped at a point, then left alone for an outside sampler (Dev or demo)
         "TallyStatusMenuCapture",  // the status item's secondary-click menu
         "TallyStripMenuCapture",  // the pinned strips' secondary-click menu (B-4640)
@@ -75,7 +75,7 @@ enum CaptureLaunch {
         "TallyTooltipPreview",  // one callout, which otherwise needs a real hover
         "TallyEmptyStatePreview",
         welcomePreview,         // the welcome window on one named screen, fixtures only (Dev or demo)
-        panelHintPreview,       // the panel's first hint, the tally-command invite, or neither (`off`), held (Dev or demo)
+        panelHintPreview,       // the panel's tally-command invite, or nothing (`off`), held (Dev or demo)
         commandPreview,         // the "Add the tally command" window on one named screen (Dev or demo)
         overlayPreview,         // a private build's own surface on one named screen (Dev or demo)
         "TallyTokenGraphPreview",
@@ -107,6 +107,9 @@ enum CaptureLaunch {
         // The CPU alarm, a banner like the host one: the flag reports the machine as 97% busy and
         // thirty seconds later it is in alarm (`CPUAlertMonitor.testBusy`).
         "TallyCPUAlertTest",
+        // The sustained-load alert command, run once with a made-up raise by a Dev build
+        // (`HostHealthMonitor.init`). Nothing on screen.
+        "TallyHostAlertCommandTest",
         // The error reporting probe: one message sent to Sentry, nothing on screen, so taking the
         // foreground is pure cost (`ErrorReporting.testEventFlag`).
         "TallySentryTestEvent",
@@ -116,6 +119,9 @@ enum CaptureLaunch {
     /// each of them qualifies is in `backgroundKeys`, so a launch carrying one is answered by its
     /// parent.
     static let modifierKeys = ["TallyUpdateChipReady", "TallyUpdateChipBusy", "TallyTokenGraphHover",
+                               // Debug builds only: drops the DEV tag from the panel header so a shot shows the
+                               // width the panel has without it (PopoverHeaderView).
+                               "TallyHideDevTag",
                                // Login incident fixtures only qualify TallyDemoData in a dev build.
                                "TallyLoginHealthPreview",
                                // Qualifies the preview above: its session marks start retired (B-4530).
@@ -216,6 +222,12 @@ enum CaptureLaunch {
                                // Qualifies TallySettingsCapture the same way: the Codex and Claude rows
                                // say Install all skips them on a Mac with no such account (B-4196).
                                "TallyShowNoAccountNote",
+                               // Qualifies TallySettingsCapture the same way: the Codex no-homes banner or
+                               // the Harness row's "Account homes changed." line (B-4764).
+                               "TallyIntegrationsErrorPreview",
+                               // Qualifies TallySettingsCapture and TallyPanelCapture (Dev build): the
+                               // Codex model caption and chip read this copy of Codex's model list (B-6022).
+                               "TallyCodexCatalogPath",
                                // Qualifies TallyPanelCapture the same way: the session board shows the
                                // "Ghostty is not installed" line (B-4194).
                                "TallyGhosttyMissingPreview",
@@ -225,6 +237,15 @@ enum CaptureLaunch {
                                // Qualifies TallyPanelCapture (Dev or demo data): the pinned strips draw with the
                                // pointer over them, so the close button shows without a real hover (B-4640).
                                "TallyPinnedHoverCapture",
+                               // Qualifies TallyPanelCapture (Dev or demo data): the owner-copy notice is up
+                               // on a Mac that has already answered it; the answer is not saved (B-5936).
+                               "TallyOwnerCopyNoticePreview",
+                               // Dev or demo data: opens the redeem confirmation on one surface and
+                               // reports what AppKit made of it (ConfirmProbe).
+                               "TallyConfirmProbe",
+                               // Qualifies the same: every cell of the pinned strips draws lit, so the
+                               // highlight boxes can be measured without a real hover (B-5341).
+                               "TallyPinnedCellHoverCapture",
                                // Qualify TallyMoveToApplicationsPreview (Debug, Dev build or demo data):
                                // where it copies to, a forced failure screen, and pressing Move by itself
                                // so the copy and relaunch run unattended.
@@ -284,9 +305,11 @@ enum CaptureLaunch {
     /// `TallyCodexUpdateCLI` is another: it points the background Codex update at a scratch `tally`
     /// (CodexUpdateSchedule.swift), and a build nobody installed runs no schedule without it.
     /// `TallyClaudeUsageCLI` points the Claude usage read at a scratch `claude` (Debug only).
+    /// `TallySessionWaitSpool` points the session-wait spool at a scratch file (`SessionWaitNotifier`,
+    /// Debug only), the same way `TallyPingURL` points the ping at a local server.
     static let interactiveKeys = ["TallyRenewLoginCLI", "TallyLoginStatusCLI", "TallyEarlyStartCLI",
                                   pickClaimOverride, "TallyRenewLoginTest", "TallyPingURL",
-                                  "TallyCodexUpdateCLI", "TallyClaudeUsageCLI",
+                                  "TallyCodexUpdateCLI", "TallyClaudeUsageCLI", "TallySessionWaitSpool",
                                   welcomeAutoInstall, welcomeTrace]
 
     /// Every launch flag this app has, in exactly one bucket each. The completeness check compares

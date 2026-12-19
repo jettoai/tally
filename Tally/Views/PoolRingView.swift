@@ -1,16 +1,15 @@
 import SwiftUI
 
-/// The pool ring of a provider card: the arc is the share shown (left or used), the figure sits in
-/// the middle with a one-word caption under it. A thick round-capped arc on
-/// a faint groove, both in the state's colours from the one meter palette; a spent ring has no arc and a red groove.
+/// A provider mark inside a quota arc. The same reading supplies the trailing total.
 struct PoolRingView: View {
-    var size: CGFloat = PanelStyle.ringSize
+    private let size = PanelStyle.ringSize
     /// 0...1, the share of the ring that is drawn.
     var fraction: Double
     /// The state the ring is in; its arc, groove and figure all read the one meter palette.
     var severity: MetricSeverity
-    /// The figure with its percent sign ("58%"); the sign is drawn small and raised.
+    /// The display value includes the percent sign when available.
     var figure: String
+    var providerID: String
     var caption: String? = nil
     /// The groove is drawn dashed: the ring has no figure to show (a pool that cannot be combined).
     var dashed = false
@@ -27,30 +26,25 @@ struct PoolRingView: View {
                     .stroke(severity.color, style: StrokeStyle(lineWidth: width, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             }
-            VStack(spacing: 2) {
-                figureText
-                    .foregroundStyle(severity.figureInk ?? PanelStyle.text)
-                if let caption {
-                    Text(caption)
-                        .font(PanelStyle.font(9, 600))
-                        .tracking(0.4)
-                        .foregroundStyle(severity == .exhausted ? TallyColor.alarmInk : PanelStyle.text2)
-                }
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .padding(.horizontal, width + 2)
+            ProviderIconView(providerID: providerID, size: 20,
+                             tintOverride: EdgePalette.identity(providerID))
         }
         .frame(width: size, height: size)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([figure, caption].compactMap { $0 }.joined(separator: " "))
     }
 
-    /// "58" at 17pt with a 9pt "%" raised beside it.
-    private var figureText: Text {
-        let digitsFont = PanelStyle.font(17, 650).monospacedDigit()
-        guard figure.hasSuffix("%") else { return Text(verbatim: figure).font(digitsFont) }
-        return Text(verbatim: String(figure.dropLast())).font(digitsFont)
-            + Text(verbatim: "%").font(PanelStyle.font(9, 600)).baselineOffset(6)
+    var total: some View {
+        VStack(alignment: .trailing, spacing: 1) {
+            Text(verbatim: figure)
+                .font(PanelStyle.figure(25, .medium))
+                .foregroundStyle(severity.figureInk ?? (severity == .exhausted ? PanelStyle.text2 : PanelStyle.text))
+            if let caption {
+                Text(caption).font(PanelStyle.font(10, 500)).foregroundStyle(PanelStyle.text2)
+            }
+        }
+        .lineLimit(1)
+        .accessibilityHidden(true)
+        .fixedSize()
     }
 }

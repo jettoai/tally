@@ -122,8 +122,13 @@ enum HarnessInventory {
 
     /// Whether the entry's source definition changed since installation (not merely removed).
     static func definitionDrifted(_ manifest: HarnessManifest, _ entry: HarnessHook) -> Bool {
-        do { _ = try resolveHandler(entry, knownDefinitions: knownDefinitions(manifest, entry)); return false }
-        catch { return (error as? HarnessError)?.message == definitionChanged }
+        definitionState(manifest, entry) == "drifted"
+    }
+
+    /// "current", "drifted", "removed", or "unreadable" (the source file itself could not be parsed).
+    static func definitionState(_ manifest: HarnessManifest, _ entry: HarnessHook) -> String {
+        do { return try resolveHandler(entry, knownDefinitions: knownDefinitions(manifest, entry)) == nil ? "removed" : "current" }
+        catch { return (error as? HarnessError)?.message == definitionChanged ? "drifted" : "unreadable" }
     }
 
     static func plan(_ location: HarnessLocation, hookIDs: [String]? = nil, skillNames: [String]? = nil) throws -> HarnessPlan {

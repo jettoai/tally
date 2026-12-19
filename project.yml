@@ -60,9 +60,12 @@ targets:
       Release: Config/Overlay.xcconfig
     sources:
       - TallyCLI
+      - path: Tally/Core/QuotaWarningSettings.swift
       # UniFFI bindings of the Rust core: `tally reap` and the worktree removal step call them.
       - path: rust/generated/swift/tally_ffi.swift
       - path: Tally/Core/SessionMonitoring.swift
+      # The one exit-3 sentence the `session send|clear|model` usage text shares with the app's skill.
+      - path: Tally/Core/SendExitLegend.swift
       # The one file the Chrome-gap hook and the app share: the signal the app turns into a
       # notification when the account set for Claude in Chrome is itself not connected.
       - path: Tally/Core/ChromeSettingSignal.swift
@@ -78,6 +81,9 @@ targets:
       # a config dir's state file while the app reads that file for the account's plan and email,
       # so both targets compile the one rule for where the default home keeps it (one level up).
       - path: Tally/Core/ClaudeStatePath.swift
+      # The switch for pressing Copy in Claude Code's ownership dialog: the app writes it, the
+      # supervisor reads it (TallyCLI/SessionOwnerDialogDrive.swift).
+      - path: Tally/Core/OwnerCopySettings.swift
       # Adding an account is one act with two surfaces: `tally add` in a terminal and the Settings
       # "Add account" flow in the app. These four files are the act itself - which numbered home
       # is next, what gets symlinked into it from the main account, the folder trust carried over,
@@ -87,6 +93,8 @@ targets:
       # at all: `tally add` sweeps the markers of logins that landed while Tally.app was closed,
       # and the sweep that takes a marker away is the only surface left to leave that note.
       - path: Tally/Core/AddAccount.swift
+      # The removed-homes ledger: `tally add` never hands out a slot the user removed.
+      - path: Tally/Core/RemovedHomes.swift
       - path: Tally/Core/SharedHarness.swift
       # And the question underneath the share: WHICH object a path arrives at, so that a home
       # reached through an alias is that home and a link written any of the ways POSIX allows is
@@ -117,6 +125,11 @@ targets:
       # one copy: a drifted second list would let the CLI write an `--effort` value the child does
       # not recognise (a session that will not start) while the app's picker still refused it.
       - path: Tally/Core/LaunchAxisNames.swift
+      # Which concrete Codex model a stored family word ("sol", "astra", ...) means right now, read
+      # from Codex's own model list. The settings page shows the answer and the launcher injects it,
+      # so both targets compile the one rule: a second copy of "newest" would let the page promise
+      # one model while the window opens on another.
+      - path: Tally/Core/CodexModelFamily.swift
       # Which scope pinned a session's account, and the mark that says so. The supervisor decides
       # it and publishes it into the session sidecar, the status line renders it inside Claude Code
       # and the app's board draws it beside the account name, so all three compile the one
@@ -180,6 +193,11 @@ targets:
       # those sentences would be a panel that shows nothing while every session observes correctly,
       # and a second spelling of the record would be a button that reads a file nobody writes.
       - path: Tally/Core/LimitReset.swift
+      # Split out of LimitReset.swift for its size cap, compiled by both targets for the same reason.
+      - path: Tally/Core/LimitResetPhrases.swift
+      # The two `/limit-reset` feature flags in a login's `.claude.json`: the app draws from them and
+      # the supervisor stops before typing into the reset menu they announce (CapLimitReset.swift).
+      - path: Tally/Core/ClaudeResetFlags.swift
       # Reading one variable out of another process's environment, which both targets do for their
       # own question and neither can do from a dictionary: the app asks a supervisor's child which
       # build stamped it (the board's staleness badge), and a handoff asks a stray process which
@@ -282,9 +300,22 @@ targets:
       # drifted second copy fails silently in both directions (QuotaKnockHookContract.swift states
       # them).
       - path: TallyCLI/QuotaKnockHookContract.swift
+      - path: TallyCLI/ProviderExecutable.swift
       # The status line's rate-limit facts: `tally statusline claude` writes them, the poller reads
       # them to show fresher session and weekly numbers and to probe live accounts less often.
       - path: TallyCLI/LiveRates.swift
+      # When a login was renewed: the app writes the account's stamp, the supervisor reads it to
+      # clear a session's "sign in again" mark, so both targets compile the one file format.
+      - path: TallyCLI/LoginRenewal.swift
+      # The vendored herdr detection manifests are Apache-2.0: the notice, the upstream license and
+      # the provenance note ship in Contents/Resources, which also covers the embedded CLI.
+      # scripts/build-release.sh fails the build when any of the three is missing or differs.
+      - path: THIRD_PARTY_NOTICES.md
+        buildPhase: resources
+      - path: rust/crates/session-provider/manifests/herdr-v0.9.5/LICENSE
+        buildPhase: resources
+      - path: rust/crates/session-provider/manifests/herdr-v0.9.5/UPSTREAM.md
+        buildPhase: resources
       # A private overlay linked at ./overlay; absent in the public tree.
       - path: overlay/Shared
         optional: true
@@ -321,8 +352,8 @@ targets:
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         CODE_SIGN_ENTITLEMENTS: Tally/Resources/Tally.entitlements
         PRODUCT_BUNDLE_IDENTIFIER: ai.jetto.tally
-        MARKETING_VERSION: "0.85.92"
-        CURRENT_PROJECT_VERSION: "1792"
+        MARKETING_VERSION: "0.85.151"
+        CURRENT_PROJECT_VERSION: "2346"
         SWIFT_VERSION: "6.0"
         MACOSX_DEPLOYMENT_TARGET: "14.0"
         CODE_SIGN_IDENTITY: "Apple Development"
@@ -352,6 +383,9 @@ targets:
       properties:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        # Supervisors started on a build older than this are replaced at their next idle moment;
+        # newer ones sit routine updates out. Raised by `scripts/release.sh --require-supervisor-restart`.
+        TallySupervisorFloor: "0.85.143"
         SUFeedURL: "$(SPARKLE_FEED_URL)"
         SUPublicEDKey: "$(SPARKLE_PUBLIC_ED_KEY)"
         SUEnableAutomaticChecks: true

@@ -1,6 +1,8 @@
 import Foundation
 
+runWindowStatusDispatchIfRequested()   // before the rest: its processes carry markers they do not know
 runCodexPTYChildIfRequested()
+runIdleSleepPTYFixtureIfRequested()   // idlesleeppty.py's supervisor process
 
 // Child mode for runWaitSpoolChecks (waitspoolchecks.swift): ticks under CFFIXED_USER_HOME so the
 // default emit writes a temp spool, never the user's ~/.tally/events.
@@ -42,8 +44,26 @@ if CommandLine.arguments.contains("--codex-startup-pty-reader") {
 if CommandLine.arguments.contains("--codex-startup-pty-fixture") {
     runCodexStartupPTYFixture()
 }
+if CommandLine.arguments.contains("--codex-selfupdate-pty-reader") {
+    runCodexSelfUpdatePTYReader()
+}
+if CommandLine.arguments.contains("--codex-selfupdate-pty-fixture") {
+    runCodexSelfUpdatePTYFixture()
+}
 if CommandLine.arguments.contains("--codex-resume-pty-fixture") {
     runCodexResumePTYFixture()
+}
+if CommandLine.arguments.contains("--codex-image-pty-fixture") {
+    runCodexImagePTYFixture()
+}
+// The stand-in codex of codexImagePTYFixture: a copy of this binary named `codex`.
+if CommandLine.arguments.contains("--codex-image-stub-idle") {
+    while true { pause() }
+}
+if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "--version",
+   URL(fileURLWithPath: CommandLine.arguments[0]).lastPathComponent == "codex" {
+    print("codex-cli 0.174.2")
+    exit(0)
 }
 
 func legacySupervisorFixture() -> Process {
@@ -108,6 +128,17 @@ func stamp(_ offset: TimeInterval) -> String { iso.string(from: launch.addingTim
 /// under a per-run temporary path, and asserted at the end (`runAuditSinkChecks`).
 let testAuditLog = FileManager.default.temporaryDirectory
     .appendingPathComponent("tally-audit-test-\(UUID().uuidString).log")
+
+/// One scratch parent per run, removed at exit (B-5109). Every fixture directory below is created
+/// under it: the nightly run used to leave about 13k of them in the temporary directory, none removed.
+/// `atexit` rather than `defer`, because the suite ends in `exit(...)`, which skips `defer`.
+let testScratchRoot: URL = {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("tally-supervisor-tests-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    atexit { try? FileManager.default.removeItem(at: testScratchRoot) }
+    return root
+}()
 
 /// The transcript name this suite's logging fixtures run under, unique per RUN.
 ///
@@ -182,20 +213,23 @@ func auditAdditionsAreClean(_ added: String, sentinel: String) -> Bool {
 /// `sink` is set BEFORE the scan, which is the only order that works for a fixture whose scan
 /// itself writes an audit line (the anchor canary): assigning it afterwards leaves that line in the
 /// user's own log, which is what `runAuditSinkChecks` then catches.
-func watcherAfterScanning(_ lines: [String], sink: URL? = nil) -> TranscriptWatcher {
-    let dir = FileManager.default.temporaryDirectory
+func watcherAfterScanning(_ lines: [String], sink: URL? = nil, witnessed: Bool = false) -> TranscriptWatcher {
+    let dir = testScratchRoot
         .appendingPathComponent("tally-watcher-test-\(UUID().uuidString)")
     try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let file = dir.appendingPathComponent("\(testFixtureSessionID).jsonl")
     try! lines.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
-    var watcher = TranscriptWatcher(projectDir: dir, file: file, since: launch)
+    // `witnessed`: the launch named this file, which is what lets the scan act on a cap line in it
+    // (identity.rs `cap`); an unwitnessed one is the mtime guess a bare `claude` starts on.
+    var watcher = TranscriptWatcher(projectDir: dir, file: file, since: launch,
+                                    resumeID: witnessed ? testFixtureSessionID : nil)
     if let sink { watcher.auditLog = sink }
     _ = watcher.sawCapHit()
     return watcher
 }
 
 func watcherLocating(resumeID: String?, files: [String: TimeInterval]) -> TranscriptWatcher {
-    let dir = FileManager.default.temporaryDirectory
+    let dir = testScratchRoot
         .appendingPathComponent("tally-locate-test-\(UUID().uuidString)")
     try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     for (name, offset) in files {
@@ -221,16 +255,15 @@ func userLine(_ offset: TimeInterval, uuid: String, text: String, sidechain: Boo
 
 
 func scanForCap(_ lines: [String]) -> (hit: Bool, watcher: TranscriptWatcher) {
-    let dir = FileManager.default.temporaryDirectory
+    let dir = testScratchRoot
         .appendingPathComponent("tally-excl-\(UUID().uuidString)")
     try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let file = dir.appendingPathComponent("session.jsonl")
     try! lines.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
-    var w = TranscriptWatcher(projectDir: dir, file: file, since: launch)
+    var w = TranscriptWatcher(projectDir: dir, file: file, since: launch, resumeID: "session")
     return (w.sawCapHit(), w)
 }
 
-runSupervisorMainChecks()
 
 /// The CJK characters that MAY appear in a shipped source file, per file and verbatim.
 ///
@@ -381,101 +414,188 @@ func runAuditSinkChecks() {
     try? FileManager.default.removeItem(at: testAuditLog)
 }
 
-runNativeModelChecks()
-runOverloadRevertChecks()
-runOverloadReplayChecks()
-runModelGapChecks()
-runDeclaredModelChecks()
-runMCPPickerChecks()
-runAccountWindowChecks()
-runPickerChecks()
-runPickGraceChecks()
-runPickClaimChecks()
-runPickHeightChecks()
-runPickPaletteChecks()
-runPickRowChecks()
-runPickCircleChecks()
-runPickSurfaceChecks()
-runPickModifierChecks()
-runTallyPromptChecks()
-runBackstopChecks()
-runLanguageChecks()
-runAuditSinkChecks()
-runSessionStateChecks()
-runLaunchRecordChecks()
-runReassertChecks()
-runLoginSignalChecks()
-runSupervisorFreshnessChecks()
-runTerminalJumpChecks()
-runSessionBoardOrderChecks()
-runProcessTreeChecks()
-runProcessTreeLineChecks()
-runProcessTreeCensusChecks()
-runSessionGroupChecks()
-runMachineLoadChecks()
-// The same rollup as the board now draws it: cards rather than a section above them
-// (ghostboardchecks.swift).
-runGhostBoardChecks()
-// The one suite here that drives a @MainActor store rather than a pure rule: the project rollup's
-// state BETWEEN two ticks is the half no pure function can hold (projectloadchecks.swift).
-MainActor.assumeIsolated { runProjectLoadChecks() }
-// The same, one question further on: what the rollup finds, and whether it should still be running
-// (orphanchecks.swift). Drives a store too, for the same reason - a kill is a thing that happens
-// BETWEEN two rounds - and nothing in it touches a real process.
-MainActor.assumeIsolated { runOrphanChecks() }
-runFootprintChecks()
-MainActor.assumeIsolated { runFootprintPaintChecks() }
-runFootprintAlertChecks()
-runFootprintTrendChecks()
-runSessionCardEdgeChecks()
-runAgentRosterChecks()
-runTurnEndChecks()
-runSteeringOffChecks()
-runTurnBoundaryChecks()
-runWallForecastChecks()
-runAutomaticInputChecks()
-runDroughtChecks()
-runPinPriorityChecks()
-runCapResumeChecks()
-runCapResumeCarryChecks()
-runSelfSwitchResumeChecks()
-runRestartWakeChecks()
-runCapHandoffRunwayChecks()
-runSelfUpdateBackgroundChecks()
-runCapLimitResetChecks()
-runSessionInputChecks()
-runSessionSendChecks()
-runSessionProjectChecks()
-runSessionSendVerbChecks()
-runSessionClearChecks()
-runProviderReopenChecks()
-runCodexHandoffChecks()
-runCodexWallChecks()
-runDraftStashChecks()
-runQuotaKnockChecks()
-runDialogGateChecks()
-runDialogGateReadingChecks()
-runReserveMoverChecks()
-runKnockChannelChecks()
-runKnockHookChecks()
-runWaitTrackerChecks()
-runWaitAnswerChecks()
-runWaitSpoolChecks()
-runCoalescingGateChecks()
-runTaskListPinChecks()
-// Every notification opens with the event's clock time (Tally/Core/SystemAlert.swift).
-let alertAt = Date(timeIntervalSince1970: 23 * 3_600 + 59 * 60)
-check("an alert body opens with the event's clock time",
-      SystemAlert.stampedBody("CPU 100%", at: alertAt).hasPrefix(AppLocale.shortTime(alertAt))
-          && SystemAlert.stampedBody("CPU 100%", at: alertAt).hasSuffix("CPU 100%"))
-check("and the one delivery path stamps every body before asking for authorization",
-      ((try? String(contentsOfFile: "Tally/Core/SystemAlert.swift", encoding: .utf8)) ?? "")
-          .components(separatedBy: "requestAuthorization").first?
-          .contains("let body = stampedBody(body, at: at)") == true)
-// LAST, because it registers the capture flag in this process's defaults and everything after it
-// would then be running in demo mode (`demoboardchecks.swift` says so at its own head).
-runCodexTerminalReplyChecks()
-runCodexInputChecks()
-runDemoSessionBoardChecks()
+// TALLY_SUPERVISOR_ONLY=Name[,Name] runs only those groups (names below, original function name minus
+// run/Checks), in this order; unset or empty runs all of them. A partial run ends with `PARTIAL RUN`.
+// Groups that read state an earlier group leaves behind and so fail alone (each group run alone, 2026-12-12): AuditSink.
+let supervisorGroups: [(name: String, run: () -> Void)] = [
+    ("SupervisorMain", { runSupervisorMainChecks() }),
+    ("NativeModel", { runNativeModelChecks() }),
+    ("NativeModelEffort", { runNativeModelEffortChecks() }),
+    ("MenuClaim", { runMenuClaimChecks() }),
+    ("OverloadRevert", { runOverloadRevertChecks() }),
+    ("OverloadReplay", { runOverloadReplayChecks() }),
+    ("ModelGap", { runModelGapChecks() }),
+    ("DeclaredModel", { runDeclaredModelChecks() }),
+    ("MCPPicker", { runMCPPickerChecks() }),
+    ("AccountWindow", { runAccountWindowChecks() }),
+    ("Picker", { runPickerChecks() }),
+    ("PickGrace", { runPickGraceChecks() }),
+    ("PickClaim", { runPickClaimChecks() }),
+    ("PickHeight", { runPickHeightChecks() }),
+    ("PickPalette", { runPickPaletteChecks() }),
+    ("PickRow", { runPickRowChecks() }),
+    ("PickCircle", { runPickCircleChecks() }),
+    ("PickSurface", { runPickSurfaceChecks() }),
+    ("PickModifier", { runPickModifierChecks() }),
+    ("TallyPrompt", { runTallyPromptChecks() }),
+    ("Backstop", { runBackstopChecks() }),
+    ("Language", { runLanguageChecks() }),
+    ("AuditSink", { runAuditSinkChecks() }),
+    ("SessionState", { runSessionStateChecks() }),
+    ("IdleSleepC", { runIdleSleepCChecks() }),
+    ("LaunchRecord", { runLaunchRecordChecks() }),
+    ("Reassert", { runReassertChecks() }),
+    ("PinHeldValue", { runPinHeldValueChecks() }),
+    ("PinConverge", { runPinConvergeChecks() }),
+    ("PinTerminal", { runPinTerminalChecks() }),
+    ("LoginSignal", { runLoginSignalChecks() }),
+    ("LoginRenewal", { runLoginRenewalChecks() }),
+    ("SupervisorFreshness", { runSupervisorFreshnessChecks() }),
+    ("TerminalJump", { runTerminalJumpChecks() }),
+    ("SessionBoardOrder", { runSessionBoardOrderChecks() }),
+    ("ProcessTree", { runProcessTreeChecks() }),
+    ("ProcessTreeLine", { runProcessTreeLineChecks() }),
+    ("ProcessTreeCensus", { runProcessTreeCensusChecks() }),
+    ("SessionGroup", { runSessionGroupChecks() }),
+    ("MachineLoad", { runMachineLoadChecks() }),
+    // The same rollup as the board now draws it: cards rather than a section above them
+    // (ghostboardchecks.swift).
+    ("GhostBoard", { runGhostBoardChecks() }),
+    // The one suite here that drives a @MainActor store rather than a pure rule: the project rollup's
+    // state BETWEEN two ticks is the half no pure function can hold (projectloadchecks.swift).
+    ("ProjectLoad", { MainActor.assumeIsolated { runProjectLoadChecks() } }),
+    // The same, one question further on: what the rollup finds, and whether it should still be running
+    // (orphanchecks.swift). Drives a store too, for the same reason - a kill is a thing that happens
+    // BETWEEN two rounds - and nothing in it touches a real process.
+    ("Orphan", { MainActor.assumeIsolated { runOrphanChecks() } }),
+    ("Footprint", { runFootprintChecks() }),
+    ("FootprintPaint", { MainActor.assumeIsolated { runFootprintPaintChecks() } }),
+    ("FootprintAlert", { runFootprintAlertChecks() }),
+    ("FootprintTrend", { runFootprintTrendChecks() }),
+    ("SessionCardEdge", { runSessionCardEdgeChecks() }),
+    ("SessionTable", { runSessionTableChecks() }),
+    ("AgentRoster", { runAgentRosterChecks() }),
+    ("TurnEnd", { runTurnEndChecks() }),
+    ("SteeringOff", { runSteeringOffChecks() }),
+    ("TurnBoundary", { runTurnBoundaryChecks() }),
+    ("WallForecast", { runWallForecastChecks() }),
+    ("AutomaticInput", { runAutomaticInputChecks() }),
+    ("Drought", { runDroughtChecks() }),
+    ("PinPriority", { runPinPriorityChecks() }),
+    ("CapResume", { runCapResumeChecks() }),
+    ("CapReady", { runCapReadyChecks() }),
+    ("CapResumeCarry", { runCapResumeCarryChecks() }),
+    ("SelfSwitchResume", { runSelfSwitchResumeChecks() }),
+    ("RestartWake", { runRestartWakeChecks() }),
+    ("CapHandoffRunway", { runCapHandoffRunwayChecks() }),
+    ("SelfUpdateBackground", { runSelfUpdateBackgroundChecks() }),
+    ("SelfUpdatePacing", { runSelfUpdatePacingChecks() }),
+    ("CapLimitReset", { runCapLimitResetChecks() }),
+    ("SessionInput", { runSessionInputChecks() }),
+    ("SessionSend", { runSessionSendChecks() }),
+    ("SessionSendWait", { autoreleasepool { runSessionSendWaitChecks() } }),   // the Codex lookup spawns helpers whose pipes only a pool frees (fdleakchecks.swift counts pipes)
+    ("SessionSendPhase", { autoreleasepool { runSessionSendPhaseChecks() } }),
+    ("SessionProject", { runSessionProjectChecks() }),
+    ("SendAddress", { runSendAddressChecks() }),
+    ("TargetRefusal", { runTargetRefusalChecks() }),
+    ("ControlRefusal", { runControlRefusalChecks() }),
+    ("LineVerdict", { runLineVerdictChecks() }),
+    ("ExactSend", { runExactSendChecks() }),
+    ("ExactSendRace", { runExactSendRaceChecks() }),
+    ("WritePermit", { runWritePermitChecks() }),
+    ("InterruptServe", { runInterruptServeChecks() }),
+    ("CodexInterruptServe", { runCodexInterruptServeChecks() }),
+    ("TerminalHost", { runTerminalHostChecks() }),
+    ("SessionSendVerb", { runSessionSendVerbChecks() }),
+    ("SessionList", { runSessionListChecks() }),
+    ("SessionStartRoster", { runSessionStartRosterChecks() }),
+    ("SessionClear", { runSessionClearChecks() }),
+    ("SessionModel", { runSessionModelChecks() }),
+    ("SessionModelTmux", { runSessionModelTmuxChecks() }),
+    ("SessionModelWait", { runSessionModelWaitChecks() }),
+    ("SessionModelReceipt", { runSessionModelReceiptChecks() }),
+    ("SessionModelRecord", { runSessionModelRecordChecks() }),
+    ("ProviderReopen", { runProviderReopenChecks() }),
+    ("CodexHandoff", { runCodexHandoffChecks() }),
+    ("CodexSelfUpdate", { runCodexSelfUpdateChecks() }),
+    ("CodexSelfUpdateEvidence", { runCodexSelfUpdateEvidenceChecks() }),
+    ("CodexWall", { runCodexWallChecks() }),
+    ("DraftStash", { runDraftStashChecks() }),
+    ("QuotaKnock", { runQuotaKnockChecks() }),
+    ("DialogGate", { runDialogGateChecks() }),
+    ("DialogGateReading", { runDialogGateReadingChecks() }),
+    ("ScreenMenu", { runScreenMenuChecks() }),
+    ("OwnerDialog", { runOwnerDialogChecks() }),
+    ("OwnerCopy", {
+#if TALLY_OWNER_DIFF
+        OwnerDiff.scope = "other"
+#endif
+        runOwnerCopyChecks()
+    }),
+    ("OwnerProof", {
+#if TALLY_OWNER_DIFF
+        OwnerDiff.scope = "proof.static"
+#endif
+        runOwnerProofChecks()
+    }),
+    ("OwnerCopyReplay", {
+#if TALLY_OWNER_DIFF
+        OwnerDiff.scope = "other"
+#endif
+        runOwnerCopyReplayChecks()
+    }),
+    ("OwnerCopyAddress", { runOwnerCopyAddressChecks() }),
+    ("OwnerFirstLaunch", { runOwnerFirstLaunchChecks() }),
+    ("OwnerCopyDefault", { runOwnerCopyDefaultChecks() }),
+    ("ReserveMover", { runReserveMoverChecks() }),
+    ("KnockChannel", { runKnockChannelChecks() }),
+    ("KnockHook", { runKnockHookChecks() }),
+    ("WaitTracker", { runWaitTrackerChecks() }),
+    ("WaitAnswer", { runWaitAnswerChecks() }),
+    ("WaitSpool", { runWaitSpoolChecks() }),
+    ("CoalescingGate", { runCoalescingGateChecks() }),
+    ("TaskListPin", { runTaskListPinChecks() }),
+    ("FDLeak", { runFDLeakChecks() }),
+    ("CodexPump", { runCodexPumpChecks() }),
+    ("SupervisorDeathReport", { runSupervisorDeathReportChecks() }),
+    // Every notification opens with the event's clock time (Tally/Core/SystemAlert.swift).
+    ("SystemAlertStamp", {
+        let alertAt = Date(timeIntervalSince1970: 23 * 3_600 + 59 * 60)
+        check("an alert body opens with the event's clock time",
+              SystemAlert.stampedBody("CPU 100%", at: alertAt).hasPrefix(AppLocale.shortTime(alertAt))
+                  && SystemAlert.stampedBody("CPU 100%", at: alertAt).hasSuffix("CPU 100%"))
+        check("and the one delivery path stamps every body before asking for authorization",
+              ((try? String(contentsOfFile: "Tally/Core/SystemAlert.swift", encoding: .utf8)) ?? "")
+                  .components(separatedBy: "requestAuthorization").first?
+                  .contains("let body = stampedBody(body, at: at)") == true)
+    }),
+    ("WindowStatus", { runWindowStatusChecks() }),
+    ("IdleSleep", { runIdleSleepChecks() }),
+    // LAST, because it registers the capture flag in this process's defaults and everything after it
+    // would then be running in demo mode (`demoboardchecks.swift` says so at its own head).
+    ("CodexTerminalReply", { runCodexTerminalReplyChecks() }),
+    ("CodexInput", { runCodexInputChecks() }),
+    ("CodexWindowState", { runCodexWindowStateChecks() }),
+    ("SessionPanel", { MainActor.assumeIsolated { runSessionPanelChecks() } }),
+    ("DemoSessionBoard", { runDemoSessionBoardChecks() }),
+    ("OwnerParity", { runOwnerParityChecks() }),
+]
+
+let onlyGroups = (ProcessInfo.processInfo.environment["TALLY_SUPERVISOR_ONLY"] ?? "")
+    .split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+let unknownGroups = onlyGroups.filter { wanted in !supervisorGroups.contains { $0.name == wanted } }
+if !unknownGroups.isEmpty {
+    print("unknown group(s) in TALLY_SUPERVISOR_ONLY: \(unknownGroups.joined(separator: ", "))")
+    print("known groups: \(supervisorGroups.map { $0.name }.joined(separator: ", "))")
+    exit(2)
+}
+var groupsRun = 0
+for group in supervisorGroups where onlyGroups.isEmpty || onlyGroups.contains(group.name) {
+    group.run()
+    groupsRun += 1
+}
+if !onlyGroups.isEmpty {
+    print("PARTIAL RUN: ran \(groupsRun) of \(supervisorGroups.count) groups, skipped \(supervisorGroups.count - groupsRun)")
+}
 
 exit(failures == 0 ? 0 : 1)

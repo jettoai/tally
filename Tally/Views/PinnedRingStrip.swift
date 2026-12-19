@@ -6,7 +6,7 @@ import SwiftUI
 /// and countdown. A close button fades in on the top-left corner arc, half of it outside the strip,
 /// while the pointer is over the strip.
 ///
-/// Every inset is `PinnedStripMetrics.edge`, the same on all four sides, and the corner radius is that
+/// The ink sits `PinnedStripGeometry.edge` from the strip on all four sides, and the corner radius is that
 /// inset plus the ring's radius so the end of the strip is concentric with the ring in it. There is
 /// no drag handle: every gap, separator and cell is a drag surface, so the whole strip moves.
 ///
@@ -21,12 +21,10 @@ struct PinnedRingStrip: View {
     var hostScreen: () -> NSScreen? = { NSScreen.main }
     var hostTopEdge: () -> CGFloat? = { nil }
 
-    private static let ringDiameter: CGFloat = 28
+    private static let ringDiameter = PinnedStripGeometry.ringDiameter
     /// A cell is the ring alone: the badge hangs off its lower right into the gap (2 right, 2 down),
     /// so the ring stays centred in the strip and the inset is measured to the ring.
     private static let cellSize = CGSize(width: ringDiameter, height: ringDiameter)
-    /// Room between neighbouring cells along the strip, per side, taken off that axis' end gaps.
-    private static let pitchPad: CGFloat = 3
 
     @State private var screenCap: CGFloat?
     @State private var screenWidth: CGFloat?
@@ -34,7 +32,7 @@ struct PinnedRingStrip: View {
     @State private var hovering = PinnedCloseButton.forcedVisible
 
     var body: some View {
-        let radius = PinnedStripMetrics.ringsRadius
+        let radius = PinnedStripGeometry.ringsRadius
         // Minute-grained countdowns: a 30s tick keeps the tooltip's "3:12" honest without a timer of our own.
         TimelineView(.periodic(from: .now, by: 30)) { timeline in
             strip(PinnedCompactCell.make(store.orderedAccounts, mode: settings.displayMode,
@@ -46,6 +44,7 @@ struct PinnedRingStrip: View {
         .background(PanelBackdrop(settings: .shared, cornerRadius: radius, skin: true))
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .overlay(PanelRim(cornerRadius: radius))
+        .coordinateSpace(.named(PinnedStripGeometry.space))
         .pinnedCloseCorner(visible: hovering, radius: radius)
         .onHover { hovering = $0 || PinnedCloseButton.forcedVisible }
         .background(sizeReporter)
@@ -81,30 +80,31 @@ struct PinnedRingStrip: View {
     }
 
     private func strip(_ cells: [PinnedCompactCell]) -> some View {
-        let edge = PinnedStripMetrics.edge, along = Self.pitchPad
+        let l = PinnedStripGeometry.layout(.rings, vertical: vertical)
+        let gap = l.outerGap, pad = l.cellPadding
         let items = ForEach(Array(cells.enumerated()), id: \.element.id) { index, cell in
-            if index > 0 { separator(sameProvider: cell.providerID == cells[index - 1].providerID) }
-            cellRow(cell)
+            if index > 0 { separator(sameProvider: cell.providerID == cells[index - 1].providerID, l) }
+            cellRow(cell, l)
         }
-        let width = Self.cellSize.width + 2 * edge
+        let width = gap.leading + pad.leading + Self.cellSize.width + pad.trailing + gap.trailing
         return Group {
             if vertical {
                 // The accounts scroll once the column would outgrow the screen.
                 ScreenFitStack(maxHeight: screenCap
                                 ?? ScreenFitStack.maxHeight(on: hostScreen(), topEdge: hostTopEdge())) {
-                    PinnedDragGap(width: width, height: edge - along)
+                    PinnedDragGap(width: width, height: gap.top)
                     ScrollView(.vertical) { VStack(spacing: 0) { items } }
                         .frame(width: width + scrollerGutter, alignment: .leading)
                         .screenFitFlexible()
-                    PinnedDragGap(width: width, height: edge - along)
+                    PinnedDragGap(width: width, height: gap.bottom)
                 }
             } else {
-                let cap = (screenWidth ?? ScreenFitStack.maxWidth(on: hostScreen())) - 2 * (edge - along)
+                let cap = (screenWidth ?? ScreenFitStack.maxWidth(on: hostScreen())) - (gap.leading + gap.trailing)
                 HStack(spacing: 0) {
-                    PinnedDragGap(width: edge - along)
+                    PinnedDragGap(width: gap.leading)
                     ScrollView(.horizontal) { HStack(spacing: 0) { items } }
                         .frame(maxWidth: max(0, cap.rounded(.down)))
-                    PinnedDragGap(width: edge - along)
+                    PinnedDragGap(width: gap.trailing)
                 }
             }
         }
@@ -113,26 +113,24 @@ struct PinnedRingStrip: View {
 
     /// One cell with the cross-axis gaps to the strip's edge on its two sides.
     @ViewBuilder
-    private func cellRow(_ cell: PinnedCompactCell) -> some View {
-        let edge = PinnedStripMetrics.edge
-        let ring = PinnedRingCellView(cell: cell, vertical: vertical, diameter: Self.ringDiameter,
-                                      size: Self.cellSize, along: Self.pitchPad)
+    private func cellRow(_ cell: PinnedCompactCell, _ l: PinnedStripGeometry.Layout) -> some View {
+        let ring = PinnedRingCellView(cell: cell, diameter: Self.ringDiameter, size: Self.cellSize, layout: l)
         if vertical {
-            HStack(spacing: 0) { PinnedDragGap(width: edge); ring; PinnedDragGap(width: edge) }
+            HStack(spacing: 0) { PinnedDragGap(width: l.outerGap.leading); ring; PinnedDragGap(width: l.outerGap.trailing) }
         } else {
-            VStack(spacing: 0) { PinnedDragGap(height: edge); ring; PinnedDragGap(height: edge) }
+            VStack(spacing: 0) { PinnedDragGap(height: l.outerGap.top); ring; PinnedDragGap(height: l.outerGap.bottom) }
         }
     }
 
     /// Nothing between accounts of one provider, a hairline between providers.
     @ViewBuilder
-    private func separator(sameProvider: Bool) -> some View {
+    private func separator(sameProvider: Bool, _ l: PinnedStripGeometry.Layout) -> some View {
         if !sameProvider {
             let hairline = Color.primary.opacity(0.12)
             if vertical {
-                Color.clear.frame(height: 9).overlay(hairline.frame(width: 26, height: 0.5)).windowDragSurface()
+                Color.clear.frame(height: l.otherProviderSeparator).overlay(hairline.frame(width: 26, height: 0.5)).windowDragSurface()
             } else {
-                Color.clear.frame(width: 9).overlay(hairline.frame(width: 0.5, height: 18)).windowDragSurface()
+                Color.clear.frame(width: l.otherProviderSeparator).overlay(hairline.frame(width: 0.5, height: 18)).windowDragSurface()
             }
         }
     }
@@ -142,12 +140,11 @@ struct PinnedRingStrip: View {
 /// lower right. No text; the name, figure and countdown are the tooltip.
 private struct PinnedRingCellView: View {
     let cell: PinnedCompactCell
-    let vertical: Bool
     let diameter: CGFloat
     let size: CGSize
-    /// Padding on the two ends of the cell along the strip's axis; part of the drag surface.
-    let along: CGFloat
-    @State private var hovering = false
+    /// Padding around the ring and the highlight past the cell; part of the drag surface.
+    let layout: PinnedStripGeometry.Layout
+    @State private var lit = PinnedCloseButton.cellsForcedLit
 
     var body: some View {
         PinnedRing(cell: cell, diameter: diameter)
@@ -155,11 +152,11 @@ private struct PinnedRingCellView: View {
                 if let badge = cell.badge { badgeView(badge).offset(x: 2, y: 2) }
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
-            .padding(vertical ? .vertical : .horizontal, along)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(Color.primary.opacity(hovering ? 0.08 : 0)).padding(-2))
+            .padding(layout.cellPadding.insets)
+            .background(RoundedRectangle(cornerRadius: layout.highlightRadius, style: .continuous)
+                .fill(Color.primary.opacity(lit ? 0.08 : 0)).padding(-layout.highlightOutset))
             .opacity(cell.ring.isFaded ? 0.4 : 1)
-            .onHover { hovering = $0 }
+            .pinnedCellHover($lit)
             // A press that travels moves the panel; a plain click does nothing.
             .windowDragOrTap {}
             .help(tooltip)

@@ -1,0 +1,2 @@
+notification	settings.json
+statusline	settings.json	/usr/local/bin/tally statusline claude

@@ -10,6 +10,19 @@ import Foundation
 // came from is far over the size a file in this repo may be, and because the answer grew a third
 // value that has a reader of its own (below).
 
+/// How long a conversation must be quiet before its session is called idle rather than working.
+///
+/// PARAMETERISED AWAY FROM THE 600s TEARDOWN BAR ON PURPOSE. `WorktreeActivity` asks a question
+/// about safety ("may this checkout be torn down"), where being early destroys work, so it waits
+/// ten minutes. This asks a question about a glance ("is this one moving"), where being late is the
+/// whole failure: a board that takes ten minutes to notice a finished turn is a board nobody looks
+/// at. Nothing about the teardown's bar moves because of this one.
+///
+/// 30 seconds because the gates behind `isQuiet` already absorb the silences that are not idleness
+/// (an unanswered tool call holds for up to 600s, a working subagent for 600s), so what this bar
+/// measures is a conversation with nothing outstanding at all.
+let sessionStateQuietSeconds: TimeInterval = 30
+
 /// How long a subagent must be silent before its session counts as idle. Deliberately NOT the
 /// caller's bar: a healthy subagent writes nothing for the whole of any single long tool call, so
 /// the caller's window measures the wrong thing entirely. Measured here 2026-07-25 across three
@@ -125,7 +138,7 @@ extension TranscriptWatcher {
     /// A MISSING FILE READS AS `quiet` rather than as anything else, unchanged from the Bool this
     /// grew out of: a session on a path that no longer exists has nothing outstanding, and the
     /// callers that care whether a transcript exists at all ask that separately
-    /// (`supervisedSessionState` takes `hasTranscript` for exactly this reason).
+    /// (the state judge reads no transcript at all for this reason, and says `unknown` without a registry).
     mutating func boundFileQuietness(_ seconds: TimeInterval, moving: Bool = false) -> SessionQuiet {
         // Fresh URL on purpose: resourceValues are cached per URL instance, and a cached
         // mtime would report an active turn as quiet forever.
@@ -227,8 +240,10 @@ extension TranscriptWatcher {
     /// Cost, since this is a per-poll walk: the largest subagents tree on this machine is 973
     /// entries and takes 3.8ms, against a 2s poll.
     ///
-    /// No extension filter: the directory holds only per-agent transcripts, their metadata sidecars
-    /// and the workflow journal, and a write to any of them is this session waiting on a subagent.
+    /// No extension filter, with one exclusion: `subagents/model-calls/` (a per-model-call log that
+    /// keeps growing while the conversation is idle, issue #28) is skipped whole. Everything else
+    /// counts, because a wrong "busy" only delays a relaunch while a wrong "quiet" restarts a
+    /// session mid-dispatch. The walk is Rust (rust/crates/core/src/subagent_activity.rs).
     func newestSubagentWrite() -> Date? {
         guard let file else { return nil }
         return subagentTreeNewestWrite(transcript: file, since: since)
@@ -237,23 +252,7 @@ extension TranscriptWatcher {
 
 /// The walk behind `newestSubagentWrite`, at file scope so a hook can ask it of the transcript
 /// path its payload names: the newest write under `<transcript stem>/subagents/` after `since`.
+/// The Rust walk stats every file afresh on each call, so the cached-mtime trap above cannot apply.
 func subagentTreeNewestWrite(transcript file: URL, since: Date) -> Date? {
-    let dir = file.deletingPathExtension().appendingPathComponent("subagents")
-    var isDirectory: ObjCBool = false
-    guard FileManager.default.fileExists(atPath: dir.path, isDirectory: &isDirectory),
-          isDirectory.boolValue else { return nil }
-    let keys: [URLResourceKey] = [.contentModificationDateKey]
-    // Safe against the cached-mtime trap above for the same reason: every poll walks the
-    // directory afresh, so these URLs (and their prefetched values) are built from scratch and
-    // never held across polls.
-    guard let walk = FileManager.default.enumerator(
-        at: dir, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])
-    else { return nil }
-    var newest: Date?
-    for case let entry as URL in walk {
-        guard let modified = (try? entry.resourceValues(forKeys: Set(keys)))?
-            .contentModificationDate, modified > since else { continue }
-        if modified > newest ?? .distantPast { newest = modified }
-    }
-    return newest
+    subagentActivityNewestWrite(transcript: file.path, since: since)
 }

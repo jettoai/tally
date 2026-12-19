@@ -185,7 +185,8 @@ func checkTheWiring() {
     }
 
     do {
-        let supervisor = source("TallyCLI/Supervisor.swift")
+        let supervisor = source("TallyCLI/SupervisorChild.swift")   // the start of a child
+        let supervisorFiles = supervisorSourceNames.map(supervisorFile)
         expect(supervisor.contains("spawnChild("), "the harness really read the supervisor")
         expect(supervisor.contains("seedMCPAuthorization(provider: provider, home: seedHome,"),
                "the supervised launch seeds too")
@@ -202,7 +203,7 @@ func checkTheWiring() {
         // acting on its own, possibly at three in the morning.
         expect(supervisor.contains("interactive: !relaunching"),
                "the supervised seeding may only ask the user on its FIRST pass")
-        expect(!supervisor.contains("interactive: true"),
+        expect(supervisorFiles.allSatisfy { !$0.contains("interactive: true") },
                "…so no pass of it is hard-coded as interactive")
     }
 

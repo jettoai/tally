@@ -1,0 +1,28 @@
+[package]
+name = "tally_ptycheck"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+# Development tool, not part of the app: tests/run-supervisor-tests.sh builds and execs it. Drives a test
+# executable through a real pseudo terminal; the expected answers live in the case modules.
+[lib]
+name = "tally_ptycheck"
+path = "src/lib.rs"
+
+[[bin]]
+name = "tally-ptycheck"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
+serde_json = "1"
+tally_terminal_host = { path = "../terminal-host" }
+
+[[bin]]
+name = "tally-fakeclaude"
+path = "src/fakeclaude_main.rs"
+
+[[bin]]
+name = "tally-fakegemini"
+path = "src/fakegemini_main.rs"

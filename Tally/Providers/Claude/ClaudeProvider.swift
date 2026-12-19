@@ -37,7 +37,8 @@ struct ClaudeProvider: UsageProvider {
         let configDir = (home == defaultHome) ? nil : home
 
         let authMark = await LoginStatusStore.shared.beginUsageAuthentication()
-        let (text, timedOut) = await ClaudeUsageCLI.fetchUsage(configDir: configDir, userInitiated: userInitiated)
+        let (text, timedOut, noSubscription) = await ClaudeUsageCLI.fetchUsage(
+            configDir: configDir, userInitiated: userInitiated, billingType: profile.billingType)
         // The probe takes seconds; a login that had only just landed has written its profile by
         // now, so a card no longer waits a whole retry to say whose it is (B-1702).
         profile = ClaudeAccounts.profile(configDir: home, unlessNamed: profile)
@@ -52,6 +53,17 @@ struct ClaudeProvider: UsageProvider {
             return failed(L("No credentials: run `claude` to sign in"))
         }
         let metrics = ClaudeUsageTextMapper.map(text: text)
+        if noSubscription {
+            // Signed in and answering, with no plan behind the login: a known state, not a failed
+            // read, so no error, no numbers and nothing to retry. The next round asks again and the
+            // row is an ordinary one the moment the account has a plan.
+            await LoginStatusStore.shared.usageAuthentication(account: account, authenticated: true, since: authMark)
+            return AccountUsage(
+                id: account.id, providerID: id, accountLabel: account.label,
+                planName: profile.plan, accountEmail: profile.email, metrics: [],
+                refreshedAt: Date(), error: nil, noSubscription: true
+            )
+        }
         guard !metrics.isEmpty else {
             // The CLI ran and was not refused, yet printed no `Current ...` line: Claude answered
             // without this account's limits (2026-09-28, a 403 behind a clean exit). Say what to

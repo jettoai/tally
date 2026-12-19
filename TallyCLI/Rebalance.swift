@@ -314,7 +314,7 @@ func rebalanceRecordName(_ accountID: String) -> String {
 /// silence, so that soft wait is ALWAYS standing by the time a rebalance becomes possible, and it
 /// clears only on a keystroke or a transcript write, neither of which an idle session produces.
 /// Handed the word, this gate refused every rebalance there has ever been on a machine with the
-/// notification hook installed. Callers pass `SessionTick.waitingOnPerson`, which is the hard half
+/// notification hook installed. Callers pass `SessionTick.holdsRestart`, which is the hard half
 /// alone and fails open to hard for anything it has not been taught.
 /// `agentsWorking` IS A SECOND WITNESS ON THE SAME QUESTION `isQuiet` ALREADY ASKS, added 2026-08-21
 /// because the first one answers by inference and can be wrong in the direction that destroys work.
@@ -360,7 +360,7 @@ func rebalanceAllowedForSession(steering: Bool, mode: String, blocked: Bool, age
 ///    until the account has NOTHING left, where the caller hands this gate a released reading
 ///    (DroughtWatch.swift) and the move that follows clears the pin.
 ///  - `blocked`: a PERSON is being waited for (a permission request, a plan approval, a question) -
-///    `SessionTick.waitingOnPerson`, never the board's `blocked`, which also covers the soft
+///    `SessionTick.holdsRestart`, never the board's `blocked`, which also covers the soft
 ///    `idle_prompt` every idle session carries. A relaunch answers that prompt by destroying it;
 ///    see `rebalanceAllowedForSession` for why this gate arrived late and why it is the hard half.
 ///    Listed HERE rather than second because this list claims to be the order the gates bite, and

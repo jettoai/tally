@@ -113,7 +113,9 @@ enum CLIRunner {
         claudeInstall: ClaudeNativeInstall = .current,
         searchPath: CLISearchPath = .shared
     ) async -> Output? {
-        await withCheckedContinuation { continuation in
+        // A task-local is not carried across the dispatch hop below, so it is read here first.
+        let trace = AccountOperationTrace.current
+        return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
                 let process = Process()
                 // Off the main actor: the mapping may re-link the bundle (ClaudeStableExecutable.swift).
@@ -136,12 +138,15 @@ enum CLIRunner {
                 let stdin = Pipe()
                 process.standardInput = stdin
 
+                let span = trace?.nextProcess()
                 do {
                     try process.run()
                 } catch {
+                    trace?.missing(.processStart, .spawnFailed, process: span)
                     continuation.resume(returning: nil)
                     return
                 }
+                trace?.mark(.processStart, process: span)
                 if let input {
                     stdin.fileHandleForWriting.write(Data(input.utf8))
                 }
@@ -214,6 +219,7 @@ enum CLIRunner {
                 drain(stdout, into: outData, isAnswer: true)
                 drain(stderr, into: errorData)
                 process.waitUntilExit()
+                trace?.mark(.processExit, process: span)  // the reaped exit, not the kill that asked for it
                 let endReason = ended.withLock { $0 }
                 // EOF normally arrives with the exit; a grandchild still holding a pipe open does
                 // not get to keep this run, whatever the child managed to print is already here.

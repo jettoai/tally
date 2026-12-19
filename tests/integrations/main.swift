@@ -112,6 +112,7 @@ try MainActor.assumeIsolated {
 
     // MARK: skill content - the advisor guidance, its tier contract, and the no-em-dash rule.
     let currentSkill = IntegrationsStore.skillMarkdown()
+    runSendExitLegendChecks()   // exit 3 is one sentence in the skill and in three usage texts
     runSkillVersionChecks()   // the version, and the text it stands for, pinned to each other
     // The native `/model` is adopted now, not overwritten. The command file used to teach the
     // opposite, which was true when it was written and became a lie the moment the supervisor
@@ -321,15 +322,21 @@ try MainActor.assumeIsolated {
     check("…while keeping the agent's own route unambiguous",
           skillProse.contains("when they ask you to move the session, run `tally account` as "
               + "the tool call above"))
-    // Unnamed account = a choice, and a choice is the user's. The picker spec is written in both
-    // places an agent can arrive from (this skill, and the command file), so the two are asserted
-    // against the same four requirements.
-    check("skill sends an unnamed switch through the account picker",
-          skillProse.contains("read the fleet and let them choose rather than choosing")
-              && skillProse.contains("ask with AskUserQuestion, one option per Claude"))
-    check("…with headroom on every option and the best one recommended first",
-          skillProse.contains("remaining session, weekly and model windows as the description")
-              && skillProse.contains("most headroom first and marked Recommended"))
+    // Unnamed account = Tally's choice (B-5936): the agent runs `tally account --handoff` once, and
+    // never asks the user to pick or picks a name itself from `tally status` (a named move pins the
+    // session and bypasses the reserve and quarantine rules the supervisor's pick applies).
+    check("skill sends an unnamed switch to the handoff, with no question",
+          skillProse.contains("tally account --handoff")
+              && skillProse.contains("do not ask which one and do not choose one yourself"))
+    check("…and no longer tells the agent to ask the user to choose",
+          !skillProse.contains("ask with AskUserQuestion, one option per Claude")
+              && !skillProse.contains("read the fleet and let them choose rather than choosing"))
+    check("…and says it does not pin, and waits when nothing has quota",
+          skillProse.contains("it does NOT pin")
+              && skillProse.contains("it still exits 0 and waits"))
+    check("the running-low line is answered with the same command",
+          skillProse.contains("then run `tally account --handoff`")
+              && skillProse.contains("names the exact command to run (`tally account --handoff`)"))
 
     // The worktree section. `remove` is the one command in this file that destroys work, and the
     // agent reading it is the one who will be asked to run it ("we merged it, clean it up"), so
@@ -457,12 +464,15 @@ try MainActor.assumeIsolated {
     // machine: whose file is at /usr/local/bin/tally, and what Remove may do about it
     // (clitoolchecks.swift).
     try runCLIToolChecks(tmp: tmp)
+    // A removal that failed halfway still has a press that retries it (receiptretrychecks.swift).
+    try runReceiptRetryChecks(tmp: tmp)
     // And the integration that is a shell script rather than a registration: what a bare `claude`
     // is steered by, executed under both shells (shimscriptchecks.swift).
     try runShimScriptChecks(tmp: tmp)
     // And the row that acts outside this app on somebody else's home: which homes it may offer to
     // share at all (sharedharnesschecks.swift).
     try runSharedHarnessTargetChecks(tmp: tmp)
+    try runInboxExpiryChecks(tmp: tmp)
     try runStopSharingChecks(tmp: tmp)
 
     try? FileManager.default.removeItem(at: tmp)

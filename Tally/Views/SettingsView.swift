@@ -83,8 +83,8 @@ struct SettingsView: View {
         // that never does (owner's report, 2026-08-24). At the root, outside every pane's own scroll
         // area, per `tallyTooltipLayer`: a host inside a scroll would clip the callout at the pane's edge.
         .tallyTooltipLayer()
-        // Dev-only pane switch measurement (SettingsTabBench); inert on every other launch.
-        .onReceive(NotificationCenter.default.publisher(for: SettingsTabBench.selectNotification)) {
+        // Welcome and the pane switch benchmark both use the normal sidebar selection path.
+        .onReceive(NotificationCenter.default.publisher(for: SettingsWindowController.selectNotification)) {
             if let item = ($0.object as? String).flatMap(Section.init(rawValue:)) { select(item) }
         }
         .onChange(of: benchShown, initial: true) { _, shown in
@@ -114,21 +114,20 @@ struct SettingsView: View {
         SettingsTabBench.Shown(section: section.rawValue, sections: shownSections.map(\.rawValue))
     }
 
-    /// The brand row (the wordmark only, B-4474), the tag row (version, edition, DEV) and the
-    /// navigation; a private build's footer is pinned to the foot by the sidebar's spacer.
+    /// The brand row (the wordmark only, B-4474), the tag row (version, DEV) and the
+    /// navigation; the footer slot is pinned to the foot by the sidebar's spacer.
     private var sidebar: some View {
-        PageSidebar(items: shownSections.map {
+        PageSidebar(tint: SettingsChrome.selection, items: shownSections.map {
             PageSidebarItem(id: $0, title: sidebarTitle($0), symbol: sidebarSymbol($0))
         }, selection: section, select: select) {
             TallyWordmarkView(glyphHeight: 20)
         } tags: {
             HStack(spacing: 6) {
                 if let version = BuildVariant.version { versionChip(version) }
-                OverlayApp.titlebarEditionBadge
                 if BuildVariant.isDev { TallyDevTagView() }
             }
         } footer: {
-            overlaySidebarFooter
+            SettingsDataSource()
         }
     }
 
@@ -206,4 +205,33 @@ struct SettingsView: View {
     /// The `.id` the Integrations pane tags its Shared harness group with (the Launch pane's link
     /// scrolls there through `scrollTarget`).
     static let sharedHarnessAnchor = "integrations.sharedHarness"
+}
+
+/// Keep roster updates local to the footer. External windows do not report a reply state.
+private struct SettingsDataSource: View {
+    var body: some View {
+        let demo = DemoUsage.isActive
+        let roster = SessionRosterStore.shared
+        let unknown = roster.notReporting
+        VStack(alignment: .leading, spacing: 6) {
+            Divider().padding(.bottom, 8)
+            HStack(spacing: 6) {
+                Image(systemName: demo ? "play.rectangle" : "desktopcomputer")
+                    .foregroundStyle(demo ? TallyColor.warning : SettingsChrome.selection)
+                Text(demo ? L("Demo data") : L("Local data"))
+            }
+            .font(.system(size: 13, weight: .semibold))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(EdgeConversations.countLabel(waiting: roster.blockedCount, total: roster.rows.count))
+                if unknown > 0 {
+                    Text(String(format: L("Status unknown for %lld"), unknown))
+                }
+            }
+            .font(.system(size: 12).monospacedDigit())
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+        .padding(20)
+    }
 }

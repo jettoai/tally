@@ -36,8 +36,7 @@ enum MetricSeverity: String, Sendable, Codable, Hashable {
         return .normal
     }
 
-    /// Critical or past it: the states whose figure is drawn in the alarm ink and whose card says
-    /// "Near limit" / "Limit reached".
+    /// Critical or past it: the states whose card says "Near limit" / "Limit reached".
     var isAtOrPastCritical: Bool { self == .critical || self == .exhausted }
 }
 
@@ -152,6 +151,10 @@ struct AccountUsage: Identifiable, Hashable, Sendable {
     /// the id of the account kept for that login. Such a row is never polled, never launchable and
     /// carries no numbers; this names where its quota is counted. nil on every other row.
     var sameAccountAs: String? = nil
+    /// A signed-in Claude account whose own config says it has no plan and whose read carried no
+    /// quota window (`claudeNoSubscription`, Rust). Not a failure: `error` stays nil and the row
+    /// carries no numbers. It never enters last-good, a retry, the pools or the launch pick.
+    var noSubscription: Bool = false
     /// Codex reset banking: how many banked rate-limit resets the account can still redeem
     /// (nil = the provider doesn't report the concept).
     var resetCreditsAvailable: Int?

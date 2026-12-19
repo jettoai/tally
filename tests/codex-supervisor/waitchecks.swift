@@ -132,6 +132,6 @@ func runCodexWaitPermissionChecks() throws {
     let codexSource = (try? String(contentsOfFile: "TallyCLI/CodexSupervisor.swift", encoding: .utf8)) ?? ""
     check("the Codex supervisor builds that reason from its received signal and the child's wait status",
           codexSource.contains("SessionEndReason(supervisorSignal: codexSupervisorSignal, childStatus: status)")
-              && codexSource.contains("codexWaits.finish(now: Date(), reason: endReason)"))
+              && codexSource.contains("codexWaits.finish(now: Date(), reason: endReason, approvals: stateJudge.takeApprovals())"))
     _ = finishFile
 }

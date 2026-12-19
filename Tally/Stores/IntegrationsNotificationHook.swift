@@ -172,15 +172,9 @@ extension IntegrationsStore {
     /// Pure over the files it is handed, so that contract can be asserted without logged-in homes
     /// on whichever machine runs the assertions.
     static func removeNotificationHook(from files: [URL]) -> (remembered: [String]?, failure: Error?) {
-        var remembered: [String] = []
-        var failure: Error?
-        for file in files {
-            do { try removeNotificationHook(in: file) } catch {
-                failure = failure ?? error
-                remembered.append(file.path)
-            }
+        removalPass(files.map(\.path), owes: { settingsMayCarryNotificationHook(URL(fileURLWithPath: $0)) }) {
+            try removeNotificationHook(in: URL(fileURLWithPath: $0))
         }
-        return (remembered.isEmpty ? nil : remembered, failure)
     }
 
     /// Whether a settings.json carries our hook at all. What DETECTION asks, deliberately ignoring
@@ -206,21 +200,16 @@ extension IntegrationsStore {
     /// will ever act on it. A file that is not there, or is empty, has nothing of ours on it: that
     /// is a home that has GONE rather than one still holding a registration.
     ///
-    /// SO EXISTENCE IS ASKED FIRST, of the filesystem rather than of a read that failed. The two
-    /// ways of getting no bytes out of a path mean opposite things here, and `Data(contentsOf:)`
-    /// answers the same way for both: a home that was deleted, and a document this process cannot
-    /// read right now (a permissions change, a disk that went away). Judging them together put the
-    /// second one back in the case this whole comment is about - out of the population, row to
-    /// "not installed", retry list unreachable - and did it for a file still holding our hook.
+    /// EXISTENCE IS ASKED OF THE FILESYSTEM (`receiptFileData`), not of a read that failed: a home
+    /// that was deleted and a document this process cannot read right now (a permissions change, a
+    /// folder it may not search) mean opposite things, and only ENOENT/ENOTDIR is "gone". It is also
+    /// the `owes` of the removal pass, so what is forgotten and what detection shows are one answer.
     static func settingsMayCarryNotificationHook(_ file: URL) -> Bool {
-        guard FileManager.default.fileExists(atPath: file.path) else { return false }
-        guard let data = try? Data(contentsOf: file) else { return true }   // there, and unreadable
-        guard !data.isEmpty else { return false }
-        guard let settings = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        else { return true }
-        let entries = (settings["hooks"] as? [String: Any])?[notificationHookEvent]
-            as? [[String: Any]]
-        return entries?.contains { holdsOurNotificationHook($0) } ?? false
+        receiptJSONOutstanding(file.path) { settings in
+            let entries = (settings["hooks"] as? [String: Any])?[notificationHookEvent]
+                as? [[String: Any]]
+            return entries?.contains { holdsOurNotificationHook($0) } ?? false
+        }
     }
 
     /// Whether this file's registration is the CURRENT one rather than merely present. Read as the

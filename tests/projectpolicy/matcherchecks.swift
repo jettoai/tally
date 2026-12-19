@@ -104,6 +104,26 @@ func runAccountMatchChecks(setSource: String) {
           accountMatchCandidates(lookalikes)
               == "Claude 2 (.claude2), Claude (.claude), Claude 3 (.claude3)")
 
+    // A name that points EXACTLY at an account that cannot be launched belongs to that account. The
+    // candidate list drops it (no home / no plan), so without a guard the substring stage hands the
+    // name to a sibling whose label merely contains it: `--account Claude` landed on "Claude 2" and
+    // `project set` saved that id. The wrong answers are what the unguarded matcher gives.
+    for (kind, parked) in [
+        ("without a plan", Snapshot.Account(id: "claude:.claude", provider: "claude", label: "Claude",
+                                            isStale: false, noSubscription: true)),
+        ("signed out", Snapshot.Account(id: "claude:.claude", provider: "claude", label: "Claude",
+                                        isStale: false)),
+    ] {
+        let parkedFleet = Snapshot(version: 2, generatedAt: now,
+                                   accounts: [parked, lookalike(".claude2", "Claude 2")])
+        check("an exact label naming an account \(kind) does not fall to a sibling containing it",
+              accountMatching("Claude", provider: "claude", in: parkedFleet) == .none)
+        check("…nor its config-dir name (\(kind))",
+              accountMatching(".claude", provider: "claude", in: parkedFleet) == .none)
+        check("…and the launchable sibling still answers to its own name (\(kind))",
+              matchedID("Claude 2", in: parkedFleet) == "claude:.claude2")
+    }
+
     // The wording, checked at the one surface whose source this suite already holds. Every call site
     // is FORCED by the compiler to handle `.several` (the switch over it is exhaustive); what a
     // compiler cannot check is that the branch says something useful rather than repeating the

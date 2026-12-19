@@ -30,14 +30,11 @@ func codexTranscriptURL(path: String, home: String) -> URL? {
     return roots.contains(where: { file.path.hasPrefix($0) }) ? file : nil
 }
 
-func codexRootMetadata(_ object: [String: Any], sessionID: String) -> Bool {
-    guard object["type"] as? String == "session_meta",
-          let meta = object["payload"] as? [String: Any],
-          meta["id"] as? String == sessionID,
-          meta["session_id"] as? String == sessionID,
-          meta["source"] as? String == "cli",
-          meta["parent_thread_id"] == nil || meta["parent_thread_id"] is NSNull else { return false }
-    return true
+/// Whether a rollout's first record is this window's own thread. ONE RULE, Rust's (`codex_route::root_accepted`),
+/// shared by the hook that writes the binding, the observer below and the message route: `cli`, or `vscode`
+/// when `launchArgs` say this window resumed that very thread.
+func codexRootAccepted(line: String, sessionID: String, launchArgs: [String]) -> Bool {
+    sendCodexRootAccepted(firstLine: line, sessionId: sessionID, launchArgs: launchArgs)
 }
 
 /// Codex's structured question tool, the chooser Plan mode shows as "Question 1/1".
@@ -77,7 +74,8 @@ struct CodexSessionObserver {
     private(set) var lastInputReceiptAt: Date?
     private(set) var inputReceiptsAvailable = false
     private(set) var inputCaughtUp = false
-    private var lastUserMessage: (text: String, at: Date)?
+    /// `turn` is the native `turn_id` and only the modern record carries one: a legacy `user_message` is nil.
+    private var lastUserMessage: (text: String, at: Date, turn: String?)?
     private var turns: Set<String> = []
     private var terminalTurns: Set<String> = []
     private var offset: UInt64 = 0
@@ -86,14 +84,28 @@ struct CodexSessionObserver {
     private let lineLimit = 1024 * 1024
     private var fileNumber: UInt64?
     private var metadataValidated = false
+    /// How this window was launched (`<pid>.launch`), which the root rule reads: a `vscode` thread is the
+    /// window's own only when the launch resumed it. Empty (the root must then be `cli`) when unknown.
+    var launchArgs: [String] = []
     private(set) var invalidated = false
     private var lastActivity: Date?
     private let launchedAt: Date
     let binding: CodexSessionBinding
+    /// Hand each run of rollout bytes this observer reads, and the moment they stop meaning anything,
+    /// to a second reader (CodexWindowState.swift), so the file is opened once. Plain closures: this
+    /// file is compiled alone by suites that know nothing of the Rust judge.
+    var onRead: ((Data) -> Void)?
+    var onReset: (() -> Void)?
 
     /// Whether the native transcript has caught up to a turn Codex is not still working through,
     /// which is the only reading a direct send may be typed on.
     var canAcceptInput: Bool { state == .idle && inputCaughtUp }
+
+    /// The rollout this observer has validated and how far it has read it; nil once invalidated.
+    var verifiedRollout: (inode: UInt64, size: UInt64)? {
+        guard metadataValidated, !invalidated, let fileNumber else { return nil }
+        return (fileNumber, offset)
+    }
 
     init(binding: CodexSessionBinding, launchedAt: Date) {
         self.binding = binding
@@ -104,6 +116,7 @@ struct CodexSessionObserver {
     mutating func invalidate() {
         state = .unknown
         invalidated = true
+        onReset?()
         clearPendingPermission(reason: "invalidated")
         clearPendingQuestion(reason: "invalidated")
     }
@@ -129,6 +142,12 @@ struct CodexSessionObserver {
         return message.at >= after && message.text == text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// The turn Codex recorded that prompt in, when its native record names one (`receivedInput` is also
+    /// true for a legacy record, which names none and can never be attributed).
+    func receivedTurn(_ text: String, after: Date) -> String? {
+        receivedInput(text, after: after) ? lastUserMessage?.turn : nil
+    }
+
     mutating func inputSubmitted() {
         // Do not reuse the previous turn end while the TUI is accepting this submission.
         state = .unknown
@@ -152,6 +171,7 @@ struct CodexSessionObserver {
             try handle.seek(toOffset: offset)
             let bytes = try handle.read(upToCount: lineLimit) ?? Data()
             offset += UInt64(bytes.count)
+            onRead?(bytes)
             var start = bytes.startIndex
             for newline in bytes.indices where bytes[newline] == 10 {
                 consumeSegment(bytes[start..<newline], complete: true)
@@ -212,13 +232,16 @@ struct CodexSessionObserver {
         guard complete else { return }
         guard let object = try? JSONSerialization.jsonObject(with: pending) as? [String: Any]
         else { invalidate(); return }
+        let firstLine = metadataValidated ? "" : String(decoding: pending, as: UTF8.self)
         pending.removeAll(keepingCapacity: false)
-        consume(object)
+        consume(object, firstLine: firstLine)
     }
 
-    private mutating func consume(_ object: [String: Any]) {
+    private mutating func consume(_ object: [String: Any], firstLine: String) {
         if !metadataValidated {
-            guard codexRootMetadata(object, sessionID: binding.sessionID) else { invalidate(); return }
+            guard codexRootAccepted(line: firstLine, sessionID: binding.sessionID, launchArgs: launchArgs) else {
+                invalidate(); return
+            }
             metadataValidated = true
             return
         }
@@ -299,17 +322,17 @@ struct CodexSessionObserver {
               part["type"] as? String == "text",
               let text = part["text"] as? String,
               part["text_elements"] is [Any] else { return }
-        acceptInputReceipt(text, at: date)
+        acceptInputReceipt(text, at: date, turn: turn)
     }
 
     /// Keep just one short, normalized receipt. The input channel has the same 200-byte bound;
     /// a larger transcript prompt can prove the route exists, but is never retained as content.
-    private mutating func acceptInputReceipt(_ text: String, at date: Date) {
+    private mutating func acceptInputReceipt(_ text: String, at date: Date, turn: String? = nil) {
         inputReceiptsAvailable = true
         lastInputReceiptAt = max(lastInputReceiptAt ?? date, date)
         lastUserTurnAt = max(lastUserTurnAt ?? date, date)
         guard text.utf8.count <= 200 else { lastUserMessage = nil; return }
-        lastUserMessage = (text.trimmingCharacters(in: .whitespacesAndNewlines), date)
+        lastUserMessage = (text.trimmingCharacters(in: .whitespacesAndNewlines), date, turn)
     }
 }
 

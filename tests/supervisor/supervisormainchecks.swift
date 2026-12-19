@@ -36,7 +36,7 @@ func runSupervisorMainChecks() {
 
     // 6. R8: a resumed handoff pins <id>.jsonl directly, so two sessions in one directory never
     //    cross-bind. Without an id the mtime heuristic still finds the newest file; an id that is
-    //    not yet in this account's tree falls back to that heuristic too.
+    //    not yet in this account's tree binds nothing and waits: no other file stands in for it.
     let pinnedTranscript = watcherLocating(resumeID: "aaaa", files: ["aaaa.jsonl": 10, "bbbb.jsonl": 100])
     check("resume id pins its own transcript over a newer sibling",
           pinnedTranscript.file?.lastPathComponent == "aaaa.jsonl")
@@ -44,8 +44,8 @@ func runSupervisorMainChecks() {
     check("no resume id falls back to the newest file",
           heuristicTranscript.file?.lastPathComponent == "bbbb.jsonl")
     let missingTranscript = watcherLocating(resumeID: "cccc", files: ["aaaa.jsonl": 10, "bbbb.jsonl": 100])
-    check("resume id absent from tree falls back to the heuristic",
-          missingTranscript.file?.lastPathComponent == "bbbb.jsonl")
+    check("resume id absent from tree binds nothing: another file never stands in for the named one",
+          missingTranscript.file == nil)
 
     // 7. R4: the cap-recovery priority order (pure decision, no child needed). Pinned outranks
     //    everything (staying put is what a pin means), then the fuse, then a stale snapshot, then
@@ -412,12 +412,16 @@ func runSupervisorMainChecks() {
     runRequestTranscriptChecks()
     runRequestForwardChecks()
     runTranscriptIdentityChecks()
+    runPickerObserveChecks()
+    runIdentityGateChecks()
+    runCapIdentityChecks()
     runUnmanagedLaunchChecks()
     runStandDownChecks()
     runDispatchLayoutChecks()
     runReloadChecks()
     runSelfUpdateFoldChecks()
     runAppRelaunchChecks()
+    runHerdrRecheckChecks()
     runRebalanceChecks()
     runWindowRepickChecks()
     runClearanceMoveChecks()
@@ -434,10 +438,13 @@ func runSupervisorMainChecks() {
     runStableClaudeChecks()
     runFollowChecks()
     runRelaunchFoldChecks()
+    runPinSourceChecks()
+    runPinFollowChecks()
     runSwitchChecks()
     runSwitchRequestChecks()
     runSwitchSessionChecks()
     runSwitchHookChecks()
+    runAccountHandoffChecks()
     runSessionPinChecks()
     runCapSessionPinChecks()
     // What the move above must leave behind it: one head on the conversation, and nothing of the old

@@ -320,9 +320,9 @@ func runAccountRowChecks() {
     }
 
     check("the one route every discovered set is adopted through reports the pass",
-          memberBody(storeSource, from: "private func adoptDiscovered")
+          memberBody(storeSource, from: "func adoptDiscovered")
               .contains("discoveredAccounts = accounts")
-              && memberBody(storeSource, from: "private func adoptDiscovered")
+              && memberBody(storeSource, from: "func adoptDiscovered")
               .contains("hasDiscovered = true"))
     check("a demo run, whose refresh replaces the pass entirely, still gets a final answer",
           storeSource.range(of: "if DemoUsage.isActive \\{[^}]*hasDiscovered = true",
@@ -632,7 +632,7 @@ func runAccountRowChecks() {
     // tears the view down - the same teardown that leaked a floating card preview forever (2026-07-17).
     // Scratch state parked in @State survives that, and a `swept` left true takes away the one route
     // this strip has back to zero. @GestureState resets on cancel as well as on end, which is why both
-    // card grids clean up off it (PopoverRootView, SessionBoardReorder); this is the third copy.
+    // card grids clean up off it (PopoverRootView, SessionTableReorder); this is the third copy.
     check("a cancelled press cleans up through @GestureState, not through onEnded alone",
           markCode.contains("@GestureState private var pressing")
               && markCode.contains(".updating($pressing) { _, state, _ in state = true }")
@@ -674,7 +674,7 @@ func runAccountRowChecks() {
     check("the pin circle is a reserved slot of the identity, not an overlay on it",
           !listRow.contains("hoverPin") && !listRow.contains(".overlay(alignment: .trailing)")
               && listRow.contains("launchSlot\n        }") && listRow.contains("var launchSlot: some View")
-              && listRow.contains(".frame(width: Self.launchSlotWidth, alignment: .trailing)"))
+              && listRow.contains(".frame(width: Self.launchSlotWidth)"))
     check("the plan pill keeps its size and the name truncates at its tail",
           listRow.contains("PlanBadge(text: plan, providerID: usage.providerID)\n                    .fixedSize()")
               && listRow.contains("TruncatingName(floor: Self.nameFloor)")
@@ -697,7 +697,8 @@ func runAccountRowChecks() {
           !cardMeter.contains("5h starts on first use") && !cardMeter.contains("resetLabel(")
               && !cardMeter.contains("sessionNotStarted"))
     check("the caption's column is fixed and sits outside its timeline",
-          caption.contains(".frame(width: AccountListRowView.resetWidth, alignment: .trailing)"))
+          caption.contains(".frame(width: wide ? AccountListRowView.resetWidthWide : packsNow ? AccountListRowView.resetWidthPacked : AccountListRowView.resetWidth, alignment: .trailing)")
+              && listMeter.contains("packed: !spent"))
     // THE SOONEST RESET IS EMPHASISED (B-3511): decided once per block and per provider by the grid,
     // handed to each row, drawn by the caption only while it is a countdown; the drag preview is a
     // single row with nothing to compare, so it never lights.
@@ -707,6 +708,11 @@ func runAccountRowChecks() {
               && grid.contains("soonestResets: soonest[usage.id] ?? []")
               && grid.contains("!$0.isRenewingLogin") && grid.contains("Dictionary(grouping:")
               && !listRow.contains("UsageFormat.soonestResets"))
+    // B-4764: flat Detailed keeps each headed provider's head and its real account count.
+    check("flat Detailed gives each headed provider a head-only card that counts its accounts",
+          grid.contains("showsSectionHeading($0.providerID, headed: false)")
+              && grid.contains("providerCard(group.providerID, accounts: group.items, showsRows: false, block: block)")
+              && !grid.contains("accounts: [], folded: true"))
     check("only a countdown caption takes the emphasis, and the drag preview never lights",
           caption.contains("emphasized && isCountdown")
               && !readSource("Tally/Views/CardReorder.swift").contains("soonestResets"))
@@ -757,7 +763,7 @@ func runAccountRowChecks() {
     // gets it is the headline one and no other (codex review, 2026-09-05).
     let cardHost = readSource("Tally/Views/AccountCardView.swift")
     check("the card tells the headline row that it is one, and tells no other row so",
-          cardHost.contains("reserve: facts.reservePercent, isHeadline: true, hintAnchorID: usage.id)")
+          cardHost.contains("reserve: facts.reservePercent, isHeadline: true)")
               && cardHost.components(separatedBy: "isHeadline: true").count == 2)
     check("…and the reading is gated on that fact rather than on `prominent`",
           !cardMeter.contains("prominent ? reserve")
@@ -850,14 +856,14 @@ func runAccountRowChecks() {
     let fieldSource = readSource("Tally/Views/AccountNameField.swift")
     let pendingSource = readSource("Tally/Views/SettingsPendingAccountRow.swift")
     check("a click on the name opens the field", fieldSource.contains(".onTapGesture { isEditing = true }"))
-    check("Enter closes it", fieldSource.contains(".onSubmit { isEditing = false }"))
-    check("Esc closes it without saving",
-          fieldSource.contains(".onExitCommand { cancelled = true; isEditing = false }"))
-    check("every close but Esc saves, through the one nickname rule",
-          fieldSource.contains("if !cancelled { override = AccountIdentity.nickname(typed: text, defaultLabel: defaultLabel) }")
-              && fieldSource.components(separatedBy: "override =").count == 2)
-    check("a click anywhere but the field closes it, and still lands where it was aimed",
-          fieldSource.contains("if !Self.isInFieldEditor(event) { isEditing = false }")
+    check("Enter saves and closes it; Esc closes without saving",
+          fieldSource.contains(".onSubmit { commit() }") && fieldSource.contains(".onExitCommand { isEditing = false }"))
+    check("only a deliberate close saves, once, through the one nickname rule; unmounting writes nothing",
+          fieldSource.contains("override = AccountIdentity.nickname(typed: text, defaultLabel: defaultLabel)")
+              && fieldSource.components(separatedBy: "override =").count == 2 && fieldSource.contains("guard isEditing else { return }")
+              && !memberBody(fieldSource, from: ".onDisappear {").contains("override"))
+    check("a click anywhere but the field saves and closes it, and still lands where it was aimed",
+          fieldSource.contains("if !Self.isInFieldEditor(event) { commit() }")
               && fieldSource.contains("return event  // the click still reaches")
               && fieldSource.contains("NSEvent.removeMonitor(monitor)"))
     check("one rename field: the menu opens the same one, the popover is gone",

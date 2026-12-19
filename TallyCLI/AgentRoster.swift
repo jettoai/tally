@@ -44,6 +44,9 @@ struct SessionAgentsRecord: Codable, Equatable, Sendable {
     /// as the last turn end's roll call counted it. nil until a `Stop` carrying the list is seen.
     /// Only a COUNT: nothing reads which ones, and counting spares us naming a type we cannot see.
     var background: Int? = nil
+    /// When the Stop roll call that supplied `background` was taken. `updatedAt` moves on every event, so it
+    /// cannot say whether the roll call covers a given turn boundary (jettoai/tally#28). nil until one is seen.
+    var rollCallAt: Date? = nil
 
     /// What a card may draw: the number working, or nothing at all when the count cannot be
     /// believed. FAIL-CLOSED, and that is the whole design of the field above: an edge-counted
@@ -170,7 +173,8 @@ func advanceAgentRoster(_ record: SessionAgentsRecord?, event: AgentRosterEvent,
     return SessionAgentsRecord(live: live.sorted(),
                                trusted: (record?.trusted ?? false) || event.carriedCensus || declared,
                                updatedAt: now,
-                               background: rollCall ? event.otherTasks : record?.background)
+                               background: rollCall ? event.otherTasks : record?.background,
+                               rollCallAt: rollCall ? now : record?.rollCallAt)
 }
 
 // MARK: - Whose roster this is, and what it claims

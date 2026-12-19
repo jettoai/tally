@@ -123,7 +123,7 @@ fn only_one_nonempty_plain_line_is_admitted_and_the_refusal_says_which_rule() {
 fn the_ordinary_admission_still_refuses_a_window_with_no_conversation_even_when_it_is_ready() {
     let d = scratch("fp-ordinary");
     fresh(&d, true);
-    let said = with(&d, &starts(), |m| line_admission(m, "100", "Hello", false)).unwrap_err();
+    let said = with(&d, &starts(), |m| line_admission(m, "100", "Hello", false, &|| false)).unwrap_err();
     assert_eq!(said.message, NO_CONVERSATION_YET);
     let actions = with(&d, &starts(), |m| m.supported_actions("100", &|| false));
     assert_eq!(actions, vec!["first_prompt"], "a ready window offers the first prompt and nothing else");

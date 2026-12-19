@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-issue27-refusal-names-dir",
+  "items": [
+    { "id": "rn-issue27-refusal-names-dir", "decision": "列出", "impact": "操作改善", "kind": "改善",
+      "basis": "Typing /tally or /tally-model in a Claude Code started from a shell inside a supervised window was refused with only 'this session is not supervised', so the reader could not tell why or what to run instead (jettoai/tally#27).",
+      "title": "When /tally or /tally-model is refused because the session is not supervised, the message now says which folder the prompt came from, which supervised window the session marker points to, and the exact command that moves or changes that window instead.",
+      "rejudge": [] }
+  ]
+}

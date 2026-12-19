@@ -43,9 +43,20 @@ func sessionLookup(envPid: String?, here: [String]) -> SessionLookup {
 
 /// The session a control verb (`tally switch`, `tally model`) acts on: this surface's evidence, the Rust crate's
 /// decision, and the refusal it words (rust/crates/session-send/src/control.rs) when there is none.
-func controlSession(_ verb: FfiControlVerb, marker: SessionMarkerTrust, here: [String]) -> FfiControlTarget {
+///
+/// `promptCwd` and `arguments` are only for the sentence of a refusal: when a corroborated marker was dropped
+/// and nobody is left, the refusal can say which supervisor the marker named (a `claude` started from a shell
+/// inside it) and what to run to reach that one. They never change which session is chosen.
+func controlSession(_ verb: FfiControlVerb, marker: SessionMarkerTrust, here: [String],
+                    promptCwd: String? = nil, arguments: [String] = [],
+                    markerCwd: (String) -> String? = { readSupervisorCwd(pid: $0) }) -> FfiControlTarget {
     let evidence = marker.evidence(here: here)
-    return sendControlSession(verb: verb, marker: evidence.marker, here: evidence.candidates)
+    var origin: FfiRefusalOrigin?
+    if let promptCwd, case .corroborated(let prompt) = marker, let dropped = prompt.marker, evidence.marker == nil {
+        origin = FfiRefusalOrigin(promptCwd: promptCwd, marker: dropped, markerCwd: markerCwd(dropped),
+                                  arguments: arguments)
+    }
+    return sendControlSessionFrom(verb: verb, marker: evidence.marker, here: evidence.candidates, origin: origin)
 }
 
 /// How far a surface may trust the session marker it is holding. THE ONE RULE for "which session

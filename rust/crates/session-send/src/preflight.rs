@@ -6,6 +6,7 @@ use crate::result::{ErrorKind, Refusal};
 
 const CODEX_EMPTY_OR_COMMAND: &str = "Codex direct send requires a nonempty prompt, not a slash command, shell command, or an empty Return. Use the native Codex session for those actions.";
 const CODEX_CONTROL: &str = "Codex direct prompts cannot contain terminal control characters. Nothing was typed.";
+const CODEX_CLEAR_UNAVAILABLE: &str = "This Codex window cannot be cleared from here: a clear reopens it as a fresh Codex window, which needs this Tally's own binary, an account Codex can launch on, and a supervisor that carries the reopen. Nothing was queued.";
 
 /// A line longer than `max_bytes` of UTF-8, as a sentence. Named in bytes, because a caller looking at 60
 /// characters of Chinese has no way to guess why 200 was exceeded. The caller picks the kind and exit code
@@ -39,14 +40,20 @@ pub fn codex_prompt_problem(text: &str) -> Option<&'static str> {
 }
 
 /// What the session itself can take, asked once the window is chosen and the provider matched: first
-/// whether it accepts direct input at all (`Monitor::send_refusal`), then, for a marked (Codex) session
-/// and any line but a clear, whether the prompt is one a Codex composer can be typed.
-pub fn line_admission(monitor: &Monitor, pid: &str, text: &str, is_clear: bool) -> Result<(), Refusal> {
+/// whether it accepts direct input at all (`Monitor::send_refusal`), then, for a marked (Codex) session,
+/// whether a clear is one it can do (`supported_actions` lists `clear`, so a clear that is queued is a
+/// clear that can land) or, for any other line, whether the prompt is one a Codex composer can be typed.
+/// `codex_clears` is `Monitor::supported_actions`' own question, asked only for a marked clear.
+pub fn line_admission(monitor: &Monitor, pid: &str, text: &str, is_clear: bool, codex_clears: &dyn Fn() -> bool) -> Result<(), Refusal> {
     if let Some(refusal) = monitor.send_refusal(pid) {
         return Err(refusal);
     }
-    if !is_clear && monitor.is_marked(pid) {
-        if let Some(problem) = codex_prompt_problem(text) {
+    if monitor.is_marked(pid) {
+        if is_clear {
+            if !monitor.supported_actions(pid, codex_clears).contains(&"clear") {
+                return Err(Refusal::new(ErrorKind::TargetUnavailable, 3, CODEX_CLEAR_UNAVAILABLE));
+            }
+        } else if let Some(problem) = codex_prompt_problem(text) {
             return Err(Refusal::new(ErrorKind::TargetUnavailable, 3, problem));
         }
     }

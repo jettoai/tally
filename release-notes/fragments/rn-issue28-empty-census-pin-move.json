@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-issue28-empty-census-pin-move",
+  "items": [
+    { "id": "rn-issue28-empty-census-pin-move", "decision": "列出", "impact": "操作結果錯誤", "kind": "修正",
+      "basis": "Moving a window to another account with /tally or tally account waited forever when a leftover file under the conversation's subagents folder kept looking busy, even though Claude Code reported no running agents (jettoai/tally#28).",
+      "title": "Moving a window to another account no longer waits forever on a stale subagent file: once Claude Code reports no running agents for the current turn and the turn has ended, the move goes ahead.",
+      "rejudge": [{ "term": "Claude", "conclusion": "Kept: the change applies to this provider's windows only, so the reader needs the name to know which ones." }] }
+  ]
+}

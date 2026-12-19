@@ -19,8 +19,34 @@ pub const EVENTS: &[&str] = &[
     "account.low",
     "session.relaunched",
     "account.switched",
+    "session.relaunch-refused",
     "provider.exhausted",
 ];
+
+/// The relaunch reasons Tally logs in handoff.log (`handoffReason`, TallyCLI/SupervisorRuntime.swift),
+/// accepted as `reason` on the relaunch events; `pin-cleared-` in front of one is also accepted.
+const RELAUNCH_REASONS: &[&str] = &[
+    "manual-switch",
+    "cap-handoff",
+    "auto-select",
+    "cap-fallback",
+    "follow",
+    "self-update",
+    "herdr-recheck",
+    "degraded",
+    "fallback",
+    "reload",
+    "safeguard",
+    "model",
+    "pin",
+    "window-repick",
+    "turn-boundary",
+    "clear-boundary",
+];
+
+fn relaunch_reason(v: &str) -> bool {
+    RELAUNCH_REASONS.contains(&v.strip_prefix("pin-cleared-").unwrap_or(v))
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -191,6 +217,8 @@ fn dispatch_inner(
         "action",
         "state",
         "kind",
+        "from_account_id",
+        "to_account_id",
     ] {
         if let Some(v) = fields.get(key).filter(|v| {
             !v.is_empty()
@@ -201,11 +229,22 @@ fn dispatch_inner(
             safe.insert(key, v.clone());
         }
     }
+    for key in ["session", "child_pid"] {
+        if let Some(v) = fields
+            .get(key)
+            .filter(|v| !v.is_empty() && v.len() <= 10 && v.bytes().all(|b| b.is_ascii_digit()))
+        {
+            safe.insert(key, v.clone());
+        }
+    }
+    if let Some(v) = fields.get("resumed").filter(|v| *v == "true" || *v == "false") {
+        safe.insert("resumed", v.clone());
+    }
     if let Some(v) = fields
-        .get("session")
-        .filter(|v| !v.is_empty() && v.len() <= 10 && v.bytes().all(|b| b.is_ascii_digit()))
+        .get("fresh_reason")
+        .filter(|v| ["clear", "second-head", "no-conversation"].contains(&v.as_str()))
     {
-        safe.insert("session", v.clone());
+        safe.insert("fresh_reason", v.clone());
     }
     if let Some(v) = fields
         .get("threshold")
@@ -214,6 +253,7 @@ fn dispatch_inner(
     {
         safe.insert("threshold", v.to_string());
     }
+    let relaunch_kind = ["session.relaunched", "account.switched", "session.relaunch-refused"].contains(&kind);
     if let Some(v) = fields.get("reason").filter(|v| {
         [
             "exhausted",
@@ -226,6 +266,7 @@ fn dispatch_inner(
             "unknown",
         ]
         .contains(&v.as_str())
+            || (relaunch_kind && relaunch_reason(v))
     }) {
         safe.insert("reason", v.clone());
     }
@@ -355,6 +396,74 @@ mod tests {
             dispatch_checked(&home, "unknown", BTreeMap::new()).unwrap_err(),
             "unknown event"
         );
+        fs::remove_dir_all(home).unwrap();
+    }
+    fn relaunch_hook(home: &Path, event: &str) -> PathBuf {
+        let (script, output) = (home.join("hook"), home.join("output"));
+        fs::write(&script, format!("#!/bin/sh\ncat > '{}'\n", output.display())).unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::write(
+            home.join(".tally/hooks.json"),
+            format!(r#"{{"hooks":[{{"on":"{event}","run":"~/hook"}}]}}"#),
+        )
+        .unwrap();
+        output
+    }
+    fn fields(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+    #[test]
+    fn relaunch_fields_pass_the_allowlist() {
+        let home = setup();
+        let output = relaunch_hook(&home, "session.relaunched");
+        let all = [
+            ("provider", "claude"),
+            ("session", "8974"),
+            ("account_id", "FP"),
+            ("state", "spawned"),
+            ("child_pid", "91234"),
+            ("from_account_id", "AM"),
+            ("to_account_id", "FP"),
+            ("reason", "pin-cleared-cap-handoff"),
+            ("resumed", "false"),
+            ("fresh_reason", "second-head"),
+            ("secret", "not allowed"),
+        ];
+        assert_eq!(dispatch_checked(&home, "session.relaunched", fields(&all)).unwrap(), 1);
+        let v: serde_json::Value = serde_json::from_slice(&fs::read(&output).unwrap()).unwrap();
+        for (k, want) in all.iter().filter(|(k, _)| *k != "secret") {
+            assert_eq!(v["fields"][*k], *want, "{k}");
+        }
+        assert!(v["fields"].get("secret").is_none());
+        // Values outside each field's domain are dropped one by one, the rest still arrive.
+        let bad = [
+            ("provider", "claude"),
+            ("reason", "pin-cleared-evil"),
+            ("resumed", "yes"),
+            ("fresh_reason", "because"),
+            ("child_pid", "12a"),
+        ];
+        dispatch_checked(&home, "session.relaunched", fields(&bad)).unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&fs::read(&output).unwrap()).unwrap();
+        assert_eq!(v["fields"], serde_json::json!({"provider": "claude"}));
+        // A relaunch reason is not a `reason` of the other events.
+        let other = relaunch_hook(&home, "session.ended");
+        dispatch_checked(&home, "session.ended", fields(&[("reason", "manual-switch")])).unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&fs::read(other).unwrap()).unwrap();
+        assert!(v["fields"].get("reason").is_none());
+        fs::remove_dir_all(home).unwrap();
+    }
+    #[test]
+    fn a_relaunch_refused_hook_can_be_configured_and_receives_its_reason() {
+        let home = setup();
+        let output = relaunch_hook(&home, "session.relaunch-refused");
+        assert_eq!(check(&home).unwrap(), 1);
+        let sent = [("kind", "pre-spawn"), ("state", "held"), ("reason", "manual-switch"), ("from_account_id", "AM"), ("to_account_id", "FP")];
+        assert_eq!(dispatch_checked(&home, "session.relaunch-refused", fields(&sent)).unwrap(), 1);
+        let v: serde_json::Value = serde_json::from_slice(&fs::read(output).unwrap()).unwrap();
+        for (k, want) in sent {
+            assert_eq!(v["fields"][k], want, "{k}");
+        }
         fs::remove_dir_all(home).unwrap();
     }
 }

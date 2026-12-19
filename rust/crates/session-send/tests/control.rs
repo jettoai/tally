@@ -1,6 +1,6 @@
 //! The words, kinds and exit codes of the control verbs' refusals. Every expected value is a literal copied from
 //! what the Swift CLI printed before they moved here (HEAD 5c37a501), not computed from the code under test.
-use tally_session_send::control::{codex_handoff, interrupt_gap, lookup, session, CodexAddress, ControlVerb, InterruptGap, Lookup};
+use tally_session_send::control::{codex_handoff, interrupt_gap, lookup, session, session_from, CodexAddress, ControlVerb, InterruptGap, Lookup, RefusalOrigin};
 use tally_session_send::result::ErrorKind;
 
 fn pids(v: &[&str]) -> Vec<String> {
@@ -104,4 +104,64 @@ fn an_interrupt_report_keeps_the_exit_code_its_refusal_carries_apart_from_its_ki
     assert_eq!(report.exit, 5, "not the 3 that not_found ends with when nobody says otherwise");
     assert_eq!(report.error.as_ref().map(|e| e.kind), Some("not_found"));
     assert_eq!(report.sentence(), "stale_target: gone");
+}
+
+fn origin(marker_cwd: Option<&str>, arguments: &[&str]) -> RefusalOrigin {
+    RefusalOrigin {
+        prompt_cwd: "/Users/me/proj/sub".into(),
+        marker: "8974".into(),
+        marker_cwd: marker_cwd.map(String::from),
+        arguments: arguments.iter().map(|s| s.to_string()).collect(),
+    }
+}
+
+fn nobody_says(verb: ControlVerb, o: &RefusalOrigin) -> String {
+    let r = session_from(verb, &Lookup::Nobody, Some(o)).unwrap_err();
+    assert_eq!((r.kind, r.exit_code), (ErrorKind::TargetUnavailable, 1));
+    r.message
+}
+
+#[test]
+fn nobody_with_a_dropped_marker_names_the_prompt_dir_and_the_marker_session() {
+    assert_eq!(
+        nobody_says(ControlVerb::Switch, &origin(Some("/Users/me/proj"), &["FP"])),
+        "this session is not supervised, so there is nothing here to move it. The prompt came from /Users/me/proj/sub, which no supervisor was launched in. The session marker names supervisor 8974 (launched in /Users/me/proj), but this Claude Code was not started by it, so it is probably a session started from a shell inside 8974. To move session 8974 instead, run `tally account FP --session 8974` from any shell."
+    );
+    assert_eq!(
+        nobody_says(ControlVerb::Model, &origin(Some("/Users/me/proj"), &["opus"])),
+        "this session is not supervised, so nothing here can change what it runs. The prompt came from /Users/me/proj/sub, which no supervisor was launched in. The session marker names supervisor 8974 (launched in /Users/me/proj), but this Claude Code was not started by it, so it is probably a session started from a shell inside 8974. To change session 8974 instead, run `cd /Users/me/proj && tally model opus` in a shell there."
+    );
+}
+
+#[test]
+fn a_refusal_without_the_launch_dir_or_the_words_still_gives_a_command() {
+    let switch = nobody_says(ControlVerb::Switch, &origin(None, &[]));
+    assert!(switch.contains("names supervisor 8974, but") && !switch.contains("launched in /"), "{switch}");
+    assert!(switch.ends_with("run `tally account <name> --session 8974` from any shell."), "{switch}");
+    let model = nobody_says(ControlVerb::Model, &origin(None, &[]));
+    assert!(model.ends_with("To change session 8974 instead, run `tally model <model>` inside session 8974."), "{model}");
+    let two_words = nobody_says(ControlVerb::Model, &origin(None, &["opus", "xhigh"]));
+    assert!(two_words.ends_with("run `tally model opus xhigh` inside session 8974."), "{two_words}");
+}
+
+#[test]
+fn words_and_paths_a_shell_would_split_are_quoted() {
+    let m = nobody_says(ControlVerb::Model, &origin(Some("/Users/me/my proj"), &["it's"]));
+    assert!(m.contains("run `cd '/Users/me/my proj' && tally model 'it'\\''s'` in a shell there."), "{m}");
+    let s = nobody_says(ControlVerb::Switch, &origin(Some("/x"), &["Work Account"]));
+    assert!(s.contains("run `tally account 'Work Account' --session 8974` from any shell."), "{s}");
+}
+
+/// Only the nobody-found case says more; everything else, and no origin at all, is the old sentence.
+#[test]
+fn only_a_nobody_lookup_with_an_origin_changes_the_words() {
+    let o = origin(Some("/Users/me/proj"), &["FP"]);
+    assert_eq!(session_from(ControlVerb::Switch, &Lookup::Nobody, None), session(ControlVerb::Switch, &Lookup::Nobody));
+    assert_eq!(session_from(ControlVerb::Model, &Lookup::Nobody, None), session(ControlVerb::Model, &Lookup::Nobody));
+    let many = Lookup::Ambiguous(pids(&["1", "2"]));
+    assert_eq!(session_from(ControlVerb::Switch, &many, Some(&o)), session(ControlVerb::Switch, &many));
+    let named = Lookup::Session("5".into());
+    assert_eq!(session_from(ControlVerb::Model, &named, Some(&o)), Ok("5".to_string()));
+    // The hook's own marker test (`ptycheck` promptcwd) looks for this phrase in the refusal.
+    assert!(nobody_says(ControlVerb::Switch, &o).starts_with("this session is not supervised"));
 }

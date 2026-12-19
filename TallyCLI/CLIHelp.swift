@@ -93,6 +93,7 @@ let cliHelpEntries: [CLIHelpEntry] = [
     CLIHelpEntry(["session", "clear"], usage: { sessionClearUsage }),
     CLIHelpEntry(["session", "model"], usage: { sessionModelUsage }),
     CLIHelpEntry(["session", "skip-update"], usage: { sessionSkipUpdateUsage }),
+    CLIHelpEntry(["session", "self-update"], usage: { sessionSelfUpdateUsage }),
     CLIHelpEntry(["session", "window-status"], usage: { sessionWindowStatusUsage }),
     CLIHelpEntry(["type"], usage: { sendVerbUsage }),
     CLIHelpEntry(["type", "gemini"], usage: { sendVerbUsage }),

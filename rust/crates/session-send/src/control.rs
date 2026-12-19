@@ -71,6 +71,60 @@ pub fn session(verb: ControlVerb, found: &Lookup) -> Result<String, Refusal> {
     }
 }
 
+/// Where a prompt came from and what the session marker it carried names, for the one refusal that
+/// can say more than "not supervised": the marker names a live supervisor, but the lookup dropped it
+/// because this Claude Code was not started by it (a `claude` launched from a shell inside that session).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct RefusalOrigin {
+    /// The directory the prompt came from.
+    pub prompt_cwd: String,
+    /// The supervisor pid the marker names.
+    pub marker: String,
+    /// The directory that supervisor was launched in, when it published one.
+    pub marker_cwd: Option<String>,
+    /// The words the user typed after the command (account name, or model and effort), when known.
+    pub arguments: Vec<String>,
+}
+
+/// A word safe to paste into a shell: left bare when it has only plain characters, otherwise in single quotes.
+fn shell_quote(word: &str) -> String {
+    if !word.is_empty() && word.bytes().all(|b| b.is_ascii_alphanumeric() || b"_@%+=:,./-".contains(&b)) {
+        word.to_string()
+    } else {
+        format!("'{}'", word.replace('\'', r"'\''"))
+    }
+}
+
+/// `session`, but a lookup that found nobody while the marker named a supervisor says which one and what to run.
+pub fn session_from(verb: ControlVerb, found: &Lookup, origin: Option<&RefusalOrigin>) -> Result<String, Refusal> {
+    let (Lookup::Nobody, Some(o)) = (found, origin) else { return session(verb, found) };
+    let (opening, mean, placeholder) = match verb {
+        ControlVerb::Switch => ("there is nothing here to move it", "move", "<name>"),
+        ControlVerb::Model => ("nothing here can change what it runs", "change", "<model>"),
+    };
+    let marker = &o.marker;
+    let launched = o.marker_cwd.as_ref().map(|c| format!(" (launched in {c})")).unwrap_or_default();
+    let words = if o.arguments.is_empty() {
+        placeholder.to_string()
+    } else {
+        o.arguments.iter().map(|a| shell_quote(a)).collect::<Vec<_>>().join(" ")
+    };
+    let run = match (verb, &o.marker_cwd) {
+        (ControlVerb::Switch, _) => format!("run `tally account {words} --session {marker}` from any shell"),
+        (ControlVerb::Model, Some(cwd)) => format!("run `cd {} && tally model {words}` in a shell there", shell_quote(cwd)),
+        (ControlVerb::Model, None) => format!("run `tally model {words}` inside session {marker}"),
+    };
+    Err(refused(
+        ErrorKind::TargetUnavailable,
+        format!(
+            "this session is not supervised, so {opening}. The prompt came from {}, which no supervisor was launched in. \
+             The session marker names supervisor {marker}{launched}, but this Claude Code was not started by it, so it is \
+             probably a session started from a shell inside {marker}. To {mean} session {marker} instead, {run}.",
+            o.prompt_cwd
+        ),
+    ))
+}
+
 /// What `tally account` addressed.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum CodexAddress {

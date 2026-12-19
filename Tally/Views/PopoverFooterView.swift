@@ -157,12 +157,25 @@ extension PopoverRootView {
             .buttonStyle(.borderless)
             .foregroundStyle(PanelStyle.chipInk)
             .tallyTooltip(L("Settings…"))
+            Button {
+                StatusItemController.togglePin()
+            } label: {
+                Image(systemName: settings.isUsagePanelPinned ? "pin.fill" : "pin")
+                    .font(.callout)
+                    .frame(width: 28, height: 28)
+                    .panelChip()
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(PanelStyle.chipInk)
+            .tallyTooltip(settings.isUsagePanelPinned ? L("Unpin window") : L("Pin on top"))
+            .accessibilityLabel(settings.isUsagePanelPinned ? L("Unpin window") : L("Pin on top"))
             moreMenu
         }
         .background { widthProbe { footerWidths.icons = $0 } }
     }
 
-    /// The occasional controls behind one button: the view options, pinning, the main window and
+    /// The occasional controls behind one button: the view options, the main window and
     /// help. Each keeps its own action and words; only the press that reaches it moved.
     private var moreMenu: some View {
         Menu {
@@ -173,12 +186,6 @@ extension PopoverRootView {
                 DispatchQueue.main.async { showViewOptions.toggle() }
             } label: {
                 Label(L("View options"), systemImage: "rectangle.split.3x1")
-            }
-            Button {
-                StatusItemController.togglePin()
-            } label: {
-                Label(settings.isUsagePanelPinned ? L("Unpin window") : L("Pin on top"),
-                      systemImage: settings.isUsagePanelPinned ? "pin.fill" : "pin")
             }
             Button {
                 MainWindowController.shared.show()

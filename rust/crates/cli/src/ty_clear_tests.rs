@@ -2,18 +2,28 @@ use super::*;
 
 #[test]
 fn isolated_supervisor_only_receives_a_current_idle_clear() {
-    isolated_clear("claude");
+    isolated_clear("claude", None);
 }
 
 #[test]
 fn isolated_codex_clear_requires_the_same_conversation_and_reopen_policy() {
-    isolated_clear("codex");
+    isolated_clear("codex", Some("claude"));
 }
 
-fn isolated_clear(provider: &'static str) {
+// The 2026-12-19 window: no declared default, so the supervisor reopens it as a fresh Codex window.
+#[test]
+fn isolated_codex_clear_with_no_project_default_is_admitted_and_still_guards_the_policy() {
+    isolated_clear("codex", None);
+}
+
+fn isolated_clear(provider: &'static str, project_default: Option<&'static str>) {
+    let original = match project_default {
+        Some(d) => format!(r#"{{"defaults":{{"/repo":"{d}"}}}}"#),
+        None => r#"{"defaults":{}}"#.to_owned(),
+    };
     let pid = std::process::id();
     let start = start_text(pid).unwrap();
-    let root = std::env::temp_dir().join(format!("ty-clear-{provider}-{pid}-{start}"));
+    let root = std::env::temp_dir().join(format!("ty-clear-{provider}-{}-{pid}-{start}", project_default.unwrap_or("none")));
     fs::create_dir(&root).unwrap();
     let dir = root.join("supervisor-state");
     let input = root.join("input");
@@ -38,14 +48,14 @@ fn isolated_clear(provider: &'static str) {
         account: "one".into(),
         conversation: "thread".into(),
         binding: rec.binding_id.clone(),
-        default: (provider == "codex").then(|| "claude".into()),
+        default: project_default.map(Into::into),
         project: "/repo".into(),
         since: Value::Null,
     };
     let policy = root.join("project-policies.json");
     if provider == "codex" {
         let generation = start.parse::<i64>().unwrap();
-        fs::write(&policy, br#"{"defaults":{"/repo":"claude"}}"#).unwrap();
+        fs::write(&policy, &original).unwrap();
         fs::write(
             dir.join(format!("{pid}.monitoring")),
             json!({
@@ -82,7 +92,7 @@ fn isolated_clear(provider: &'static str) {
     .unwrap();
     assert_eq!(plan.execute().unwrap_err(), STALE);
     if provider == "codex" {
-        fs::write(&policy, br#"{"defaults":{"/repo":"claude"}}"#).unwrap();
+        fs::write(&policy, &original).unwrap();
     } else {
         fs::remove_file(&policy).unwrap();
     }
@@ -133,7 +143,7 @@ fn isolated_clear(provider: &'static str) {
                     fs::write(&binding, br#"{"sessionID":"thread"}"#).unwrap();
                     fs::write(&policy, br#"{"defaults":{"/repo":"codex"}}"#).unwrap();
                     assert!(check().is_err());
-                    fs::write(&policy, br#"{"defaults":{"/repo":"claude"}}"#).unwrap();
+                    fs::write(&policy, &original).unwrap();
                     check().unwrap();
                     "reopened-provider"
                 } else {
@@ -169,4 +179,14 @@ fn isolated_clear(provider: &'static str) {
     registry::publish(&dir, &root.join("counter"), &changed).unwrap();
     assert_eq!(plan.execute().unwrap_err(), STALE);
     fs::remove_dir_all(root).unwrap();
+}
+
+// The 2026-12-19 window: a Codex session in a project that declared no default provider.
+#[test]
+fn a_codex_window_with_no_project_default_is_not_unsupported() {
+    assert!(!reopen_unsupported("codex", None));
+    assert!(!reopen_unsupported("codex", Some("claude")));
+    assert!(!reopen_unsupported("codex", Some("codex")));
+    assert!(!reopen_unsupported("claude", None));
+    assert!(reopen_unsupported("gemini", None));
 }

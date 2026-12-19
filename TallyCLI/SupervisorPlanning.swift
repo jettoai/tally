@@ -128,10 +128,12 @@ extension SupervisorSession {
         if selfUpdateRequired(captured: supervisorVersion, floor: installedFloor),
            selfUpdateDue(
                captured: supervisorVersion, attempted: selfUpdateAttempted,
-               isQuiet: reloadQuiet(transcriptQuiet: watcher.isQuiet(followIdleSeconds),
-                                    hasTranscript: watcher.hasOwnTranscript, childAge: childAge,
-                                    bar: followIdleSeconds,
-                                    keyboardQuiet: keyboard.idle(followIdleSeconds)),
+               isQuiet: selfUpdateFloorIdle(
+                   reloadIdle: reloadQuiet(transcriptQuiet: watcher.isQuiet(followIdleSeconds),
+                                           hasTranscript: watcher.hasOwnTranscript, childAge: childAge,
+                                           bar: followIdleSeconds,
+                                           keyboardQuiet: keyboard.idle(followIdleSeconds)),
+                   dialogHeld: board.holdsIdleRestart, draftSuspected: draftSuspected),
                relaunchPlanned: plan != nil || appRelaunch.isArmed,
                uptime: childAge, home: account.launchHome,
                installed: installedVersion) != nil {
@@ -161,6 +163,15 @@ extension SupervisorSession {
                pid: supervisorPID, captured: supervisorVersion, installed: installedVersion,
                floor: installedFloor, logged: &selfUpdateDeferredLogged) {
             appendHandoffLine(line, to: handoffLog)
+        }
+        // A ROUTINE update, behind the floor one: only for a window the floor does not already
+        // require, and only when nobody is in it and nothing the restart would end is running
+        // (SelfUpdateRoutine.swift). It plans its restart like any other reason, so the exec is still
+        // the one block in SupervisorExecution.swift.
+        if plan == nil, !selfUpdateRequired(captured: supervisorVersion, floor: installedFloor) {
+            plan = routineSelfUpdatePlan(dialogHeld: board.holdsIdleRestart, roster: roster,
+                                         relaunchPlanned: appRelaunch.isArmed, childAge: childAge,
+                                         installed: installedVersion)
         }
 
         // `tally reload`: adopt a pending request, or note that it is waiting for this session

@@ -96,6 +96,7 @@ private func liveSessionInventory(_ live: [LiveSupervisor], dir: URL = superviso
          monitoring: SessionMonitoring.isMarked(pid: $0.supervisorPid, dir: dir),
          sidecarAccountID: sidecarAccountID,
          asleep: asleep,
+         relaunchedAt: readSupervisorRelaunchedAt(pid: $0.supervisorPid, dir: dir),
          pid: asleep ? nil : readSupervisorChild(pid: $0.supervisorPid, dir: dir),
          inTmux: sessionInTmux(SessionLaunchRecord.read(pid: $0.supervisorPid, dir: dir)),
          transcriptIdentity: readTrustedTranscriptIdentity(pid: $0.supervisorPid, dir: dir),
@@ -148,10 +149,8 @@ private func liveSessionInventory(_ live: [LiveSupervisor], dir: URL = superviso
                 reported: session.transcriptIdentity, child: childStamp)
         }
         let actions = session.asleep ? [] : sessionSupportedActions(pid: session.supervisorPid, dir: dir, codexClears: {
-            guard let cwd = session.state?.directory ?? session.cwd,
-                  let target = clearReopenTarget(current: "codex", cwd: cwd) else { return false }
-            return sessionClearReopenUnsupported(supervisorVersion: session.state?.supervisorVersion,
-                                                 reopenTarget: target) == nil
+            codexClearReopens(directory: session.state?.directory ?? session.cwd,
+                              supervisorVersion: session.state?.supervisorVersion)
         })
         return StatusReport.Session(
             accountID: session.accountID, pid: session.pid, supervisorPid: Int(session.supervisorPid),
@@ -161,6 +160,7 @@ private func liveSessionInventory(_ live: [LiveSupervisor], dir: URL = superviso
             home: codexAddress?.home,
             state: session.state?.state, stateSince: session.state?.since,
             sleepingSince: session.asleep ? session.state?.since : nil,
+            relaunchedAt: session.relaunchedAt,
             // The three the supervisor publishes about WHY, passed through exactly as they were
             // decided: this join reads, it does not judge (StatusReport.swift says what they are
             // for and why a state word alone left the question unanswerable).

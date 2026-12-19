@@ -86,6 +86,8 @@ final class SupervisorSession: SupervisorChildState {
     var taskListRecord: ConversationTaskListRecorder
     var relaunching: Bool
     var lastSpawnedAccountID: String?
+    /// Why the next child replaces the last one, set by `performHandoff` and read once by the spawn (the relaunch events).
+    var pendingRelaunchFacts: RelaunchFacts?
     var preSpawnHold: PreSpawnHold
     var carriedCap: PendingCapRecovery?
     let supervisorVersion: String?
@@ -123,6 +125,7 @@ final class SupervisorSession: SupervisorChildState {
     var carriedMove: String?
     var taskList: TaskListPin
     var idleSleep: IdleSleepStation
+    var routineStation: SelfUpdateRoutineStation   // SelfUpdateRoutine.swift: lives across children
 
     init(_ provider: Provider, account initial: Snapshot.Account, args: [String],
          follow: FollowAxes, recoveries: [Date], resumed: Bool,
@@ -435,6 +438,7 @@ final class SupervisorSession: SupervisorChildState {
         }
 
         let idleSleep = IdleSleepStation()   // SupervisorIdleSleep.swift: lives across children and sleeps
+        let routineStation = SelfUpdateRoutineStation()
         // The statements above are the ones `runSupervised` opened with; what the rest of the
         // session reads of them is stored here.
         self.provider = provider; self.follow = follow; self.spendReserve = spendReserve
@@ -463,7 +467,7 @@ final class SupervisorSession: SupervisorChildState {
         self.hostHealthKnock = hostHealthKnock; self.recordedPin = recordedPin
         self.restartNote = restartNote; self.restartWake = restartWake
         self.crossAccountMove = crossAccountMove; self.crossAccountFromID = crossAccountFromID
-        self.carriedMove = carriedMove; self.taskList = taskList; self.idleSleep = idleSleep
+        self.carriedMove = carriedMove; self.taskList = taskList; self.idleSleep = idleSleep; self.routineStation = routineStation
         super.init()
     }
 }

@@ -253,8 +253,13 @@ func queueSessionLine(_ intent: SessionSendIntent, requestIntent: String?,
     // window as the project's default provider, or refuses it unread (B-1706, ProviderReopen.swift).
     // A first prompt was admitted where the window was chosen (`runSessionSend`): the window has no conversation to ask.
     if !intent.firstPrompt {
+        let state = readSessionState(pid: sessionKey)
         if let refusal = sendLineAdmission(pid: sessionKey, dir: supervisorStateDir.path, text: intent.text,
-                                           isClear: requestIntent == sessionClearIntent) {
+                                           isClear: requestIntent == sessionClearIntent,
+                                           clears: sessionCodexClearsProbe {
+                                               codexClearReopens(directory: state?.directory,
+                                                                 supervisorVersion: state?.supervisorVersion)
+                                           }) {
             return refuseLine(trace, refusal)
         }
     }
@@ -359,7 +364,9 @@ func queueSessionLine(_ intent: SessionSendIntent, requestIntent: String?,
         // legitimately sit queued for a quarter of an hour and "nobody answered" would be a lie
         // about a line that is very much alive.
         let queued = sessionInputQueuedMessage(sessionKey: sessionKey, doing: readSessionState(pid: sessionKey)?.state,
-                                               mayMove: requestIntent == sessionClearIntent)
+                                               mayMove: requestIntent == sessionClearIntent,
+                                               reopens: requestIntent == sessionClearIntent
+                                                   && sessionProviderName(sessionKey: sessionKey, dir: supervisorStateDir) == "codex")
         trace?.end = .leftQueued
         trace?.said = queued
         lineSay(queued, trace: trace)
@@ -389,7 +396,7 @@ Exit codes: 0 an answer was printed (any state); 2 invalid arguments or unsuppor
 
 /// What a missing or unknown verb is told: the first line of each verb's own text rather than a
 /// third copy of them, so what the namespace says cannot drift from what its verbs document.
-let sessionUsage = [sessionListUsage, sessionSendUsage, sessionClearUsage, sessionModelUsage, sessionSkipUpdateUsage,
+let sessionUsage = [sessionListUsage, sessionSendUsage, sessionClearUsage, sessionModelUsage, sessionSkipUpdateUsage, sessionSelfUpdateUsage,
                     sessionWindowStatusUsage]
     .map { String($0.prefix { $0 != "\n" }) }
     .joined(separator: "\n       ")
@@ -405,6 +412,7 @@ func runSession(args: [String]) -> Int32 {
         return runSessionClear(args: Array(args.dropFirst()))
     case "model": return runSessionModel(args: Array(args.dropFirst()))
     case "skip-update": return runSessionSkipUpdate(args: Array(args.dropFirst()))
+    case "self-update": return runSessionSelfUpdate(args: Array(args.dropFirst()))
     default:
         // Named rather than defaulted, the rule `runCompletion` states: a bare `tally session` is a
         // usage error rather than a guess, so the day a second verb arrives nothing that was written

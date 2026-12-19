@@ -68,7 +68,8 @@ let baseline: [(String, [(String, Int)])] = [
     ("Tally/Views/PopoverHeaderView.swift", [(".windowDragSurface()", 4), (".tallyTooltip", 2), (".contentShape(", 1), ("Button {", 2), (".accessibilityLabel(", 1), ("TimelineView(", 1)]),
     ("Tally/Views/NeutralSegmentedPicker.swift", [(".windowDragOrTap(", 1), (".onHover", 1), (".contentShape(", 1), ("Button {", 1), (".accessibilityLabel(", 1), (".accessibilityAddTraits(", 1), ("DragOrTapArea", 1)]),
     ("Tally/Views/PanelGrip.swift", [(".windowDragSurface()", 1), (".contentShape(", 1)]),
-    ("Tally/Views/PopoverFooterView.swift", [(".tallyTooltip", 7), (".contentShape(", 3), (".popover(", 2), ("Button {", 6), (".allowsHitTesting(false)", 1)]),
+    // The footer's pin button moved out of the More menu: one tooltip, one hit area, one accessibility label.
+    ("Tally/Views/PopoverFooterView.swift", [(".tallyTooltip", 8), (".contentShape(", 4), (".popover(", 2), ("Button {", 6), (".accessibilityLabel(", 1), (".allowsHitTesting(false)", 1)]),
     // B-4640: the labeled strip gained a hover close button (`PinnedCloseButton`, whose name is the one `Button(` hit,
     // and an accessibility label and trait), and the rings-only strip is a new file with the same wiring shape.
     // B-5341: the close button's hit area grew to a 20 point square (one `.contentShape(`) with a nearly clear fill

@@ -133,8 +133,12 @@ struct SelfUpdatePacer {
 
     /// Whether this due tick may restart, and the handoff.log line to write: one each time the answer
     /// changes kind (`waiting`, `granted`, `fallback`, `forced`), not one per tick.
-    mutating func admit(target: String, pid: String, now: Date, dir: URL, configURL: URL)
-        -> (admit: Bool, line: String?) {
+    ///
+    /// `allowForce` is false for a routine update, which has no deadline: waiting out the slots is the
+    /// only way it ever restarts, so neither the 20 minute `forced` nor the unusable-ledger `fallback`
+    /// (a restart without a slot) may release it.
+    mutating func admit(target: String, pid: String, now: Date, dir: URL, configURL: URL,
+                        allowForce: Bool = true) -> (admit: Bool, line: String?) {
         let config = SelfUpdatePacingConfig.load(url: configURL)
         // Only an unbroken wait counts: a session that was typed into or working in between, or one
         // now aiming at another build, starts again.
@@ -149,10 +153,10 @@ struct SelfUpdatePacer {
         case .granted(let count): (event, inWindow) = ("granted", count)
         case .full(let count): inWindow = count
         // An unusable ledger: restart once this session's own delay has passed.
-        case .unavailable: if waited >= pacingJitter(pid: pid) { event = "fallback" }
+        case .unavailable: if allowForce, waited >= pacingJitter(pid: pid) { event = "fallback" }
         case .busy: break
         }
-        if event == "waiting", waited >= selfUpdatePacingMaxWait + pacingJitter(pid: pid) {
+        if event == "waiting", allowForce, waited >= selfUpdatePacingMaxWait + pacingJitter(pid: pid) {
             event = "forced"
         }
         let line = event == lastEvent ? nil

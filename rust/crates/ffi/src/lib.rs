@@ -22,6 +22,7 @@ mod uniffi_agent_census;
 mod uniffi_sendgemini;
 mod uniffi_claude_start;
 mod uniffi_claudestate;
+mod uniffi_claudestate_report;
 mod uniffi_claudestate_tasks;
 #[cfg(test)]
 mod uniffi_claudestate_replay;
@@ -29,6 +30,7 @@ mod uniffi_codexstate;
 mod uniffi_conversationpin;
 mod uniffi_lastran;
 mod uniffi_idlesleep;
+mod uniffi_selfupdate;
 mod uniffi_launchhomes;
 mod uniffi_interrupt;
 mod uniffi_ownerdialog;
@@ -61,6 +63,8 @@ mod uniffi_tokenstats;
 mod uniffi_worktree;
 #[cfg(test)]
 mod uniffi_turn_tests;
+#[cfg(test)]
+mod uniffi_binding_tests;
 
 uniffi::setup_scaffolding!();
 

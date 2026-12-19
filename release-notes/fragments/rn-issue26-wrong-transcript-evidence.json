@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-issue26-wrong-transcript-evidence",
+  "items": [
+    { "id": "rn-issue26-wrong-transcript-evidence", "decision": "列出", "impact": "操作結果錯誤", "kind": "修正",
+      "basis": "When a window's bound conversation file was not the conversation Claude Code reported, background tasks and open questions read from that file could still decide the window's state (jettoai/tally#26).",
+      "title": "A window bound to the wrong conversation file no longer takes its background tasks or open questions from that file, so its state comes from what Claude Code itself reports.",
+      "rejudge": [{ "term": "Claude", "conclusion": "Kept: the change applies to this provider's windows only, so the reader needs the name to know which ones." }] }
+  ]
+}

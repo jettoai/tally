@@ -120,6 +120,14 @@ func sessionClearReopenUnsupported(supervisorVersion: String?,
                               atLeast: atLeast, reopenTarget: atLeast ? nil : reopenTarget())
 }
 
+/// Whether a clear of a Codex window in `directory` would reopen it: the one answer both the status
+/// capability column (`send_monitoring_supported_actions`) and the entrance of `tally session clear`
+/// (`send_line_admission`) ask, so a clear is queued exactly when it is listed. Unknown directory: no.
+func codexClearReopens(directory: String?, supervisorVersion: String?) -> Bool {
+    guard let directory, let target = clearReopenTarget(current: "codex", cwd: directory) else { return false }
+    return sessionClearReopenUnsupported(supervisorVersion: supervisorVersion, reopenTarget: target) == nil
+}
+
 /// `sessionClearReopenUnsupported` for the session at `sessionKey`, read off its state file. The
 /// session's own directory decides the project default, not this process's: `--session` may name
 /// another session. No state file or no directory reads as no refusal, which is the old behaviour.
@@ -296,8 +304,17 @@ func sessionInputSkewNote(_ honourability: RequestHonourability) -> String? {
 /// (`SessionStateRecord.state`), which is the single most useful thing to say here - "working" tells
 /// the caller its line is behind a turn, "idle" that the next tick should take it.
 func sessionInputQueuedMessage(sessionKey: String, doing: String? = nil,
-                               mayMove: Bool = false) -> String {
+                               mayMove: Bool = false, reopens: Bool = false) -> String {
     let state = doing.map { " (it is \($0) right now)" } ?? ""
+    // A clear of a Codex window types nothing at all: Codex refuses a slash command, so the supervisor
+    // ends the child once the turn is over and reopens the window (ProviderReopen.swift).
+    if reopens {
+        return "queued for session \(sessionKey)\(state): once its turn ends this window is reopened as a "
+            + "fresh window, nothing is typed into it, so nothing here waits for it - waiting from inside "
+            + "that session would hold the turn open and the reopen would never start. It is dropped if "
+            + "that does not happen within \(Int(sessionInputQueuedLife))s; either way "
+            + "~/.tally/logs/input.log records what became of it"
+    }
     // The second ending, named only for the caller that can get it: a `tally session send` cannot,
     // whatever its text says, and telling every caller about a decision their command never makes
     // is how a dumb pipe comes to look clever (SessionClear.swift).

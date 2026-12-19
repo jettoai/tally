@@ -274,6 +274,19 @@ func runSelfUpdateFloorChecks() {
     check("floor: there is one idle plan, and no other way into it",
           loop.components(separatedBy: "reason: \"self-update\"").count == 2
               && !station.contains("else"))
+    // The floor path asks the two things a restart cannot give back (an open dialog, an unsent draft).
+    check("floor: idle and nothing held releases it",
+          selfUpdateFloorIdle(reloadIdle: true, dialogHeld: false, draftSuspected: false))
+    check("floor: a dialog that is or may be open holds it",
+          !selfUpdateFloorIdle(reloadIdle: true, dialogHeld: true, draftSuspected: false))
+    check("floor: a suspected draft holds it",
+          !selfUpdateFloorIdle(reloadIdle: true, dialogHeld: false, draftSuspected: true))
+    check("floor: not idle holds it whatever else is clear",
+          !selfUpdateFloorIdle(reloadIdle: false, dialogHeld: false, draftSuspected: false))
+    check("floor: the station asks the board for the dialog and the tick for the draft",
+          station.contains("selfUpdateFloorIdle(")
+              && station.contains("dialogHeld: board.holdsIdleRestart")
+              && station.contains("draftSuspected: draftSuspected"))
     check("floor: the floor comes from the tick's reading of the installed build",
           loop.contains("let (installedVersion, installedFloor) = installedBuild()"))
     check("floor: the tick writes the deferred line",

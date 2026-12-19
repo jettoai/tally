@@ -23,6 +23,7 @@ mod judge;
 pub mod notice;
 mod registry;
 mod roster;
+pub mod self_update;
 mod turn;
 mod turn_stream;
 mod wait_evidence;

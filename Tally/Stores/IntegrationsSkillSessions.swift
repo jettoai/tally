@@ -37,7 +37,8 @@ extension IntegrationsStore {
           (`no_thread_yet`, `root_rejected`, `binding_stale`, `child_gone` or `rollout_missing`),
           and nothing is typed in its place. To clear a window use `tally session clear` (the
           window you run in) or `ty clear <address>` (another one), for either kind; never type
-          `/clear` into a Codex window.
+          `/clear` into a Codex window: it is reopened as a fresh Codex window (same address, new
+          conversation) once its turn ends, or as the project's default provider when one is set.
         - A name two windows answer to is refused with exit 8, listing every candidate with its
           address and state, a sleeping twin included: the bare name `kooai/claude` never picks the
           awake one for you. Send again with the full name `kooai/claude#<address>` or with

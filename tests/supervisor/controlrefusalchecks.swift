@@ -51,6 +51,35 @@ func runControlRefusalChecks() {
           controlSession(.switch, marker: .trusted("3002"), here: ["3001", "3002"]) == .named(key: "3002")
               && controlSession(.model, marker: .trusted("3002"), here: ["3001", "3002"]) == .named(key: "3002"))
 
+    // MARK: - jettoai/tally#27: a dropped marker is named in the refusal, and nothing about WHO is chosen changes
+
+    func said(_ target: FfiControlTarget) -> String? {
+        if case .refused(let refusal) = target { return refusal.message }
+        return nil
+    }
+    let nested = SessionMarkerTrust.corroborated(PromptOrigin(marker: "8974", promptSession: nil, claudeCodePID: nil))
+    let named = said(controlSession(.switch, marker: nested, here: [], promptCwd: "/Users/me/proj/sub",
+                                    arguments: ["FP"], markerCwd: { _ in "/Users/me/proj" }))
+    check("#27: a dropped marker's refusal names the prompt's directory, the supervisor and a command that reaches it",
+          named == "this session is not supervised, so there is nothing here to move it. The prompt came from "
+              + "/Users/me/proj/sub, which no supervisor was launched in. The session marker names supervisor 8974 "
+              + "(launched in /Users/me/proj), but this Claude Code was not started by it, so it is probably a session "
+              + "started from a shell inside 8974. To move session 8974 instead, run `tally account FP --session 8974` "
+              + "from any shell.")
+    check("#27: the model verb's version gives the directory form",
+          said(controlSession(.model, marker: nested, here: [], promptCwd: "/Users/me/proj/sub", arguments: ["opus"],
+                              markerCwd: { _ in "/Users/me/proj" }))?
+              .hasSuffix("run `cd /Users/me/proj && tally model opus` in a shell there.") == true)
+    check("#27: a trusted marker, or a caller that passes no prompt directory, gets the old sentence",
+          said(controlSession(.switch, marker: .trusted(nil), here: [], promptCwd: "/x", arguments: ["FP"]))
+              == said(controlSession(.switch, marker: .trusted(nil), here: []))
+              && said(controlSession(.switch, marker: nested, here: [], markerCwd: { _ in "/Users/me/proj" }))
+              == said(controlSession(.switch, marker: .trusted(nil), here: [])))
+    check("#27: the dropped marker changes the words only, never which session is chosen",
+          controlSession(.switch, marker: nested, here: ["3001"], promptCwd: "/p", arguments: ["FP"]) == .named(key: "3001")
+              && said(controlSession(.switch, marker: nested, here: ["3001", "3002"], promptCwd: "/p", arguments: ["FP"]))?
+                  .hasPrefix("2 supervised sessions are running in this directory") == true)
+
     // MARK: - H01, H02, H03: a Codex hand-off names its window
 
     let claudeDir = scratch.appendingPathComponent("claude-state")

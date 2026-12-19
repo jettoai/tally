@@ -124,6 +124,16 @@ fn scenario(tally: &str, chosen: bool) -> (Vec<String>, Vec<String>) {
         if hits != 1 {
             failures.push(format!("{label}: expected one {kind} event on B, got {hits}"));
         }
+        // What the move says about itself: where it came from, why, and the child that replaced the old one.
+        let event = local.lines().filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+            .find(|e| e["kind"] == kind && e["test"] == false && e["fields"]["account_id"] == "B");
+        if let Some(e) = event {
+            let f = &e["fields"];
+            let pid_ok = f["child_pid"].as_str().is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+            if f["from_account_id"].as_str().is_none_or(str::is_empty) || f["to_account_id"] != "B" || f["reason"].as_str().is_none_or(str::is_empty) || !pid_ok {
+                failures.push(format!("{label}: {kind} lacks from_account_id, to_account_id=B, reason or a numeric child_pid: {f}"));
+            }
+        }
     }
     let on_b: Vec<_> = all.iter().filter(|(config, _)| config.contains(".claude-B")).collect();
     // The same argv the first child had (so no extra word and no dropped flag), with the picked id after `--resume` or none.

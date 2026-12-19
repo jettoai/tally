@@ -20,9 +20,9 @@ func startProviderID(declared: String?, installed: (String) -> Bool) -> String {
 }
 
 /// The provider a `tally session clear` should reopen this window as, or nil to clear the way this
-/// provider always has. A Claude window keeps its own `/clear` while Claude is still the default; a
-/// Codex window has no clear of its own, so a declared default (Codex included) is its only way to a
-/// fresh window. Only a target that is installed and that `providerLaunchable` says the launcher will
+/// provider always has. The table is Rust (`sendClearReopenTarget`): a Claude window keeps its own
+/// `/clear` while Claude is still the default; a Codex window has no clear of its own, so it reopens
+/// as the declared default, or as a fresh Codex window when nothing is declared. Only a target that is installed and that `providerLaunchable` says the launcher will
 /// run supervised is offered: the reopen is an exec AFTER the child is ended, and an exec into a
 /// refusal leaves the terminal with no session at all. `launchable` is asked with whether the
 /// reopen's own argv carries `--spend-reserve` (`providerReopenArgv`), so the precheck predicts the
@@ -30,20 +30,86 @@ func startProviderID(declared: String?, installed: (String) -> Bool) -> String {
 func clearReopenProvider(current: String, declared: String?, spendReserve: Bool = false,
                          installed: (String) -> Bool,
                          launchable: (String, Bool) -> Bool) -> String? {
-    guard let declared else { return nil }
-    if current == "claude", declared == "claude" { return nil }
-    let spends = providerReopenArgv(target: declared, current: current, spendReserve: spendReserve)
+    guard let target = sendClearReopenTarget(current: current, declared: declared) else { return nil }
+    let spends = providerReopenArgv(target: target, current: current, spendReserve: spendReserve)
         .contains(spendReserveFlag)
-    guard installed(declared), launchable(declared, spends) else { return nil }
-    return declared
+    guard installed(target), launchable(target, spends) else { return nil }
+    return target
 }
 
 /// What a reopen execs. `--spend-reserve` goes along only to the same provider: the reserve the
 /// person said to spend belongs to this provider's fleet, not to the other one's. `--new` because a
 /// clear asked for an empty window, and the launch policy's continue-by-default would otherwise pick
-/// this directory's last conversation back up.
-func providerReopenArgv(target: String, current: String, spendReserve: Bool) -> [String] {
-    ["tally", target] + (spendReserve && target == current ? [spendReserveFlag] : []) + ["--new"]
+/// this directory's last conversation back up. `carried` is what a same-provider reopen keeps of the
+/// launch (`reopenPassthrough`), placed before `--new`.
+func providerReopenArgv(target: String, current: String, spendReserve: Bool,
+                        carried: [String] = []) -> [String] {
+    ["tally", target] + (spendReserve && target == current ? [spendReserveFlag] : []) + carried + ["--new"]
+}
+
+/// What a reopen into the SAME provider keeps of the window's launch, from its `<pid>.launch` record
+/// (`SessionLaunchRecord`): the model (`-m`, `--model`), so the new window is not moved to another one
+/// by the launch policy, and Codex's `-c check_for_update_on_startup=...`, so the reopen is not stopped
+/// at (or made to upgrade Codex by) the update menu. Never a resume, continue, fork or worktree flag: a
+/// clear asks for an empty conversation. Codex only: the record keeps no other `-c`, by design
+/// (`safeLaunchArgs`), and a Claude window never reopens as Claude.
+func reopenPassthrough(provider: String, args: [String]) -> [String] {
+    guard provider == "codex" else { return [] }
+    var kept: [String] = []
+    var index = 0
+    while index < args.count {
+        let token = args[index]
+        index += 1
+        let name = token.hasPrefix("--") ? String(token.split(separator: "=", maxSplits: 1)[0]) : token
+        if name == "--model" || name == "-m" {
+            kept.append(token)
+            if name == token, index < args.count, !args[index].hasPrefix("-") { kept.append(args[index]); index += 1 }
+        } else if token == "-c", index < args.count, isUpdateCheckOverride(args[index]) {
+            kept += [token, args[index]]
+            index += 1
+        }
+    }
+    return kept
+}
+
+/// `reopenPassthrough` for the supervisor this process is: its own launch record, and only when the
+/// target is the provider that record describes. Anywhere else (a `tally session clear` process) no
+/// record is this process's and nothing is carried.
+func reopenCarriedArgs(target: String) -> [String] {
+    // The record's file name is `sessionLaunchSuffix` under `supervisorStateDir`, spelled out because
+    // neither is part of every target that compiles this file.
+    reopenCarriedArgs(target: target, recordData: keptRecordBytes(&ownLaunchRecordBytes,
+        at: FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".tally/supervisor-state/\(getpid()).launch")))
+}
+
+/// This process's own launch record, once read. The Codex supervisor sweeps its state files, this
+/// record among them (`clearCodexSupervisorState`), AFTER the landing's precheck read it and BEFORE
+/// `execProviderReopen` asks again, so a second read would find nothing and the exec would drop the
+/// model and the update-menu switch the precheck predicted with.
+nonisolated(unsafe) private var ownLaunchRecordBytes: Data?
+
+/// `kept`, or the file's bytes when nothing is kept yet: a read that finds no file is tried again
+/// next time, a file removed after a read is still answered.
+func keptRecordBytes(_ kept: inout Data?, at url: URL) -> Data? {
+    if kept == nil { kept = try? Data(contentsOf: url) }
+    return kept
+}
+
+/// `reopenCarriedArgs` for the record's bytes. Only the two fields it needs are decoded, so the full
+/// `SessionLaunchRecord` type is not needed here.
+func reopenCarriedArgs(target: String, recordData: Data?) -> [String] {
+    struct Launched: Decodable { var provider: String; var args: [String] }
+    guard let data = recordData,
+          let record = try? JSONDecoder().decode(Launched.self, from: data),
+          record.provider == target else { return [] }
+    return reopenPassthrough(provider: target, args: record.args)
+}
+
+/// Codex's `-c check_for_update_on_startup=true|false`, the one config override a launch record keeps
+/// (`safeLaunchArgs`): its key and value are fixed words, so it cannot carry a secret.
+func isUpdateCheckOverride(_ word: String) -> Bool {
+    word == "check_for_update_on_startup=false" || word == "check_for_update_on_startup=true"
 }
 
 /// Whether `tally <id> --new`, exec'd with this process's environment, launches under a supervisor
@@ -53,7 +119,8 @@ func providerLaunchable(_ id: String, cwd: String, spendReserve: Bool = false) -
     return reopenLaunchable(provider, in: loadSnapshot().0,
                             policy: effectivePolicy(launchPolicy(id), project: projectPolicy(id, cwd: cwd)),
                             environment: ProcessInfo.processInfo.environment,
-                            stdoutIsTTY: isatty(STDOUT_FILENO) == 1, spendReserve: spendReserve)
+                            stdoutIsTTY: isatty(STDOUT_FILENO) == 1, spendReserve: spendReserve,
+                            carried: reopenCarriedArgs(target: id))
 }
 
 /// `providerLaunchable` with its readings passed in. It is the launcher's own decision
@@ -67,10 +134,10 @@ func providerLaunchable(_ id: String, cwd: String, spendReserve: Bool = false) -
 func reopenLaunchable(_ provider: Provider, in snapshot: Snapshot?, policy: LaunchPolicy,
                       environment: [String: String], stdoutIsTTY: Bool, spendReserve: Bool = false,
                       reserves: AccountReserves = accountReserves(),
-                      quarantined: Set<String>? = nil) -> Bool {
+                      quarantined: Set<String>? = nil, carried: [String] = []) -> Bool {
     // The exec this predicts, minus `tally <provider>`.
     let args = Array(providerReopenArgv(target: provider.id, current: provider.id,
-                                        spendReserve: spendReserve).dropFirst(2))
+                                        spendReserve: spendReserve, carried: carried).dropFirst(2))
     var intent = launchIntent(provider, args: args, accountFlag: nil, stdoutIsTTY: stdoutIsTTY,
                               environment: environment)
     intent.oneShot = false
@@ -99,9 +166,10 @@ func clearReopenTarget(current: String, cwd: String, spendReserve: Bool = false)
 /// returns: on an exec failure the caller has already ended the child, so it can only leave.
 func execProviderReopen(_ providerID: String, current: String, spendReserve: Bool) -> Never {
     if let binary = selfUpdateBinary() {
-        warn("reopening this window as \(providerID), this project's default provider")
+        warn("reopening this window as a fresh \(providerID) window")
         var argv: [UnsafeMutablePointer<CChar>?] = providerReopenArgv(
-            target: providerID, current: current, spendReserve: spendReserve).map { strdup($0) } + [nil]
+            target: providerID, current: current, spendReserve: spendReserve,
+            carried: reopenCarriedArgs(target: providerID)).map { strdup($0) } + [nil]
         execv(binary, &argv)
     }
     warn("could not reopen as \(providerID); this window has ended")

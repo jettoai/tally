@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-test-listing-pid-race",
+  "items": [
+    { "id": "rn-test-listing-pid-race", "decision": "收進內部", "impact": "純內部", "reason": "A session-send listing test no longer shares supervisor pids with another test, so it stops failing when the two run in parallel." }
+  ]
+}

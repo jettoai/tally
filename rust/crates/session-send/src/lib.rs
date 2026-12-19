@@ -62,6 +62,7 @@ pub mod preflight;
 pub mod progress;
 pub mod refusal;
 pub mod registry;
+pub mod reopen;
 pub mod request;
 pub mod resolve;
 pub mod result;

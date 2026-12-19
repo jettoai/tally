@@ -75,6 +75,32 @@ func runIdleSleepCChecks() {
     check("woken, the same window is addressable again",
           row()?.pid == Int(child) && row()?.messagingSocket != nil && row()?.sleepingSince == nil)
 
+    // MARK: when the supervisor last replaced its child (`relaunchedAt`, jettoai/tally#13)
+
+    func relaunchedKey(_ session: StatusReport.Session?) -> String? {
+        // The encoder `tally status --json` uses (`encodeStatusReport`): dates as ISO 8601 text.
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let object = session.flatMap { try? encoder.encode($0) }
+            .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        return object["relaunchedAt"] as? String
+    }
+    check("a window that never replaced its child has no relaunchedAt, and its JSON has no such key",
+          row()?.relaunchedAt == nil && relaunchedKey(row()) == nil)
+    let relaunchedAt = Date(timeIntervalSince1970: 1_800_000_000)
+    writeSupervisorRelaunchedAt(relaunchedAt, pid: supervisor, dir: dir)
+    check("after a relaunch the row carries when, and the JSON spells it as an ISO 8601 time",
+          row()?.relaunchedAt == relaunchedAt && relaunchedKey(row()) == "2027-01-15T08:00:00Z")
+    writeSupervisorRelaunchedAt(relaunchedAt.addingTimeInterval(60), pid: supervisor, dir: dir)
+    check("a later relaunch replaces the time rather than keeping the first",
+          row()?.relaunchedAt == relaunchedAt.addingTimeInterval(60))
+    try? "not a time".write(to: supervisorRelaunchedFile(pid: supervisor, dir: dir), atomically: true, encoding: .utf8)
+    check("a file that is not a time says nothing, and the rest of the row is unharmed",
+          row()?.relaunchedAt == nil && row()?.pid == Int(child))
+    try? FileManager.default.removeItem(at: supervisorRelaunchedFile(pid: supervisor, dir: dir))
+    check("a session that died is swept with its relaunch time",
+          supervisorStateSuffixes.contains(supervisorRelaunchedSuffix))
+
     // MARK: records written before this state existed
 
     let old = #"{"state":"idle","since":"2026-12-07T10:00:00Z","updatedAt":"2026-12-07T10:00:01Z"}"#

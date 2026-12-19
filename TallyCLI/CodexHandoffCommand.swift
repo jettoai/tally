@@ -118,3 +118,13 @@ func attemptCodexHandoff(_ intent: SwitchIntent, pid: String, snapshot: Snapshot
             + "resumes it there and spends one short turn on that account to initialise",
         notes: notes)
 }
+
+/// What was typed after `tally account`, for the command a refusal suggests (`controlSession`): the account
+/// name or `--auto`. A row picked by id and a hand-off have no spelling to repeat, so the sentence shows `<name>`.
+func switchCommandWords(_ intent: SwitchIntent) -> [String] {
+    switch intent {
+    case .pin(let name): return [name]
+    case .auto: return [switchAutoRequest]
+    case .pinAccount, .handoff: return []
+    }
+}

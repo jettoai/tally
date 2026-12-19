@@ -474,6 +474,13 @@ func runSessionClearChecks() {
           queued.contains("reopened on a healthier one") && queued.contains("9410"))
     check("…and a plain send's does not, because its command cannot take it",
           !sessionInputQueuedMessage(sessionKey: "9410", doing: "working").contains("reopened on"))
+    // A Codex window is never typed into by a clear (2026-12-19): the sentence must not promise it.
+    let codexQueued = sessionInputQueuedMessage(sessionKey: "9411", doing: "working", mayMove: true, reopens: true)
+    check("a Codex clear's queued line says the window is reopened and nothing is typed",
+          codexQueued.contains("reopened as a fresh window") && codexQueued.contains("nothing is typed into it")
+              && !codexQueued.contains("it is typed at the first quiet moment") && codexQueued.contains("9411"))
+    check("…and the Claude clear's still says it is typed",
+          queued.contains("it is typed at the first quiet moment"))
     // The command shares the send's whole order of business rather than copying it, which is what
     // keeps one address per session true across two verbs.
     let command = (try? String(contentsOfFile: "TallyCLI/SessionInputCommand.swift",

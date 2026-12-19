@@ -196,14 +196,21 @@ extension SupervisorSession {
         finishRestartSpawn(spawned: true)
         // An open resume picker can move accounts without carrying a transcript.
         let previousAccountID = lastSpawnedAccountID ?? movedFromID
+        let firstSpawnOfProcess = lastSpawnedAccountID == nil
         lastSpawnedAccountID = account.id
         if relaunching || previousAccountID != nil {
-            let fields = ["provider": provider.id, "session": supervisorPID, "account_id": account.id, "state": "spawned"]
+            // The first child of this process after a self-update exec is the only spawn with no handoff behind it.
+            let fields = relaunchedEventFields(
+                provider: provider.id, session: supervisorPID, account: account.id, from: previousAccountID,
+                childPID: childPID, facts: pendingRelaunchFacts,
+                selfUpdateTakeover: relaunching && firstSpawnOfProcess, resumed: resumesConversation)
+            writeSupervisorRelaunchedAt(pid: supervisorPID)   // `relaunchedAt` in `tally status --json`
             emitAutomationEvent("session.relaunched", fields: fields)
             if let previousAccountID, previousAccountID != account.id {
                 emitAutomationEvent("account.switched", fields: fields)
             }
         }
+        pendingRelaunchFacts = nil
         // Every child from here on is one this supervisor decided to start.
         relaunching = true
         // WHICH CLAUDE CODE THIS SESSION IS, published now rather than with the first reading: it

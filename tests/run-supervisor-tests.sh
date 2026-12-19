@@ -92,7 +92,7 @@ export MACOSX_DEPLOYMENT_TARGET=14.0
 # Legacy presence fixtures use this process as a real tally owner.
 out=$(mktemp -d)/tally
 # shellcheck disable=SC2086
-swiftc ${OWNER_PARITY_FLAGS:-} ${OWNER_PARITY_EXTRA:-} -import-objc-header rust/include/tally_uniffi.h -L "${OWNER_PARITY_TARGET_DIR:-rust/target/test-clock}/debug" -ltally_ffi -o "$out" tests/supervisor/main.swift tests/supervisor/splitsource.swift tests/supervisor/registrysupport.swift tests/supervisor/supervisormainchecks.swift \
+swiftc ${OWNER_PARITY_FLAGS:-} ${OWNER_PARITY_EXTRA:-} -import-objc-header rust/include/tally_uniffi.h -L "${OWNER_PARITY_TARGET_DIR:-rust/target/test-clock}/debug" -ltally_ffi -o "$out" tests/supervisor/main.swift tests/supervisor/supervisorgroupschecks.swift tests/supervisor/splitsource.swift tests/supervisor/registrysupport.swift tests/supervisor/supervisormainchecks.swift \
   tests/supervisor/reloadchecks.swift tests/supervisor/relaunchfoldchecks.swift tests/supervisor/pinheldvaluechecks.swift tests/supervisor/pinconvergechecks.swift tests/supervisor/pinterminalchecks.swift \
   tests/supervisor/capgatechecks.swift tests/supervisor/capresetchecks.swift \
   tests/supervisor/capselfupdatechecks.swift tests/supervisor/capresumecarrychecks.swift \
@@ -104,7 +104,7 @@ swiftc ${OWNER_PARITY_FLAGS:-} ${OWNER_PARITY_EXTRA:-} -import-objc-header rust/
   tests/supervisor/dispatchlayoutchecks.swift tests/supervisor/unmanagedlaunchchecks.swift \
   tests/supervisor/keyboardchecks.swift tests/supervisor/keyboardfocuschecks.swift tests/supervisor/openturnchecks.swift \
   tests/supervisor/terminaldrainchecks.swift tests/supervisor/terminalhostchecks.swift \
-  tests/supervisor/shimchecks.swift tests/supervisor/stableclaudechecks.swift tests/supervisor/fdleakchecks.swift tests/supervisor/selfupdatefoldchecks.swift \
+  tests/supervisor/shimchecks.swift tests/supervisor/stableclaudechecks.swift tests/supervisor/fdleakchecks.swift tests/supervisor/selfupdatefoldchecks.swift tests/supervisor/selfupdateroutinechecks.swift \
   tests/supervisor/apprelaunchchecks.swift \
   tests/supervisor/herdrrecheckchecks.swift \
   tests/supervisor/rebalancechecks.swift tests/supervisor/rebalanceclaimchecks.swift \
@@ -180,7 +180,7 @@ swiftc ${OWNER_PARITY_FLAGS:-} ${OWNER_PARITY_EXTRA:-} -import-objc-header rust/
   TallyCLI/AccountBinding.swift TallyCLI/AccountReserveReader.swift Tally/Core/AccountReserve.swift \
   TallyCLI/Reload.swift TallyCLI/ReloadSelf.swift \
   Tally/Core/ChromeSettingSignal.swift \
-  Tally/Core/SessionMonitoring.swift TallyCLI/ReloadRequest.swift TallyCLI/SelfUpdate.swift TallyCLI/SelfUpdatePacing.swift TallyCLI/AppRelaunch.swift TallyCLI/AppRelaunchLog.swift TallyCLI/HerdrStatusRecheck.swift \
+  Tally/Core/SessionMonitoring.swift TallyCLI/ReloadRequest.swift TallyCLI/SelfUpdate.swift TallyCLI/SelfUpdateRoutine.swift TallyCLI/SelfUpdateRoutineSettings.swift TallyCLI/SelfUpdateRoutineCommand.swift TallyCLI/SelfUpdatePacing.swift TallyCLI/AppRelaunch.swift TallyCLI/AppRelaunchLog.swift TallyCLI/HerdrStatusRecheck.swift \
   TallyCLI/AccountComfort.swift \
   TallyCLI/Rebalance.swift TallyCLI/MoveField.swift TallyCLI/WindowRepick.swift TallyCLI/WindowRepickWindow.swift TallyCLI/SafeguardDrift.swift TallyCLI/ModelDegradation.swift TallyCLI/OverloadFallback.swift TallyCLI/OverloadRevert.swift TallyCLI/ModelGapAttribution.swift TallyCLI/ModelGapMenuClaim.swift \
   TallyCLI/AutoSteering.swift TallyCLI/TurnBoundaryMove.swift TallyCLI/WallForecast.swift TallyCLI/LiveSessionCount.swift TallyCLI/DroughtWatch.swift \
@@ -266,7 +266,7 @@ if [ -n "${TALLY_CODEX_FIRST_PROMPT_CLI:-}" ]; then
   rust/target/debug/tally-ptycheck codex-first-prompt "$out" "$TALLY_CODEX_FIRST_PROMPT_CLI" "${TALLY_CODEX_FIRST_PROMPT_CASE:-all}"
 fi
 
-# TALLY_SUPERVISOR_ONLY=Name[,Name] (group names are in tests/supervisor/main.swift) runs just those groups; the
+# TALLY_SUPERVISOR_ONLY=Name[,Name] (group names are in tests/supervisor/supervisorgroupschecks.swift) runs just those groups; the
 # pty drivers below are separate processes with no group names, so a partial run stops here. Blank or only commas
 # counts as unset, the same reading main.swift gives it.
 only="${TALLY_SUPERVISOR_ONLY//[[:space:],]/}"

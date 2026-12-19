@@ -267,6 +267,81 @@ pub fn restart_args_without_update_check(args: &[String], thread: Option<&str>) 
     Some(next)
 }
 
+/// A model or effort word that can ride a command line as one value: printable ASCII with no space
+/// and no leading `-` (a separated value that reads as an option is no value to clap).
+fn plain_word(word: &str) -> bool {
+    !word.is_empty() && !word.starts_with('-') && word.bytes().all(|b| b.is_ascii_graphic())
+}
+
+/// A replay vector that also carries what the conversation is running on NOW. A `/model` typed in the
+/// window is in the rollout's `turn_context` and nowhere in the launch vector, so a replay of the
+/// vector alone resumes on the launch model. Each of the two is appended (`-m`, `-c
+/// model_reasoning_effort=`) only when the vector does not already say the same thing; the last word
+/// wins in codex, so appending is the override. `None` when a value was given but cannot be written
+/// as one command-line word: the caller then does not reopen, rather than reopening on another model.
+pub fn replay_with_session_model(mut args: Vec<String>, model: Option<&str>, effort: Option<&str>) -> Option<Vec<String>> {
+    if model.is_some_and(|m| !plain_word(m)) || effort.is_some_and(|e| !plain_word(e)) {
+        return None;
+    }
+    let parsed = parse(&args);
+    if let Some(model) = model.filter(|m| parsed.model.as_deref() != Some(*m)) {
+        args.extend(["-m".to_owned(), model.to_owned()]);
+    }
+    let typed = parsed.overrides.iter().rev().find(|(k, _)| k == "model_reasoning_effort").map(|(_, v)| v.as_str());
+    if let Some(effort) = effort.filter(|e| typed != Some(*e)) {
+        args.extend(["-c".to_owned(), format!("model_reasoning_effort={effort}")]);
+    }
+    Some(args)
+}
+
+#[cfg(test)]
+mod replay_model_tests {
+    use super::replay_with_session_model as replay;
+
+    fn v(words: &[&str]) -> Vec<String> {
+        words.iter().map(|w| w.to_string()).collect()
+    }
+
+    #[test]
+    fn a_model_the_vector_does_not_name_is_appended_and_one_it_names_is_not() {
+        let base = v(&["-s", "read-only", "resume", "T"]);
+        assert_eq!(replay(base.clone(), Some("gpt-5.5"), None), Some(v(&["-s", "read-only", "resume", "T", "-m", "gpt-5.5"])));
+        assert_eq!(replay(v(&["-m", "gpt-5.5", "resume", "T"]), Some("gpt-5.5"), None), Some(v(&["-m", "gpt-5.5", "resume", "T"])));
+        // The window switched away from the launch model: the later word wins in codex.
+        assert_eq!(
+            replay(v(&["-m", "gpt-5.5", "resume", "T"]), Some("gpt-5.4"), None),
+            Some(v(&["-m", "gpt-5.5", "resume", "T", "-m", "gpt-5.4"]))
+        );
+        // A `-c model=` override is the model the vector names, too.
+        assert_eq!(replay(v(&["-c", "model=gpt-5.5"]), Some("gpt-5.5"), None), Some(v(&["-c", "model=gpt-5.5"])));
+    }
+
+    #[test]
+    fn an_effort_is_compared_with_the_last_override_only() {
+        assert_eq!(
+            replay(v(&["resume", "T"]), None, Some("high")),
+            Some(v(&["resume", "T", "-c", "model_reasoning_effort=high"]))
+        );
+        let same = v(&["-c", "model_reasoning_effort = \"high\"", "resume", "T"]);
+        assert_eq!(replay(same.clone(), None, Some("high")), Some(same));
+        // An earlier override that matches does not count once a later one differs.
+        assert_eq!(
+            replay(v(&["-c", "model_reasoning_effort=high", "-c", "model_reasoning_effort=low"]), None, Some("high")),
+            Some(v(&["-c", "model_reasoning_effort=high", "-c", "model_reasoning_effort=low", "-c", "model_reasoning_effort=high"]))
+        );
+    }
+
+    #[test]
+    fn nothing_observed_changes_nothing_and_an_unwritable_value_refuses() {
+        let base = v(&["-m", "x", "resume", "T"]);
+        assert_eq!(replay(base.clone(), None, None), Some(base.clone()));
+        for bad in ["", "-x", "two words", "caf\u{e9}"] {
+            assert_eq!(replay(base.clone(), Some(bad), None), None, "model {bad:?}");
+            assert_eq!(replay(base.clone(), None, Some(bad)), None, "effort {bad:?}");
+        }
+    }
+}
+
 #[cfg(test)]
 mod restart_tests {
     use super::{restart_args, restart_args_without_update_check};

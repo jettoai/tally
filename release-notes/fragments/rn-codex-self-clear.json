@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-codex-self-clear",
+  "items": [
+    { "id": "rn-codex-self-clear", "decision": "列出", "impact": "操作結果錯誤", "kind": "修正",
+      "basis": "Asking a Codex window to clear itself was queued and then refused once its turn ended, because Codex does not accept a typed /clear and no project default provider was set.",
+      "title": "A Codex window can now clear itself with tally session clear or ty clear even when the project has no default provider: once its turn ends it reopens as a fresh Codex window at the same address, keeping its model. A Codex window that cannot be reopened is refused right away instead of being queued.",
+      "rejudge": [{ "term": "Codex", "conclusion": "Kept: it is the product the window runs, so the reader needs it to know which windows this is about." }] }
+  ]
+}

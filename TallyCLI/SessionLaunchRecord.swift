@@ -148,7 +148,7 @@ private let safeLaunchValueOptions: Set<String> = [
 /// its value, so a flag Tally has never heard of cannot carry a secret into the file. Kept: the
 /// options in `safeLaunchValueOptions` (separated or `--opt=value`, a value only when it is not
 /// itself an option, since `-w` takes an optional one), `--continue` / `--fork-session`, claude's
-/// `-c` (codex's `-c` is a config override and goes), and for codex a `resume` / `fork` subcommand
+/// `-c` (codex's `-c` is a config override and goes, except the update-menu switch), and for codex a `resume` / `fork` subcommand
 /// with the session id behind it. A bare `--` ends the options and the tail is the prompt.
 func safeLaunchArgs(provider: String, _ args: [String]) -> [String] {
     var kept: [String] = []
@@ -165,6 +165,9 @@ func safeLaunchArgs(provider: String, _ args: [String]) -> [String] {
             if name == token, index < args.count, !args[index].hasPrefix("-") { kept.append(args[index]); index += 1 }
         } else if token == "--continue" || token == "--fork-session" || (token == "-c" && provider == "claude") {
             kept.append(token)
+        } else if provider == "codex", token == "-c", index < args.count, isUpdateCheckOverride(args[index]) {
+            kept += [token, args[index]]
+            index += 1
         } else if let session, !sessionKept, token == session, ["resume", "fork"].contains(token) {
             sessionKept = true
             kept.append(token)

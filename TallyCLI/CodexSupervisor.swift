@@ -295,6 +295,7 @@ func runCodexSupervised(_ provider: Provider, account: Snapshot.Account, args: [
             if handoffTo == nil, handoff == nil, reopenAs == nil, updateLaunch == nil, let terminal,
                metadata.childStart == SessionMonitoring.generation(child) {
                 let idleSince = updateState.idleSince
+                let routineMode = updateState.routineMode(cwd: cwd, now: Date())
                 if let launch = codexSelfUpdateLaunch(&updateState, now: Date(), captured: version, pid: pid,
                     launchedAt: launchedAt, account: account, args: args, spendReserve: spendReserve, cwd: cwd,
                     installed: installedBuild(),
@@ -306,7 +307,9 @@ func runCodexSupervised(_ provider: Provider, account: Snapshot.Account, args: [
                         inputQueued: readSessionInputRequest(sessionKey: pid) != nil,
                         fallbackDirectory: readSupervisorCwd(pid: pid)) },
                     launchable: { codexUpdateLaunchable(provider, argv: $0, account: account, cwd: cwd, snapshot: loadSnapshot().0) },
-                    finalCheck: { codexSelfUpdateFinalCheck(terminal: terminal, signal: codexSupervisorSignal) }) {
+                    finalCheck: { codexSelfUpdateFinalCheck(terminal: terminal, signal: codexSupervisorSignal) },
+                    routine: routineMode,
+                    routineLog: { appendHandoffLine($0, to: handoffLog) }) {
                     kill(child, SIGTERM); updateLaunch = launch; window.handOver()
                     reopenKillAt = Date().addingTimeInterval(handoffKillGrace)
                 }

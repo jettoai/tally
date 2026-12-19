@@ -84,6 +84,14 @@ func modelIntent(_ args: [String]) -> ModelIntent? {
     }
 }
 
+/// What was typed after `tally model`, for the command a refusal suggests (`controlSession`).
+func modelCommandWords(_ intent: ModelIntent) -> [String] {
+    switch intent {
+    case .pin(let model, let effort): return [model] + (effort.map { [$0] } ?? [])
+    case .auto: return [modelAutoRequest]
+    }
+}
+
 /// Why this pair cannot be written, or nil when it can. Pure, and asked BEFORE anything is written,
 /// so a refused value never reaches a request file.
 ///
@@ -132,7 +140,8 @@ func attemptModel(_ intent: ModelIntent, now: Date = Date(),
     if let problem = modelIntentProblem(intent) { return .refusal(problem) }
     // Model mutation remains Claude-only; Codex residents monitor without relaunching.
     let sessionKey: String
-    switch controlSession(.model, marker: marker, here: here(cwd)) {
+    switch controlSession(.model, marker: marker, here: here(cwd), promptCwd: cwd,
+                          arguments: modelCommandWords(intent)) {
     case .named(let key): sessionKey = key
     case .refused(let refusal): return .refusal(refusal)
     }

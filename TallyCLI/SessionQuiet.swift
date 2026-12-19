@@ -256,3 +256,43 @@ extension TranscriptWatcher {
 func subagentTreeNewestWrite(transcript file: URL, since: Date) -> Date? {
     subagentActivityNewestWrite(transcript: file.path, since: since)
 }
+
+/// What let a pin move go ahead while the file reading still said `subagentsWriting` (jettoai/tally#28).
+struct CensusRelease: Equatable {
+    /// The newest write after the turn boundary that is not plainly an agent's (path under `subagents/`), if any:
+    /// a writer nobody has classified, which the audit line names so the next one is recognised from the log.
+    var otherWrite: String?
+}
+
+extension TranscriptWatcher {
+    /// Whether this child's own census may overrule the subagent-mtime reading for a pin the person asked for.
+    /// The census must be this child's and trusted, name nobody and no background work, carry a Stop roll call
+    /// taken at or after the turn boundary (`rollCallAt`; the roster's own `updatedAt` moves on every edge);
+    /// the transcript must say the turn is over with no tool call open; and no agent work may have been written
+    /// since the boundary. The rule is Rust's (`subagent_census_releases_move`); this reads the files.
+    /// Any reading that cannot be taken answers nil, so the mtime reading stands.
+    func censusReleasesMove(pid: String, dir: URL = supervisorStateDir) -> CensusRelease? {
+        guard let file,
+              let roster = currentGenerationRoster(pid: pid, childStartedAt: since, dir: dir),
+              let rollCallAt = roster.rollCallAt,
+              let boundary = readSessionTurnEnd(pid: pid, dir: dir)?.at,
+              let writes = subagentActivityNewestWritesByClass(transcript: file.path, since: boundary) else { return nil }
+        // An unreadable tail counts as an open call, like the auto mover's `turnBoundaryToolCallOpen`.
+        let toolCallOpen = transcriptTail(of: file)
+            .map { openTurnHoldsSession(openedAt: openToolCall(inTail: $0)?.startedAt) } ?? true
+        let facts = FfiCensusOverride(
+            censusCurrent: true, live: UInt32(clamping: roster.live.count),
+            background: roster.background.map { UInt32(clamping: $0) },
+            censusUpdatedAt: rollCallAt.timeIntervalSince1970, boundary: boundary.timeIntervalSince1970,
+            turnEnded: sessionTurnEnded(pid: pid, watcher: self, dir: dir), toolCallOpen: toolCallOpen,
+            newestWorkWriteAfterBoundary: writes.work?.timeIntervalSince1970)
+        return subagentCensusReleasesMove(facts: facts) ? CensusRelease(otherWrite: writes.otherPath) : nil
+    }
+}
+
+/// The handoff-log line a released pin move leaves: `census-override=1`, and the newest unclassified write if
+/// there was one (`other-write=` is last, being a path that may hold a space).
+func censusOverrideLine(pid: String, from: String, to: String, release: CensusRelease, now: Date = Date()) -> String {
+    "\(ISO8601DateFormatter().string(from: now)) pid=\(pid) census-override=1 reason=switch \(from)->\(to) "
+        + "other-write=\(release.otherWrite ?? "none")\n"
+}

@@ -140,6 +140,8 @@ impl Rig {
             self.failures.push(format!("{what}: a request was queued for {:?}, want none; hook said: {said}", requests.iter().map(|(k, _)| k).collect::<Vec<_>>()));
         } else if !said.contains("not supervised") {
             self.failures.push(format!("{what}: nothing queued but the refusal is not 'not supervised': {said}"));
+        } else if !said.contains("--session") {
+            self.failures.push(format!("{what}: the refusal does not name the supervisor the marker pointed at and a command that reaches it: {said}"));
         } else {
             self.notes.push(format!("{what}: refused, nothing queued"));
         }

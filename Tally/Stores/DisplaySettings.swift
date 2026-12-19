@@ -58,8 +58,11 @@ extension PinnedStyle {
     /// Reads the stored pin choice. `form` and `axis` are the current keys; `legacy` is the single
     /// `pinnedStyle` key older builds wrote ("full", "row", "column"), read only when `form` is absent
     /// so the old choice carries over once and the new keys win from then on. Anything unreadable
-    /// falls back to the full panel, vertical.
-    static func resolve(form: String?, axis: String?, legacy: String?) -> (PinnedStyle, PinnedAxis) {
+    /// falls back to the full panel, vertical; a fresh install (see `isFreshInstall`) starts on the edge strip.
+    static func resolve(form: String?, axis: String?, legacy: String?, hasLaunchedBefore: Bool) -> (PinnedStyle, PinnedAxis) {
+        if isFreshInstall(form: form, legacy: legacy, hasLaunchedBefore: hasLaunchedBefore) {
+            return (.edge, axis.flatMap(PinnedAxis.init(rawValue:)) ?? .vertical)
+        }
         let old: (PinnedStyle, PinnedAxis) = switch legacy {
         case "row": (.labeled, .horizontal)
         case "column": (.labeled, .vertical)
@@ -69,4 +72,12 @@ extension PinnedStyle {
         let direction = axis.flatMap(PinnedAxis.init(rawValue:)) ?? (form == nil ? old.1 : .vertical)
         return (style, direction)
     }
+
+    /// A Mac that has never run Tally and holds no pin choice (2026-12-19): it starts pinned, on the edge strip.
+    static func isFreshInstall(form: String?, legacy: String?, hasLaunchedBefore: Bool) -> Bool {
+        form == nil && legacy == nil && !hasLaunchedBefore
+    }
+
+    /// A stored pin wins; with nothing stored, only a fresh install starts pinned.
+    static func initialPin(stored: Bool?, freshInstall: Bool) -> Bool { stored ?? freshInstall }
 }

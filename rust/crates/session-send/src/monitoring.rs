@@ -124,7 +124,7 @@ impl<'a> Monitor<'a> {
             return None;
         }
         let message = if self.supports_direct_send(pid) {
-            "This Codex session supports monitoring and direct input, not model or reload controls; `tally account <codex account> --session <pid>` hands it to another Codex account, and `tally session clear` reopens it only when this project's default provider is set. Restart with the desired launch settings. Nothing was queued."
+            "This Codex session supports monitoring and direct input, not model or reload controls; `tally account <codex account> --session <pid>` hands it to another Codex account, and `tally session clear` reopens it as a fresh window once its turn ends. Restart with the desired launch settings. Nothing was queued."
         } else {
             "This session supports monitoring only. Restart it to change its account, model, or supervisor version. Nothing was queued."
         };

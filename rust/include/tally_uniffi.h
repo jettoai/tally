@@ -1298,6 +1298,11 @@ RustBuffer uniffi_tally_ffi_fn_func_codex_launch_args(RustBuffer args, RustCallS
 int8_t uniffi_tally_ffi_fn_func_codex_progress_retained(int8_t image_start, int8_t handoff, int8_t update, RustBuffer reopen, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_REPLAY_WITH_SESSION_MODEL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_REPLAY_WITH_SESSION_MODEL
+RustBuffer uniffi_tally_ffi_fn_func_codex_replay_with_session_model(RustBuffer args, RustBuffer model, RustBuffer effort, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_RESTART_ARGS
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_RESTART_ARGS
 RustBuffer uniffi_tally_ffi_fn_func_codex_restart_args(RustBuffer args, RustBuffer thread, RustCallStatus *_Nonnull out_status
@@ -1852,6 +1857,17 @@ int8_t uniffi_tally_ffi_fn_func_hook_entry_runnable(RustBuffer command, RustCall
 int8_t uniffi_tally_ffi_fn_func_seen_mark(RustBuffer state_dir, uint32_t supervisor_pid, RustBuffer supervisor_start, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SELF_UPDATE_ROUTINE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SELF_UPDATE_ROUTINE
+RustBuffer uniffi_tally_ffi_fn_func_self_update_routine(RustBuffer input, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SELF_UPDATE_ROUTINE_IDLE_SECONDS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SELF_UPDATE_ROUTINE_IDLE_SECONDS
+double uniffi_tally_ffi_fn_func_self_update_routine_idle_seconds(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CODEX_HANDOFF_ADDRESS
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CODEX_HANDOFF_ADDRESS
 RustBuffer uniffi_tally_ffi_fn_func_send_codex_handoff_address(int8_t explicit, RustBuffer owner, RustBuffer provider, RustCallStatus *_Nonnull out_status
@@ -1860,6 +1876,11 @@ RustBuffer uniffi_tally_ffi_fn_func_send_codex_handoff_address(int8_t explicit, 
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CONTROL_SESSION
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CONTROL_SESSION
 RustBuffer uniffi_tally_ffi_fn_func_send_control_session(RustBuffer verb, RustBuffer marker, RustBuffer here, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CONTROL_SESSION_FROM
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CONTROL_SESSION_FROM
+RustBuffer uniffi_tally_ffi_fn_func_send_control_session_from(RustBuffer verb, RustBuffer marker, RustBuffer here, RustBuffer origin, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_INTERRUPT_GAP
@@ -1987,6 +2008,11 @@ RustBuffer uniffi_tally_ffi_fn_func_send_native_socket_entry(RustBuffer entry, R
 RustBuffer uniffi_tally_ffi_fn_func_send_native_write_refusal(RustBuffer state, int8_t peer_refused, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CLEAR_REOPEN_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CLEAR_REOPEN_TARGET
+RustBuffer uniffi_tally_ffi_fn_func_send_clear_reopen_target(RustBuffer current, RustBuffer declared, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CODEX_PROMPT_PROBLEM
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_CODEX_PROMPT_PROBLEM
 RustBuffer uniffi_tally_ffi_fn_func_send_codex_prompt_problem(RustBuffer text, RustCallStatus *_Nonnull out_status
@@ -2024,7 +2050,7 @@ int8_t uniffi_tally_ffi_fn_func_send_input_expired(int64_t epoch_ms, double now,
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_LINE_ADMISSION
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_LINE_ADMISSION
-RustBuffer uniffi_tally_ffi_fn_func_send_line_admission(RustBuffer pid, RustBuffer dir, RustBuffer text, int8_t is_clear, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_tally_ffi_fn_func_send_line_admission(RustBuffer pid, RustBuffer dir, RustBuffer text, int8_t is_clear, uint64_t clears, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_LINE_LENGTH_PROBLEM
@@ -2424,6 +2450,16 @@ RustBuffer uniffi_tally_ffi_fn_func_terminal_host_start_mode(RustBuffer args, Ru
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SUBAGENT_ACTIVITY_NEWEST_WRITE
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SUBAGENT_ACTIVITY_NEWEST_WRITE
 RustBuffer uniffi_tally_ffi_fn_func_subagent_activity_newest_write(RustBuffer transcript, RustBuffer since, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SUBAGENT_ACTIVITY_NEWEST_WRITES_BY_CLASS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SUBAGENT_ACTIVITY_NEWEST_WRITES_BY_CLASS
+RustBuffer uniffi_tally_ffi_fn_func_subagent_activity_newest_writes_by_class(RustBuffer transcript, RustBuffer since, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SUBAGENT_CENSUS_RELEASES_MOVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SUBAGENT_CENSUS_RELEASES_MOVE
+int8_t uniffi_tally_ffi_fn_func_subagent_census_releases_move(RustBuffer facts, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_TERMINAL_HOST_ATTACH_HERDR_CORE
@@ -3203,6 +3239,12 @@ uint16_t uniffi_tally_ffi_checksum_func_codex_progress_retained(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_REPLAY_WITH_SESSION_MODEL
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_REPLAY_WITH_SESSION_MODEL
+uint16_t uniffi_tally_ffi_checksum_func_codex_replay_with_session_model(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_RESTART_ARGS
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_RESTART_ARGS
 uint16_t uniffi_tally_ffi_checksum_func_codex_restart_args(void
@@ -3863,6 +3905,18 @@ uint16_t uniffi_tally_ffi_checksum_func_seen_mark(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SELF_UPDATE_ROUTINE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SELF_UPDATE_ROUTINE
+uint16_t uniffi_tally_ffi_checksum_func_self_update_routine(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SELF_UPDATE_ROUTINE_IDLE_SECONDS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SELF_UPDATE_ROUTINE_IDLE_SECONDS
+uint16_t uniffi_tally_ffi_checksum_func_self_update_routine_idle_seconds(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_CODEX_HANDOFF_ADDRESS
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_CODEX_HANDOFF_ADDRESS
 uint16_t uniffi_tally_ffi_checksum_func_send_codex_handoff_address(void
@@ -3872,6 +3926,12 @@ uint16_t uniffi_tally_ffi_checksum_func_send_codex_handoff_address(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_CONTROL_SESSION
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_CONTROL_SESSION
 uint16_t uniffi_tally_ffi_checksum_func_send_control_session(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_CONTROL_SESSION_FROM
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_CONTROL_SESSION_FROM
+uint16_t uniffi_tally_ffi_checksum_func_send_control_session_from(void
     
 );
 #endif
@@ -4022,6 +4082,12 @@ uint16_t uniffi_tally_ffi_checksum_func_send_native_socket_entry(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_WRITE_REFUSAL
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_NATIVE_WRITE_REFUSAL
 uint16_t uniffi_tally_ffi_checksum_func_send_native_write_refusal(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_CLEAR_REOPEN_TARGET
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_CLEAR_REOPEN_TARGET
+uint16_t uniffi_tally_ffi_checksum_func_send_clear_reopen_target(void
     
 );
 #endif
@@ -4544,6 +4610,18 @@ uint16_t uniffi_tally_ffi_checksum_func_terminal_host_start_mode(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SUBAGENT_ACTIVITY_NEWEST_WRITE
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SUBAGENT_ACTIVITY_NEWEST_WRITE
 uint16_t uniffi_tally_ffi_checksum_func_subagent_activity_newest_write(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SUBAGENT_ACTIVITY_NEWEST_WRITES_BY_CLASS
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SUBAGENT_ACTIVITY_NEWEST_WRITES_BY_CLASS
+uint16_t uniffi_tally_ffi_checksum_func_subagent_activity_newest_writes_by_class(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SUBAGENT_CENSUS_RELEASES_MOVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SUBAGENT_CENSUS_RELEASES_MOVE
+uint16_t uniffi_tally_ffi_checksum_func_subagent_census_releases_move(void
     
 );
 #endif

@@ -154,6 +154,10 @@ func preSpawnAdmits(_ plan: RelaunchPlan, provider: Provider, from: Snapshot.Acc
         appendHandoffLine(line, to: log)
     }
     if case .rejected(_, let firstLine) = verdict {
+        // A verdict is new only once per hold, so this is said once per held target.
+        emitAutomationEvent("session.relaunch-refused", fields: relaunchRefusedFields(
+            provider: provider.id, session: pid, kind: "pre-spawn", planReason: plan.reason,
+            from: from.id, to: plan.target.id))
         if readPendingNotice(pid: pid, dir: stateDir) == nil {   // one badge at a time
             writePendingNotice(PendingNotice(
                 badge: "pre-spawn check held \(plan.target.label)",

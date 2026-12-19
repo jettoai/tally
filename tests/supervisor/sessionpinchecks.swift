@@ -185,6 +185,54 @@ func runSessionPinChecks() {
               && handoffReason("pin", pinCleared: false) == "pin"
               && handoffReason("self-update", pinCleared: false) == "self-update")
 
+    // MARK: - 31m. What the relaunch events say (session.relaunched, session.relaunch-refused)
+
+    check("an empty window says clear, whatever else is true of it",
+          relaunchFreshReason(fresh: true, secondHead: true, carrying: false) == "clear")
+    check("a conversation another window holds says second-head",
+          relaunchFreshReason(fresh: false, secondHead: true, carrying: false) == "second-head")
+    check("a move with nothing vouched for says no-conversation",
+          relaunchFreshReason(fresh: false, secondHead: false, carrying: false) == "no-conversation")
+    check("a carried conversation has no fresh reason",
+          relaunchFreshReason(fresh: false, secondHead: false, carrying: true) == nil)
+    let relaunchMove = relaunchedEventFields(
+        provider: "claude", session: "8974", account: "FP", from: "AM", childPID: 91234,
+        facts: RelaunchFacts(reason: "manual-switch", freshReason: "no-conversation"),
+        selfUpdateTakeover: false, resumed: false)
+    check("a move names both accounts, the reason, the new child and that nothing was resumed",
+          relaunchMove == ["provider": "claude", "session": "8974", "account_id": "FP", "state": "spawned",
+                    "child_pid": "91234", "to_account_id": "FP", "from_account_id": "AM",
+                    "reason": "manual-switch", "resumed": "false", "fresh_reason": "no-conversation"])
+    let resumedMove = relaunchedEventFields(
+        provider: "claude", session: "8974", account: "FP", from: "AM", childPID: 91234,
+        facts: RelaunchFacts(reason: "cap-handoff", freshReason: "no-conversation"),
+        selfUpdateTakeover: false, resumed: true)
+    check("a child that resumes its conversation never carries a fresh reason",
+          resumedMove["resumed"] == "true" && resumedMove["fresh_reason"] == nil)
+    let takeover = relaunchedEventFields(
+        provider: "claude", session: "8974", account: "FP", from: nil, childPID: 7, facts: nil,
+        selfUpdateTakeover: true, resumed: true)
+    check("the first child after a self-update exec says self-update, with no from account",
+          takeover["reason"] == "self-update" && takeover["from_account_id"] == nil)
+    let unexplained = relaunchedEventFields(
+        provider: "claude", session: "8974", account: "FP", from: nil, childPID: 7, facts: nil,
+        selfUpdateTakeover: false, resumed: true)
+    check("a relaunch no handoff explains has no reason rather than a guessed one",
+          unexplained["reason"] == nil)
+    check("a held relaunch names its kind, its accounts and the log's word for the reason",
+          relaunchRefusedFields(provider: "claude", session: "8974", kind: "pre-spawn",
+                                planReason: "switch", from: "AM", to: "FP")
+              == ["provider": "claude", "session": "8974", "state": "held", "kind": "pre-spawn",
+                  "reason": "manual-switch", "from_account_id": "AM", "to_account_id": "FP"])
+    let relaunchSources = ["SupervisorHandoff", "SupervisorChild", "SupervisorDecision", "StandDown"].map {
+        (try? String(contentsOfFile: "TallyCLI/\($0).swift", encoding: .utf8)) ?? "" }
+    check("performHandoff leaves the facts, the spawn reads them once, and both holds say so",
+          relaunchSources[0].contains("pendingRelaunchFacts = RelaunchFacts(")
+              && relaunchSources[1].contains("facts: pendingRelaunchFacts")
+              && relaunchSources[1].contains("pendingRelaunchFacts = nil")
+              && relaunchSources[2].contains("kind: \"identity\"")
+              && relaunchSources[3].contains("kind: \"pre-spawn\""))
+
     let logged = handoffLogLine(sessionID: "abcdefgh12345678", from: "Claude", to: "Claude 2",
                                 reason: "manual-switch", pid: "4242",
                                 cwd: "/Users/x/work/my project",

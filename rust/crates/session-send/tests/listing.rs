@@ -233,7 +233,8 @@ fn hook_names_self_and_lists_how_to_reach_the_others() {
 
 #[test]
 fn hook_sends_a_codex_window_that_has_a_native_route_a_message_not_typing() {
-    let rows = vec![row(Some("tg"), 150, "tally", "codex", "idle", BOTH), row(Some("th"), 160, "web", "codex", "idle", TYPE)];
+    // pids no other test in this file uses: the sidecar dir is shared, keyed by supervisor pid
+    let rows = vec![row(Some("tg"), 950, "tally", "codex", "idle", BOTH), row(Some("th"), 960, "web", "codex", "idle", TYPE)];
     let out = render_hook(&rows, None, state());
     assert!(out.lines().any(|l| l == "- tally/codex (tg) idle: tally message codex --target tally/codex"), "{out}");
     assert!(out.lines().any(|l| l.starts_with("- web/codex (th) idle: tally type codex --target web/codex (one line")), "{out}");

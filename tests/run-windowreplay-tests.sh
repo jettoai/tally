@@ -16,7 +16,7 @@ swiftc -import-objc-header rust/include/tally_uniffi.h -L rust/target/debug -lta
   TallyCLI/UserNotice.swift TallyCLI/SessionWaitTracker.swift TallyCLI/SessionWaitEvent.swift \
   TallyCLI/SessionWaitLogic.swift TallyCLI/SessionWaitSpool.swift TallyCLI/AutomationEvent.swift TallyCLI/ReloadRequest.swift \
   Tally/Core/SessionMonitoring.swift TallyCLI/OpenTurn.swift TallyCLI/TranscriptWatcher.swift TallyCLI/TranscriptLocation.swift \
-  TallyCLI/SessionQuiet.swift Tally/Core/PickContract.swift \
+  TallyCLI/SessionQuiet.swift TallyCLI/SessionTurnEnd.swift Tally/Core/PickContract.swift \
   TallyCLI/DriftMonitor.swift TallyCLI/TranscriptSignals.swift TallyCLI/TranscriptWatcherScan.swift \
   TallyCLI/OverloadFallback.swift Tally/Core/LimitResetPhrases.swift TallyCLI/LimitResetSignals.swift \
   TallyCLI/TranscriptLoginSignals.swift TallyCLI/RestartLiveWork.swift TallyCLI/LoginRenewal.swift \

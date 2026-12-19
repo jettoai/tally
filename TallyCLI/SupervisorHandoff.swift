@@ -101,6 +101,9 @@ extension SupervisorSession {
                    from: fromLabel, to: target.label,
                    reason: handoffReason(reason, pinCleared: pinCleared),
                    pid: supervisorPID, cwd: cwd)
+        pendingRelaunchFacts = RelaunchFacts(
+            reason: handoffReason(reason, pinCleared: pinCleared),
+            freshReason: relaunchFreshReason(fresh: fresh, secondHead: secondHead, carrying: carrying != nil))
         if countingFuse { fuse.record() }
         account = target
         launchArgs = relaunchArgs(

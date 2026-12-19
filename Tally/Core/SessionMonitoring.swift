@@ -111,6 +111,10 @@ private final class CodexClearsProbe: FfiCodexClears, @unchecked Sendable {
     func codexClears() -> Bool { ask() }
 }
 
+/// The answer to `sendLineAdmission`'s `clears`: whether a clear would reopen this Codex window (asked
+/// only for a Codex clear). The same question `sessionSupportedActions` takes.
+func sessionCodexClearsProbe(_ ask: @escaping () -> Bool) -> FfiCodexClears { CodexClearsProbe(ask) }
+
 /// The status contract is capability-specific; Rust decides it. `codexClears` is asked only for a
 /// session that can take a direct line (the caller reads the project default and the supervisor version).
 func sessionSupportedActions(pid: String, dir: URL, codexClears: @escaping () -> Bool = { false }) -> [String] {

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-routine-self-update",
+  "items": [
+    { "id": "rn-routine-self-update", "decision": "列出", "impact": "操作改善", "kind": "改善",
+      "basis": "After Tally updated, windows opened with tally or ty kept running the old build for days, until something else happened to restart them.",
+      "title": "A required update no longer restarts a window that has a permission prompt open or unsent text, and a Codex window keeps its model when it reopens. Windows opened with tally or ty can also move onto a new Tally build by themselves once nobody is using them; in this release that only records what each window would do (tally session self-update status shows it), and tally session self-update on --no-shadow turns it on.",
+      "rejudge": [] }
+  ]
+}

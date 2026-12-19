@@ -29,6 +29,17 @@ struct CodexSelfUpdateState {
     var pacer = SelfUpdatePacer()
     private var nextAt = Date.distantPast
     private(set) var idleSince: Date?
+    /// The last routine line written (`event|target`), so a wait is one line and not one per look.
+    var routineLogged: String?
+    var routineStation = SelfUpdateRoutineStation()
+
+    /// What this window does with a routine update now: off when the settings say so or this is the PM
+    /// window (cwd `~/.claude`, kept out unless `excludePM` is off); an unclassifiable cwd is kept out.
+    mutating func routineMode(cwd: String, now: Date) -> CodexRoutineMode {
+        let settings = routineStation.current(now: now)
+        guard settings.routine, !settings.excludePM || idleSleepIsPMWindow(cwd: cwd) == .clear else { return .off }
+        return settings.shadow ? .shadow : .live
+    }
 
     /// Whether this tick may look at all: the installed build is re-read from disk, so every two seconds.
     mutating func due(_ now: Date) -> Bool {
@@ -46,7 +57,17 @@ struct CodexSelfUpdateEvidence: Equatable {
     var quiet: Bool
     var thread: String?
     var directory: String?
+    /// What the conversation is running on now, read off the rollout's `turn_context`, so the replay
+    /// can name it: a `/model` typed in the window is nowhere in the launch vector.
+    var model: String?
+    var effort: String?
+    /// The same evidence read against a routine update's bar (`selfUpdateRoutineIdleSeconds`).
+    var routineQuiet = false
 }
+
+/// What a Codex window does with a routine update (SelfUpdateRoutine.swift): nothing, only log that it
+/// would, or restart.
+enum CodexRoutineMode: Equatable { case off, shadow, live }
 
 /// Reads the evidence the Rust rule weighs. A bound window must have its conversation proven by its own
 /// hook (`codexHandoffSource`), its rollout read to the end, and no other live window on that thread;
@@ -59,6 +80,9 @@ func codexSelfUpdateEvidence(pid: String, home: String, now: Date, launchedAt: D
                              dir: URL = supervisorStateDir) -> CodexSelfUpdateEvidence {
     var thread: String?, directory: String?
     var proven = true
+    // Turns have run since launch but no `turn_context` was read: the model in use is unknown, and a
+    // replay of the launch vector could reopen the conversation on another one. Not quiet.
+    if let observer, observer.lastUserTurnAt != nil, !observer.hasTurnContext { proven = false }
     if let observer {
         if case .ready(let id, let place) = codexHandoffSource(pid: pid, targetHome: home,
                                                                 fallbackDirectory: fallbackDirectory, dir: dir),
@@ -75,14 +99,19 @@ func codexSelfUpdateEvidence(pid: String, home: String, now: Date, launchedAt: D
         questionPending: observer?.pendingQuestion != nil, draftSuspected: draftSuspected, keyboardIdle: true,
         inputPending: terminal?.inputPending == true, inputQueued: inputQueued)
     let screen = terminal?.startupScreen
-    return CodexSelfUpdateEvidence(quiet: codexSelfUpdateQuiet(
-        idleReady: card == .idleReady, firstIdle: judge.freshIdle, oscAtBoundary: judge.oscAtBoundary,
-        gateOpen: proven && gate == nil, bound: thread != nil,
-        freshComposer: screen.map { $0.reachedPrompt && !$0.unreliable } ?? false,
-        sawHumanInput: terminal?.lastHumanInputAt != nil,
-        idleFor: idleSince.map { now.timeIntervalSince($0) } ?? 0,
-        keyboardQuietFor: now.timeIntervalSince(terminal?.lastHumanInputAt ?? launchedAt),
-        bar: followIdleSeconds), thread: thread, directory: directory)
+    // The same readings under two bars: the floor's (two minutes) and a routine update's (fifteen).
+    func quiet(_ bar: TimeInterval) -> Bool {
+        codexSelfUpdateQuiet(
+            idleReady: card == .idleReady, firstIdle: judge.freshIdle, oscAtBoundary: judge.oscAtBoundary,
+            gateOpen: proven && gate == nil, bound: thread != nil,
+            freshComposer: screen.map { $0.reachedPrompt && !$0.unreliable } ?? false,
+            sawHumanInput: terminal?.lastHumanInputAt != nil,
+            idleFor: idleSince.map { now.timeIntervalSince($0) } ?? 0,
+            keyboardQuietFor: now.timeIntervalSince(terminal?.lastHumanInputAt ?? launchedAt),
+            bar: bar)
+    }
+    return CodexSelfUpdateEvidence(quiet: quiet(followIdleSeconds), thread: thread, directory: directory,
+        model: observer?.model, effort: observer?.effort, routineQuiet: quiet(selfUpdateRoutineIdleSeconds()))
 }
 
 /// Why a request for this window (an account move, a clear) cannot be taken now, nil when it can.
@@ -114,9 +143,13 @@ func launchDefaults(_ args: [String], policy: LaunchPolicy, providerID: String,
 /// working directory stays the launcher's own, so a relative `-C` or `--add-dir` keeps its base; a typed
 /// `-C` must still name the directory the conversation runs in, or `resume` would not land there.
 func codexSelfUpdateArgv(home: String, args: [String], thread: String?, spendReserve: Bool,
-                         bindingDirectory: String?, cwd: String, upgradedCodex: Bool = false) -> [String]? {
-    guard var replay = upgradedCodex ? codexRestartArgsWithoutUpdateCheck(args: args, thread: thread)
-                                     : codexRestartArgs(args: args, thread: thread) else { return nil }
+                         bindingDirectory: String?, cwd: String, upgradedCodex: Bool = false,
+                         model: String? = nil, effort: String? = nil) -> [String]? {
+    guard let restart = upgradedCodex ? codexRestartArgsWithoutUpdateCheck(args: args, thread: thread)
+                                      : codexRestartArgs(args: args, thread: thread),
+          // The model and effort the conversation is on now, where the launch vector says otherwise.
+          var replay = codexReplayWithSessionModel(args: restart, model: model, effort: effort)
+    else { return nil }
     if thread != nil {
         if codexLaunchArgs(args: args).workingDir != nil,
            bindingDirectory.map({ URL(fileURLWithPath: $0).standardizedFileURL.resolvingSymlinksInPath().path })
@@ -161,17 +194,23 @@ func codexImageDue(replaced: String, isQuiet: Bool, uptime: TimeInterval, home: 
     return ("codex-image:" + replaced, binary, home)
 }
 
-/// The one gate order: floor or a replaced Codex executable, due (idle, uptime, not the attempted target),
-/// replayable argv, the launcher predicting the same account, the machine-wide restart slot, then a last
-/// look at the terminal and the evidence read once more (it must come out the same). nil is the answer to
-/// anything unclear. Both triggers share this one plan and one slot; the replaced executable's one attempt
-/// is spent only once everything above has passed.
+/// The one gate order: floor or a replaced Codex executable or a routine update, due (idle, uptime, not
+/// the attempted target), replayable argv, the launcher predicting the same account, the machine-wide
+/// restart slot, then a last look at the terminal and the evidence read once more (it must come out the
+/// same). nil is the answer to anything unclear. All three triggers share this one plan and one slot;
+/// the replaced executable's one attempt is spent only once everything above has passed. A routine
+/// update is the weakest of them: it never takes a slot by force (`routineSlot`), and in `.shadow` it
+/// stops after the launcher check and writes one `would-restart` line.
 func codexSelfUpdateLaunch(_ state: inout CodexSelfUpdateState, now: Date, captured: String?, pid: String,
                            launchedAt: Date, account: Snapshot.Account, args: [String], spendReserve: Bool,
                            cwd: String, installed: @autoclosure () -> (version: String?, floor: String?),
                            binary: String? = selfUpdateBinary(), evidence: () -> CodexSelfUpdateEvidence,
                            launchable: ([String]) -> Bool, finalCheck: () -> Bool,
-                           slot: (inout SelfUpdatePacer, String, String, Date) -> Bool = { $0.admits(target: $1, pid: $2, now: $3) })
+                           slot: (inout SelfUpdatePacer, String, String, Date) -> Bool = { $0.admits(target: $1, pid: $2, now: $3) },
+                           routine: CodexRoutineMode = .off,
+                           routineSlot: (inout SelfUpdatePacer, String, String, Date) -> Bool = {
+                               $0.admits(target: $1, pid: $2, now: $3, allowForce: false) },
+                           routineLog: (String) -> Void = { _ in })
     -> CodexSelfUpdateLaunch? {
     guard state.due(now) else { return nil }
     state.image?.observe()   // the two-second look is also the sample of the executable this window started from
@@ -180,7 +219,10 @@ func codexSelfUpdateLaunch(_ state: inout CodexSelfUpdateState, now: Date, captu
     let floorRequired = selfUpdateRequired(captured: captured, floor: installed.floor)
         && installed.floor.flatMap { floor in installed.version.map { !isNewerBuild(floor, than: $0) } } == true
     let replaced = state.image?.replaced()
-    guard floorRequired || replaced != nil else { return nil }
+    // A routine update only ever looks once the installed build is newer than this process.
+    let routineWanted = routine != .off && !floorRequired && replaced == nil
+        && captured.flatMap({ captured in installed.version.map { isNewerBuild($0, than: captured) } }) == true
+    guard floorRequired || replaced != nil || routineWanted else { return nil }
     let seen = evidence()
     let uptime = now.timeIntervalSince(launchedAt)
     let floorDue = floorRequired
@@ -189,11 +231,26 @@ func codexSelfUpdateLaunch(_ state: inout CodexSelfUpdateState, now: Date, captu
         : nil
     let imageDue = floorDue == nil ? replaced.flatMap {
         codexImageDue(replaced: $0, isQuiet: seen.quiet, uptime: uptime, home: account.launchHome, binary: binary) } : nil
-    guard let due = floorDue ?? imageDue,
+    let routineDue = routineWanted
+        ? selfUpdateDue(captured: captured, attempted: state.attempted, isQuiet: seen.routineQuiet, relaunchPlanned: false,
+                        uptime: uptime, home: account.launchHome, installed: installed.version, binary: binary)
+        : nil
+    guard let due = floorDue ?? imageDue ?? routineDue,
           let argv = codexSelfUpdateArgv(home: due.home, args: args, thread: seen.thread, spendReserve: spendReserve,
-                                         bindingDirectory: seen.directory, cwd: cwd, upgradedCodex: replaced != nil),
-          launchable(argv), slot(&state.pacer, due.target, pid, now), finalCheck(), evidence() == seen
+                                         bindingDirectory: seen.directory, cwd: cwd, upgradedCodex: replaced != nil,
+                                         model: seen.model, effort: seen.effort),
+          launchable(argv)
     else { return nil }
+    let routineOnly = floorDue == nil && imageDue == nil
+    func logOnce(_ event: String) {
+        guard state.routineLogged != "\(event)|\(due.target)" else { return }
+        state.routineLogged = "\(event)|\(due.target)"
+        routineLog(selfUpdateRoutineLine(pid: pid, event: event, target: due.target, reason: "idle", now: now))
+    }
+    if routineOnly, routine == .shadow { logOnce("would-restart"); return nil }
+    let admitted = routineOnly ? routineSlot(&state.pacer, due.target, pid, now) : slot(&state.pacer, due.target, pid, now)
+    guard admitted, finalCheck(), evidence() == seen else { return nil }
+    if routineOnly { logOnce("restart") }
     _ = state.image?.attempt()   // spent here, never on a tick that stood down
     return CodexSelfUpdateLaunch(target: due.target, binary: due.binary, argv: argv,
         recovery: seen.thread.map { "CODEX_HOME=\(shellSingleQuoted(due.home)) codex resume \($0)" } ?? "tally codex",

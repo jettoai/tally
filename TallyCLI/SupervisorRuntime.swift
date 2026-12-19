@@ -348,6 +348,43 @@ func handoffReason(_ planReason: String, pinCleared: Bool) -> String {
     }
 }
 
+/// What `performHandoff` leaves for the spawn that follows it, so the relaunch event can say why the
+/// child was replaced (`reason` is the handoff log's own word) and, for an empty window, which kind.
+struct RelaunchFacts: Equatable {
+    var reason: String
+    var freshReason: String?
+}
+
+/// Why a relaunch carries no conversation: an empty window was asked for (`clear`), the conversation
+/// is another window's (`second-head`), or nothing vouched for one (`no-conversation`). nil when one is carried.
+func relaunchFreshReason(fresh: Bool, secondHead: Bool, carrying: Bool) -> String? {
+    if fresh { return "clear" }
+    if secondHead { return "second-head" }
+    return carrying ? nil : "no-conversation"
+}
+
+/// The fields `session.relaunched` and `account.switched` carry (ty hooks; the allowlist is Rust's,
+/// session-send `automation.rs`). `account_id` stays the account the child runs on. Without facts a
+/// relaunch has no `reason` unless this is the first child of a self-update image taking a running
+/// session over; `fresh_reason` is said only for a child that does not resume a conversation.
+func relaunchedEventFields(provider: String, session: String, account: String, from: String?,
+                           childPID: Int32, facts: RelaunchFacts?, selfUpdateTakeover: Bool,
+                           resumed: Bool) -> [String: String] {
+    var fields = ["provider": provider, "session": session, "account_id": account, "state": "spawned",
+                  "child_pid": String(childPID), "to_account_id": account, "resumed": resumed ? "true" : "false"]
+    if let from { fields["from_account_id"] = from }
+    if let reason = facts?.reason ?? (selfUpdateTakeover ? "self-update" : nil) { fields["reason"] = reason }
+    if !resumed, let fresh = facts?.freshReason { fields["fresh_reason"] = fresh }
+    return fields
+}
+
+/// The fields of `session.relaunch-refused`: a relaunch held, not ended (`kind` says by which hold).
+func relaunchRefusedFields(provider: String, session: String, kind: String, planReason: String,
+                           from: String, to: String) -> [String: String] {
+    ["provider": provider, "session": session, "state": "held", "kind": kind,
+     "reason": handoffReason(planReason, pinCleared: false), "from_account_id": from, "to_account_id": to]
+}
+
 /// One audit line, formatted. Pure, so the shape can be asserted without a home directory - the
 /// whole point of the fields is that somebody reads them back weeks later, and a format nothing
 /// tests is a format that drifts.

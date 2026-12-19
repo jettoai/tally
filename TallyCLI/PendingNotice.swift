@@ -88,7 +88,7 @@ let startupChoiceReceiptSuffix = ".startup-choice-receipt"
 /// (session-send/src/wait_run.rs), so the sweeper and the lock cannot disagree.
 let sendWaitLockSuffix = sendWaitSlotSuffix()
 let supervisorStateSuffixes = [pendingNoticeSuffix, sessionContextSuffix, supervisorCwdSuffix,
-                               supervisorChildSuffix, supervisorAccountSuffix,
+                               supervisorChildSuffix, supervisorAccountSuffix, supervisorRelaunchedSuffix,
                                transcriptIdentitySuffix, ".claude-current-v1", statuslineModelSuffix, sessionStateSuffix, userNoticeSuffix,
                                sessionAgentsSuffix, sessionAgentsLockSuffix, hookEventLogSuffix, sessionTurnEndSuffix,
                                quotaKnockNoticeSuffix, SessionMonitoring.suffix, ".codex-binding", ".codex-activity",

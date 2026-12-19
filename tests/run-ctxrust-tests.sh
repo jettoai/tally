@@ -112,7 +112,7 @@ swiftc -O -I rust/include -L "$lib" -D TALLY_RUST_REQUIRED -o "$out" \
   TallyCLI/SessionContext.swift \
   TallyCLI/SessionInput.swift TallyCLI/AutomaticInput.swift \
   TallyCLI/SessionInputAutomatic.swift \
-  TallyCLI/SessionInputCommand.swift TallyCLI/SessionListCommand.swift TallyCLI/SessionSendTurnWait.swift TallyCLI/SessionSendUsage.swift \
+  TallyCLI/SessionInputCommand.swift TallyCLI/SelfUpdateRoutineSettings.swift TallyCLI/SelfUpdateRoutineCommand.swift TallyCLI/SessionListCommand.swift TallyCLI/SessionSendTurnWait.swift TallyCLI/SessionSendUsage.swift \
   TallyCLI/CodexStartupChoice.swift TallyCLI/CodexStartupChoiceCommand.swift TallyCLI/CodexStartupScreen.swift \
   TallyCLI/SessionInputDraft.swift \
   TallyCLI/SessionInputLanding.swift \

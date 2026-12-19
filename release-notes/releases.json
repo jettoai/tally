@@ -2,6 +2,145 @@
   "held": [],
   "releases": [
     {
+      "at": "2026-12-19T15:46:29+08:00",
+      "atPrecision": "time",
+      "highlights": {
+        "使用者": [
+          "rn-issue13-relaunch-event-fields"
+        ],
+        "平台營運": [
+          "rn-issue13-relaunch-event-fields"
+        ]
+      },
+      "items": [
+        {
+          "audience": "使用者",
+          "basis": "Asking a Codex window to clear itself was queued and then refused once its turn ended, because Codex does not accept a typed /clear and no project default provider was set.",
+          "decision": "列出",
+          "id": "rn-codex-self-clear",
+          "impact": "操作結果錯誤",
+          "kind": "修正",
+          "rejudge": [
+            {
+              "conclusion": "Kept: it is the product the window runs, so the reader needs it to know which windows this is about.",
+              "term": "Codex"
+            }
+          ],
+          "rev": "088d3aa712226a",
+          "source": "rn-codex-self-clear",
+          "title": "A Codex window can now clear itself with tally session clear or ty clear even when the project has no default provider: once its turn ends it reopens as a fresh Codex window at the same address, keeping its model. A Codex window that cannot be reopened is refused right away instead of being queued."
+        },
+        {
+          "audience": "使用者",
+          "basis": "Local hooks could see that a window restarted but not from which account, why, or whether the conversation was carried over, and had no event when a restart was held back (jettoai/tally#13).",
+          "decision": "列出",
+          "id": "rn-issue13-relaunch-event-fields",
+          "impact": "新功能",
+          "kind": "新功能",
+          "rejudge": [
+            {
+              "conclusion": "Kept: hook authors match on the event name, so they need it to find the change.",
+              "term": "session.relaunched"
+            }
+          ],
+          "rev": "0c99f71ee4cc0d",
+          "source": "rn-issue13-relaunch-event-fields",
+          "title": "Local hooks get more detail when a window restarts: session.relaunched now carries the account it came from, the reason, the new process id and whether the conversation was resumed, and a new session.relaunch-refused event says when a restart is held back. tally status --json shows when each window last restarted. See docs/local-hooks.md."
+        },
+        {
+          "audience": "使用者",
+          "basis": "When a window's bound conversation file was not the conversation Claude Code reported, background tasks and open questions read from that file could still decide the window's state (jettoai/tally#26).",
+          "decision": "列出",
+          "id": "rn-issue26-wrong-transcript-evidence",
+          "impact": "操作結果錯誤",
+          "kind": "修正",
+          "rejudge": [
+            {
+              "conclusion": "Kept: the change applies to this provider's windows only, so the reader needs the name to know which ones.",
+              "term": "Claude"
+            }
+          ],
+          "rev": "0b998641782b0e",
+          "source": "rn-issue26-wrong-transcript-evidence",
+          "title": "A window bound to the wrong conversation file no longer takes its background tasks or open questions from that file, so its state comes from what Claude Code itself reports."
+        },
+        {
+          "audience": "使用者",
+          "basis": "Typing /tally or /tally-model in a Claude Code started from a shell inside a supervised window was refused with only 'this session is not supervised', so the reader could not tell why or what to run instead (jettoai/tally#27).",
+          "decision": "列出",
+          "id": "rn-issue27-refusal-names-dir",
+          "impact": "操作改善",
+          "kind": "改善",
+          "rejudge": [],
+          "rev": "152e89f8a48573",
+          "source": "rn-issue27-refusal-names-dir",
+          "title": "When /tally or /tally-model is refused because the session is not supervised, the message now says which folder the prompt came from, which supervised window the session marker points to, and the exact command that moves or changes that window instead."
+        },
+        {
+          "audience": "使用者",
+          "basis": "Moving a window to another account with /tally or tally account waited forever when a leftover file under the conversation's subagents folder kept looking busy, even though Claude Code reported no running agents (jettoai/tally#28).",
+          "decision": "列出",
+          "id": "rn-issue28-empty-census-pin-move",
+          "impact": "操作結果錯誤",
+          "kind": "修正",
+          "rejudge": [
+            {
+              "conclusion": "Kept: the change applies to this provider's windows only, so the reader needs the name to know which ones.",
+              "term": "Claude"
+            }
+          ],
+          "rev": "0a00d1cfa6a569",
+          "source": "rn-issue28-empty-census-pin-move",
+          "title": "Moving a window to another account no longer waits forever on a stale subagent file: once Claude Code reports no running agents for the current turn and the turn has ended, the move goes ahead."
+        },
+        {
+          "audience": "使用者",
+          "basis": "Pinning the panel was hidden in the panel's More menu, and a new install opened with nothing pinned, so new users never found the edge strip.",
+          "decision": "列出",
+          "id": "rn-pin-default-footer",
+          "impact": "操作改善",
+          "kind": "改善",
+          "rejudge": [],
+          "rev": "08d755e24a7a65",
+          "source": "rn-pin-default-footer",
+          "title": "A new install now starts with the edge strip pinned to the side of your screen. The panel's footer has a pin button next to Settings, and Settings, Display has a Show pinned window switch. If you already use Tally, your current choice stays as it is."
+        },
+        {
+          "audience": "使用者",
+          "decision": "收進內部",
+          "id": "rn-release-0-85-152",
+          "impact": "純內部",
+          "kind": "改善",
+          "reason": "Version and build number bump for this release.",
+          "rev": "0875d5b784c9d9",
+          "source": "rn-release-0-85-152"
+        },
+        {
+          "audience": "使用者",
+          "basis": "After Tally updated, windows opened with tally or ty kept running the old build for days, until something else happened to restart them.",
+          "decision": "列出",
+          "id": "rn-routine-self-update",
+          "impact": "操作改善",
+          "kind": "改善",
+          "rejudge": [],
+          "rev": "05e35ab36b1a27",
+          "source": "rn-routine-self-update",
+          "title": "A required update no longer restarts a window that has a permission prompt open or unsent text, and a Codex window keeps its model when it reopens. Windows opened with tally or ty can also move onto a new Tally build by themselves once nobody is using them; in this release that only records what each window would do (tally session self-update status shows it), and tally session self-update on --no-shadow turns it on."
+        },
+        {
+          "audience": "使用者",
+          "decision": "收進內部",
+          "id": "rn-test-listing-pid-race",
+          "impact": "純內部",
+          "kind": "改善",
+          "reason": "A session-send listing test no longer shares supervisor pids with another test, so it stops failing when the two run in parallel.",
+          "rev": "0c6422d091ec81",
+          "source": "rn-test-listing-pid-race"
+        }
+      ],
+      "version": "0.85.152"
+    },
+    {
       "at": "2026-12-19T06:36:36+08:00",
       "atPrecision": "time",
       "highlights": {

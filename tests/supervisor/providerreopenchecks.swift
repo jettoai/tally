@@ -14,7 +14,11 @@ func runProviderReopenChecks() {
     }
     check("reopen: a Claude window in a Codex project reopens as Codex", reopen("claude", "codex") == "codex")
     check("reopen: a Claude window in a Claude project keeps its own /clear", reopen("claude", "claude") == nil)
-    check("reopen: nothing declared is nothing to reopen as", reopen("claude", nil) == nil && reopen("codex", nil) == nil)
+    check("reopen: nothing declared, a Claude window keeps its own /clear", reopen("claude", nil) == nil)
+    // 2026-12-19: Codex refuses a typed /clear, so with nothing declared the window reopens as a fresh Codex one.
+    check("reopen: nothing declared, a Codex window reopens as a fresh Codex window", reopen("codex", nil) == "codex")
+    check("reopen: nothing declared, that Codex reopen still needs an installed, launchable codex",
+          reopen("codex", nil, installed: no) == nil && reopen("codex", nil, launchable: no) == nil)
     check("reopen: a Codex window reopens as a fresh Codex window", reopen("codex", "codex") == "codex")
     check("reopen: a Codex window in a Claude project reopens as Claude", reopen("codex", "claude") == "claude")
     check("reopen: a target that is not installed is not offered", reopen("claude", "codex", installed: no) == nil)
@@ -170,14 +174,16 @@ func runProviderReopenChecks() {
     // CLI ("monitoring only ... clear ... controls") and never reached the supervisor that reopens.
     check("wiring: a clear to a Codex session rides the send's capability check, not the control refusal",
           command.contains("if let refusal = sendLineAdmission(pid: sessionKey, dir: supervisorStateDir.path, text: intent.text,")
-              && command.contains("isClear: requestIntent == sessionClearIntent)"))
+              && command.contains("isClear: requestIntent == sessionClearIntent,\n                                           clears: sessionCodexClearsProbe {"))
     let reopenSource = (try? String(contentsOfFile: "TallyCLI/ProviderReopen.swift", encoding: .utf8)) ?? ""
     check("wiring: the reopen execs the argv `providerReopenArgv` builds",
           reopenSource.contains("var argv: [UnsafeMutablePointer<CChar>?] = providerReopenArgv(\n"
-              + "            target: providerID, current: current, spendReserve: spendReserve)"))
+              + "            target: providerID, current: current, spendReserve: spendReserve,\n"
+              + "            carried: reopenCarriedArgs(target: providerID))"))
     check("wiring: the live precheck passes the reserve answer through to the launcher's decision",
           reopenSource.contains("launchable: { providerLaunchable($0, cwd: cwd, spendReserve: $1) }")
-              && reopenSource.contains("stdoutIsTTY: isatty(STDOUT_FILENO) == 1, spendReserve: spendReserve)"))
+              && reopenSource.contains("stdoutIsTTY: isatty(STDOUT_FILENO) == 1, spendReserve: spendReserve,\n")
+              && reopenSource.contains("carried: reopenCarriedArgs(target: id))"))
     let supervisorSource = supervisorAllFiles()
     let codexSource = (try? String(contentsOfFile: "TallyCLI/CodexSupervisor.swift", encoding: .utf8)) ?? ""
     // Measured 2026-10-13: a supervisor blocked in waitpid stopped reading the PTY and the Codex
@@ -193,4 +199,53 @@ func runProviderReopenChecks() {
     check("wiring: the Claude supervisor carries its --spend-reserve into its reopen",
           supervisorSource.contains("clearReopenTarget(current: provider.id, cwd: cwd, spendReserve: spendReserve)")
               && supervisorSource.contains("execProviderReopen(reopenAs, current: provider.id, spendReserve: spendReserve)"))
+
+    // MARK: - A same-provider reopen keeps the model and the update-menu switch, nothing else (2026-12-19)
+
+    // The shape measured on supervisor 11017's own record (`-m gpt-6.3-astra`), plus every flag that must NOT come back.
+    let recorded = ["resume", "019e-thread", "-m", "gpt-6.3-astra", "--effort", "high", "--continue",
+                    "-c", "check_for_update_on_startup=false", "-w", "wt"]
+    check("carry: a Codex reopen keeps -m and the update-menu switch, and no conversation or worktree flag",
+          reopenPassthrough(provider: "codex", args: recorded)
+              == ["-m", "gpt-6.3-astra", "-c", "check_for_update_on_startup=false"])
+    check("carry: the joined model spelling is kept as one word",
+          reopenPassthrough(provider: "codex", args: ["--model=gpt-x", "resume", "t"]) == ["--model=gpt-x"])
+    check("carry: a record with no model and no switch carries nothing",
+          reopenPassthrough(provider: "codex", args: ["resume", "t", "--continue"]).isEmpty)
+    check("carry: Claude carries nothing (it never reopens as itself)",
+          reopenPassthrough(provider: "claude", args: ["--model", "x", "--effort", "high"]).isEmpty)
+    check("carry: the carried words sit before --new, after --spend-reserve",
+          providerReopenArgv(target: "codex", current: "codex", spendReserve: true,
+                             carried: ["-m", "gpt-x", "-c", "check_for_update_on_startup=false"])
+              == ["tally", "codex", "--spend-reserve", "-m", "gpt-x", "-c", "check_for_update_on_startup=false", "--new"])
+    check("carry: an unrelated -c never reaches the record, so it cannot be carried",
+          safeLaunchArgs(provider: "codex", ["-c", "model_reasoning_effort=high", "-c", "check_for_update_on_startup=false",
+                                             "-c", "check_for_update_on_startup=maybe", "-m", "gpt-x"])
+              == ["-c", "check_for_update_on_startup=false", "-m", "gpt-x"])
+    // The bytes a real launch record holds (written by the same code the supervisor uses) read back as the carried words.
+    let carryDir = FileManager.default.temporaryDirectory.appendingPathComponent("tally-carry-\(getpid())")
+    defer { try? FileManager.default.removeItem(at: carryDir) }
+    SessionLaunchRecord.current(provider: "codex", args: ["-m", "gpt-6.3-astra", "-c", "check_for_update_on_startup=false",
+                                                          "-c", "mcp_servers.x.env.K=secret", "resume", "t-1"], cwd: "/tmp")
+        .write(pid: "4242", dir: carryDir)
+    let carryBytes = try? Data(contentsOf: sessionLaunchFile(pid: "4242", dir: carryDir))
+    check("carry: a launch record on disk reads back as the model and the switch, for Codex",
+          carryBytes != nil && reopenCarriedArgs(target: "codex", recordData: carryBytes)
+              == ["-m", "gpt-6.3-astra", "-c", "check_for_update_on_startup=false"])
+    // The Codex supervisor deletes its `.launch` between the landing's precheck and the exec
+    // (`clearCodexSupervisorState`): the exec must still carry what the precheck read.
+    var kept: Data? = nil
+    let missing = carryDir.appendingPathComponent("absent.launch")
+    let firstMiss = keptRecordBytes(&kept, at: missing)
+    try? carryBytes?.write(to: missing)
+    let afterWrite = keptRecordBytes(&kept, at: missing)
+    try? FileManager.default.removeItem(at: missing)
+    check("carry: the record read before the sweep is still the one the exec carries",
+          firstMiss == nil && afterWrite != nil && afterWrite == carryBytes
+              && keptRecordBytes(&kept, at: missing) == carryBytes
+              && reopenSource.contains("recordData: keptRecordBytes(&ownLaunchRecordBytes,"))
+    check("carry: a record of the other provider, a missing one and a damaged one carry nothing",
+          reopenCarriedArgs(target: "claude", recordData: carryBytes).isEmpty
+              && reopenCarriedArgs(target: "codex", recordData: nil).isEmpty
+              && reopenCarriedArgs(target: "codex", recordData: Data("{not json".utf8)).isEmpty)
 }

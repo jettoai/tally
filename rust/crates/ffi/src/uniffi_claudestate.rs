@@ -1,6 +1,7 @@
 //! UniFFI surface of the per-window Claude state judge (rust/crates/claude-state). One `ClaudeWindow`
 //! per supervised window keeps the generation tracker and the background roster; the supervisor hands
 //! it each tick's readings and reads one verdict back. Nothing here decides anything.
+use crate::uniffi_claudestate_report::{is_file_of, report_contradicts_binding, report_pairs};
 use claude_state as cs;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -113,30 +114,6 @@ pub struct FfiWindowInput {
     pub turn_lines: Vec<String>,
     pub transcript_report: Option<String>,
     pub transcript_file: Option<String>,
-}
-
-/// The `.transcript` report is `<conversation id>\n<child pid>\n<child start>\n[<path>]` (TallyCLI/TranscriptIdentity.swift).
-fn report_pairs(report: &str, conversation: &str, child_pid: u32, start: &str, file: &str) -> bool {
-    let mut l = report.lines().map(str::trim);
-    l.next() == Some(conversation)
-        && l.next().and_then(|p| p.parse::<u32>().ok()) == Some(child_pid)
-        && l.next() == Some(start)
-        && is_file_of(conversation, file)
-        && same_file(l.next().unwrap_or(""), file)
-}
-
-/// A conversation's own transcript is named `<conversation id>.jsonl`.
-fn is_file_of(conversation: &str, file: &str) -> bool {
-    std::path::Path::new(file).file_stem().and_then(|s| s.to_str()) == Some(conversation)
-}
-
-/// The report's fourth line (the file the status line drew from) against the file being read. A report
-/// without it pairs; two spellings of one file (a symlinked directory) must resolve to the same file, and a
-/// path that cannot be resolved is not the file being read.
-fn same_file(reported: &str, file: &str) -> bool {
-    reported.is_empty()
-        || reported == file
-        || matches!((std::fs::canonicalize(reported), std::fs::canonicalize(file)), (Ok(a), Ok(b)) if a == b)
 }
 
 /// One root turn that ended; the same four facts `claude_state::NativeTurnEnd` carries.
@@ -284,7 +261,14 @@ impl ClaudeWindow {
                 turn_ends = std::mem::take(&mut inner.held);
             }
         }
-        events.extend(crate::uniffi_claudestate_tasks::line_events(&input.transcript_lines, &input.subagent_lines, &inner.turns.take_origins()));
+        // A bound file the status line's own report contradicts is not this window's transcript: its
+        // background tasks and its unanswered question must not reach the verdict (the registry and
+        // the hook log, which are keyed by this child, still do).
+        let wrong_file = report_contradicts_binding(input.transcript_report.as_deref(), stamp.conversation_id.as_deref(), input.child_pid, input.proc_start.as_deref());
+        let origins = inner.turns.take_origins();
+        if !wrong_file {
+            events.extend(crate::uniffi_claudestate_tasks::line_events(&input.transcript_lines, &input.subagent_lines, &origins));
+        }
         events.retain(|e| born.map_or(true, |b| event_at(e) >= b));
         events.sort_by(|a, b| event_at(a).total_cmp(&event_at(b)));
         for event in &events {
@@ -310,7 +294,7 @@ impl ClaudeWindow {
             notice: input.notice.map(|n| cs::Notice { kind: n.kind, at: n.at, stamp: stamp.clone() }),
             logins,
             background: Some(inner.roster.report(generation, input.now)),
-            open_question: input.open_question_since,
+            open_question: input.open_question_since.filter(|_| !wrong_file),
         };
         let snap = inner.tracker.observe(&inputs);
         inner.last = Some((snap.clone(), input.now));

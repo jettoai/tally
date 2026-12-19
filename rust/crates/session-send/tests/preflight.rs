@@ -75,14 +75,14 @@ fn admission_asks_capability_before_the_prompt_and_skips_the_prompt_for_a_clear(
     let d = marked_legacy("admission-legacy");
     let m = Monitor::new(&d, &start);
     // A legacy registration is refused for what it is, even when the prompt is also bad.
-    let r = line_admission(&m, "100", "/clear", false).unwrap_err();
+    let r = line_admission(&m, "100", "/clear", false, &|| true).unwrap_err();
     assert!(r.message.contains("no verified conversation yet"));
 
     let claude = scratch("admission-claude");
     let m = Monitor::new(&claude, &start);
     // Claude takes any line here (its own rules live in the supervisor).
-    assert!(line_admission(&m, "100", "/clear", false).is_ok());
-    assert!(line_admission(&m, "100", "", false).is_ok());
+    assert!(line_admission(&m, "100", "/clear", false, &|| true).is_ok());
+    assert!(line_admission(&m, "100", "", false, &|| true).is_ok());
 }
 
 #[test]
@@ -100,11 +100,11 @@ fn a_direct_ready_codex_window_is_judged_on_its_prompt_unless_the_line_is_a_clea
     .unwrap();
     std::fs::write(d.join("100"), "monitoring:5000").unwrap();
     let m = Monitor::new(&d, &start);
-    assert!(line_admission(&m, "100", "hello", false).is_ok());
-    assert!(line_admission(&m, "100", "/clear", false).unwrap_err().message.contains("slash command"));
-    assert!(line_admission(&m, "100", "a\u{1b}b", false).unwrap_err().message.contains("control characters"));
+    assert!(line_admission(&m, "100", "hello", false, &|| true).is_ok());
+    assert!(line_admission(&m, "100", "/clear", false, &|| true).unwrap_err().message.contains("slash command"));
+    assert!(line_admission(&m, "100", "a\u{1b}b", false, &|| true).unwrap_err().message.contains("control characters"));
     // A clear is a reopen, not typed text: the slash rule does not apply to it.
-    assert!(line_admission(&m, "100", "/clear", true).is_ok());
+    assert!(line_admission(&m, "100", "/clear", true, &|| true).is_ok());
 }
 
 // ---- One send at a time at one address ----
@@ -247,4 +247,55 @@ fn a_model_pick_needs_claude_and_tmux() {
     assert!(model_no_tmux_refusal("9", "claude", Some(false), "term-1").is_none(), "a herdr window is not tmux and not refused");
     assert!(model_no_tmux_refusal("9", "claude", None, "").is_none(), "an unknown launch record leaves the verdict to the supervisor");
     assert!(model_no_tmux_refusal("9", "codex", Some(false), "").is_none());
+}
+
+fn direct_codex(tag: &str) -> std::path::PathBuf {
+    let d = scratch(tag);
+    std::fs::write(
+        d.join("100.monitoring"),
+        r#"{"provider":"codex","supervisorPID":100,"supervisorStart":5000,"childPID":200,"childStart":6000,"inputTTY":"/dev/ttys001","nonce":"n","home":"/h"}"#,
+    )
+    .unwrap();
+    std::fs::write(d.join("100"), "monitoring:5000").unwrap();
+    d
+}
+
+fn live(pid: i32) -> Option<i64> {
+    match pid {
+        100 => Some(5_000),
+        200 => Some(6_000),
+        _ => None,
+    }
+}
+
+// A Codex window that cannot reopen (no binary, nothing to launch on, an old supervisor) has no
+// clear to queue: the entrance says so instead of promising a typed line that Codex refuses.
+#[test]
+fn a_clear_to_a_codex_window_that_cannot_reopen_is_refused_at_the_door() {
+    let d = direct_codex("clear-door");
+    let m = Monitor::new(&d, &live);
+    let refused = line_admission(&m, "100", "/clear", true, &|| false).unwrap_err();
+    assert_eq!(refused.exit_code, 3);
+    assert!(refused.message.starts_with("This Codex window cannot be cleared from here"));
+    assert!(refused.message.ends_with("Nothing was queued."));
+    assert!(line_admission(&m, "100", "/clear", true, &|| true).is_ok());
+}
+
+// The capability column and the door are one question: `clear` is listed if and only if a clear is
+// admitted. Expected from the contract (Claude always, Codex only when it can reopen), not from either function.
+#[test]
+fn supported_actions_lists_clear_exactly_when_the_door_admits_a_clear() {
+    let cases: [(&str, std::path::PathBuf, bool, bool); 4] = [
+        ("codex that can reopen", direct_codex("contract-yes"), true, true),
+        ("codex that cannot reopen", direct_codex("contract-no"), false, false),
+        ("codex monitoring only", marked_legacy("contract-legacy"), true, false),
+        ("claude", scratch("contract-claude"), false, true),
+    ];
+    for (name, dir, clears, admitted) in cases {
+        let m = Monitor::new(&dir, &live);
+        let listed = m.supported_actions("100", &|| clears).contains(&"clear");
+        let door = line_admission(&m, "100", "/clear", true, &|| clears).is_ok();
+        assert_eq!(listed, admitted, "{name}: listed");
+        assert_eq!(door, admitted, "{name}: admitted");
+    }
 }

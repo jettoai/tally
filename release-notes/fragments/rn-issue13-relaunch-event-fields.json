@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-issue13-relaunch-event-fields",
+  "items": [
+    { "id": "rn-issue13-relaunch-event-fields", "decision": "列出", "impact": "新功能", "kind": "新功能",
+      "basis": "Local hooks could see that a window restarted but not from which account, why, or whether the conversation was carried over, and had no event when a restart was held back (jettoai/tally#13).",
+      "title": "Local hooks get more detail when a window restarts: session.relaunched now carries the account it came from, the reason, the new process id and whether the conversation was resumed, and a new session.relaunch-refused event says when a restart is held back. tally status --json shows when each window last restarted. See docs/local-hooks.md.",
+      "rejudge": [{ "term": "session.relaunched", "conclusion": "Kept: hook authors match on the event name, so they need it to find the change." }] }
+  ]
+}

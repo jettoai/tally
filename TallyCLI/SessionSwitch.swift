@@ -264,7 +264,16 @@ private func applySwitchRequest(plan: inout RelaunchPlan?, state: inout ManualMo
     // child's unmatched call is moved now rather than after ten minutes of nothing
     // (`openTurnHoldsMovingSession` carries the whole argument, the account-move double head it was
     // written for included).
-    let transcriptQuiet = watcher.isQuiet(manualMoveIdleSeconds, moving: true)
+    var transcriptQuiet = watcher.isQuiet(manualMoveIdleSeconds, moving: true)
+    // THE ONE READING THIS MOVE MAY BE RELEASED FROM: dispatched work that only looks busy by mtime (a writer
+    // nobody has classified, jettoai/tally#28) while this child's own census says nobody is working. Asked only
+    // when the conversation itself is quiet and the subagent tree is the sole thing holding it. Logged below,
+    // once, on the tick that plans the move.
+    var released: CensusRelease?
+    if !transcriptQuiet, watcher.quietness(manualMoveIdleSeconds, moving: true) == .subagentsWriting {
+        released = watcher.censusReleasesMove(pid: state.sessionKey)
+        transcriptQuiet = released != nil
+    }
     let hasTranscript = watcher.hasOwnTranscript
     let keyboardQuiet = keyboardIdle(manualMoveIdleSeconds)
     let quiet = reloadQuiet(transcriptQuiet: transcriptQuiet, hasTranscript: hasTranscript,
@@ -364,6 +373,10 @@ private func applySwitchRequest(plan: inout RelaunchPlan?, state: inout ManualMo
         state.waiting = nil
         warn("switching to \(named.label) as asked, and staying there until you say otherwise")
         plan = RelaunchPlan(target: named, reason: "switch", countsFuse: false)
+        if let released {
+            appendHandoffLine(censusOverrideLine(pid: state.sessionKey, from: account.label, to: named.label,
+                                                 release: released), to: handoffLog)
+        }
         record = PendingSwitchConsumption(epoch: request.epoch, sessionPin: named.id, dir: dir,
                                           origin: request.origin,
                                           keeping: pinKeeping(home: named.launchHome))

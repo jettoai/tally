@@ -28,5 +28,20 @@ done
 if command grep -q 'PinnedStripGeometry.closeHitRect' "$views/PinnedCompactView.swift"; then
   lock "PinnedCompactView sizes the close button from closeHitRect" pass
 else lock "PinnedCompactView sizes the close button from closeHitRect" fail; fi
+# A fresh install's pin is stored once at init (observers do not run there), or its second launch
+# reads false and the strip is gone; and the pin form is read before init writes it back, or every
+# launch would look like a stored choice.
+store="${PINNED_STORE_FILE:-Tally/Stores/SettingsStore.swift}"
+line_of() { command grep -nF -- "$1" "$store" | head -1 | cut -d: -f1 || true; }
+init_line=$(line_of 'let initialPin = PinnedStyle.initialPin(')
+write_line=$(line_of 'defaults.set(initialPin, forKey: "isUsagePanelPinned")')
+if [ -n "$init_line" ] && [ -n "$write_line" ] && [ "$write_line" -gt "$init_line" ]; then
+  lock "SettingsStore stores the initial pin right after choosing it" pass
+else lock "SettingsStore stores the initial pin right after choosing it" fail; fi
+read_line=$(line_of 'let storedForm = defaults.string(forKey: "pinnedForm")')
+form_write_line=$(line_of 'defaults.set(pin.0.rawValue, forKey: "pinnedForm")')
+if [ -n "$read_line" ] && [ -n "$form_write_line" ] && [ "$read_line" -lt "$form_write_line" ]; then
+  lock "SettingsStore reads pinnedForm before it writes it back" pass
+else lock "SettingsStore reads pinnedForm before it writes it back" fail; fi
 [ "$lock_fail" -eq 0 ] || { echo "$lock_fail source lock(s) failed"; exit 1; }
 echo "ALL LOCKS PASS"

@@ -97,6 +97,17 @@ func selfUpdateTarget(captured: String?, installed: String?, isQuiet: Bool, rela
     return installed
 }
 
+/// Whether a floor-required update may take this session now: the reload idle reading AND neither
+/// of the two things a restart cannot give back. `holdsIdleRestart` is a dialog that is, or may be,
+/// open (an unreadable registry included), which the reload reading cannot see: an open tool call
+/// stops holding after `openTurnMaxSeconds` and a permission prompt left for ten minutes would
+/// otherwise be restarted away. The draft is the same fact for the composer: a relaunch ends the
+/// child and with it the text nobody has sent. Both are bounded by a person acting, or by
+/// `sessionInputDraftLife` for the draft, so the floor still lands.
+func selfUpdateFloorIdle(reloadIdle: Bool, dialogHeld: Bool, draftSuspected: Bool) -> Bool {
+    reloadIdle && !dialogHeld && !draftSuspected
+}
+
 /// The path this process would exec, but only when something runnable is actually there right now.
 /// Checked BEFORE the child is terminated: an installer swapping the bundle makes the path vanish
 /// for a moment, and paying for that with the session's child (killed for an exec that was never
@@ -183,10 +194,10 @@ func selfUpdateDue(captured: String?, attempted: String?, isQuiet: Bool, relaunc
 extension SelfUpdatePacer {
     /// The supervisor tick's form: this machine's ledger and config, the line written to handoff.log.
     /// Asked last, once nothing else holds the update back, so a slot is only claimed to be used.
-    mutating func admits(target: String?, pid: String, now: Date) -> Bool {
+    mutating func admits(target: String?, pid: String, now: Date, allowForce: Bool = true) -> Bool {
         guard let target else { return false }
         let paced = admit(target: target, pid: pid, now: now, dir: supervisorStateDir,
-                          configURL: selfUpdatePacingConfigURL)
+                          configURL: selfUpdatePacingConfigURL, allowForce: allowForce)
         if let line = paced.line { appendHandoffLine(line, to: handoffLog) }
         return paced.admit
     }

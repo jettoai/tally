@@ -31,10 +31,10 @@ func textFingerprint(_ text: String) -> String {
 /// `skillVersion`, never on its own: a digest updated while the version stands still is this
 /// check's one blind spot, and the failing run prints the number to paste so that reaching for it
 /// is a deliberate act rather than a convenient one.
-let pinnedSkillDigest = "6af68afb5ad6ea38"
+let pinnedSkillDigest = "ee376675e18c76dd"
 
 func runSkillVersionChecks() {
-    check("skill is at version 36", IntegrationsStore.skillVersion == 36)
+    check("skill is at version 37", IntegrationsStore.skillVersion == 37)
     let digest = textFingerprint(IntegrationsStore.skillMarkdown())
     check("…and the text that version stands for is the text this build ships",
           digest == pinnedSkillDigest)

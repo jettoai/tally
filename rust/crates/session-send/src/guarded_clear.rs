@@ -1,7 +1,7 @@
 //! Smart clears can replace a child without typing. Reserve the write before the
 //! supervisor chooses an ending, and validate the preview on the receiving side.
 //! A legacy verifier cannot match a prefixed binding, even after a downgrade.
-use crate::{registry, request::Pin, store, tasks};
+use crate::{registry, reopen, request::Pin, store, tasks};
 use serde_json::Value;
 use std::path::Path;
 
@@ -13,6 +13,15 @@ fn load(path: &Path) -> Option<Value> {
 
 pub fn supported(dir: &Path, pid: u32) -> bool {
     load(&registry::path(dir, pid)).is_some_and(|v| v["guardedClear"] == 1)
+}
+
+/// The project default a guard recorded: a string, or null for none. Any other shape is not a state this ever wrote.
+fn declared(v: &Value) -> Option<Option<&str>> {
+    match v {
+        Value::Null => Some(None),
+        Value::String(s) => Some(Some(s.as_str())),
+        _ => None,
+    }
 }
 
 pub(crate) fn reserved(bytes: &[u8]) -> bool {
@@ -64,7 +73,10 @@ pub(crate) fn admitted(dir: &Path, pin: &Pin, row: &registry::Record) -> Option<
     let conversation = guard["conversation"].as_str()?;
     match pin.provider.as_str() {
         "claude" if state["quiet"] == true && pin.conversation_id.as_deref()? == conversation => Some(()),
-        "codex" if guard["default"].is_string() && load(&dir.join(format!("{pid}.codex-binding")))?["sessionID"] == conversation => {
+        "codex"
+            if declared(&guard["default"]).is_some_and(|d| reopen::clear_reopen_target("codex", d).is_some())
+                && load(&dir.join(format!("{pid}.codex-binding")))?["sessionID"] == conversation =>
+        {
             Some(())
         }
         _ => None,

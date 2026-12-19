@@ -41,11 +41,34 @@ pub enum FfiControlTarget {
 
 #[uniffi::export]
 pub fn send_control_session(verb: FfiControlVerb, marker: Option<String>, here: Vec<String>) -> FfiControlTarget {
+    send_control_session_from(verb, marker, here, None)
+}
+
+/// Where a prompt came from and the marker it carried that the lookup dropped (`ctl::RefusalOrigin`).
+#[derive(uniffi::Record)]
+pub struct FfiRefusalOrigin {
+    pub prompt_cwd: String,
+    pub marker: String,
+    pub marker_cwd: Option<String>,
+    pub arguments: Vec<String>,
+}
+
+/// `send_control_session`, where a refusal for nobody can say which supervisor the dropped marker named.
+#[uniffi::export]
+pub fn send_control_session_from(
+    verb: FfiControlVerb, marker: Option<String>, here: Vec<String>, origin: Option<FfiRefusalOrigin>,
+) -> FfiControlTarget {
     let verb = match verb {
         FfiControlVerb::Switch => ctl::ControlVerb::Switch,
         FfiControlVerb::Model => ctl::ControlVerb::Model,
     };
-    match ctl::session(verb, &ctl::lookup(marker.as_deref(), &here)) {
+    let origin = origin.map(|o| ctl::RefusalOrigin {
+        prompt_cwd: o.prompt_cwd,
+        marker: o.marker,
+        marker_cwd: o.marker_cwd,
+        arguments: o.arguments,
+    });
+    match ctl::session_from(verb, &ctl::lookup(marker.as_deref(), &here), origin.as_ref()) {
         Ok(key) => FfiControlTarget::Named { key },
         Err(r) => FfiControlTarget::Refused { refusal: r.into() },
     }

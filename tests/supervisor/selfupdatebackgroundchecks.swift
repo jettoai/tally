@@ -35,12 +35,28 @@ func runSelfUpdateBackgroundChecks() {
           afterSubagent.background == 2)
     check("background: the next turn end with nothing running clears it",
           fold(afterSubagent, stop([])).background == 0)
+    // The time of the roll call travels with its count, not with the last event (jettoai/tally#28).
+    func foldAt(_ record: SessionAgentsRecord?, _ event: AgentRosterEvent, _ secs: TimeInterval) -> SessionAgentsRecord {
+        advanceAgentRoster(record, event: event, declared: true, now: t0.addingTimeInterval(secs))
+    }
+    let rolled = foldAt(nil, stop(mixed), 0)
+    check("background: a Stop stamps the roll call that supplied its count",
+          rolled.background == 2 && rolled.rollCallAt == t0)
+    let edge = foldAt(rolled, stop([["type": "shell", "id": "x"]], event: "SubagentStop"), 1)
+    check("background: a subagent edge keeps the last roll call's time while updatedAt moves",
+          edge.background == 2 && edge.rollCallAt == t0 && edge.updatedAt == t0.addingTimeInterval(1))
+    let noList = foldAt(edge, stop(nil), 2)
+    check("background: a Stop with no list keeps the previous roll call's time",
+          noList.background == 2 && noList.rollCallAt == t0)
+    let cleared = foldAt(noList, stop([]), 3)
+    check("background: the next complete Stop replaces both the count and its time",
+          cleared.background == 0 && cleared.rollCallAt == t0.addingTimeInterval(3))
     let old = #"{"live":["a1"],"trusted":true,"updatedAt":"2026-08-12T00:00:00Z"}"#
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
     let legacy = try? decoder.decode(SessionAgentsRecord.self, from: Data(old.utf8))
     check("background: a roster written before the field still reads, with no count",
-          legacy != nil && legacy?.background == nil && legacy?.live == ["a1"])
+          legacy != nil && legacy?.background == nil && legacy?.rollCallAt == nil && legacy?.live == ["a1"])
 
     // B3. What the gate reads.
     let shellOnly = SessionAgentsRecord(live: [], trusted: true, updatedAt: t0, background: 3)

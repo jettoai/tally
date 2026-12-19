@@ -103,10 +103,18 @@ pub fn send_codex_prompt_problem(text: String) -> Option<String> {
     ss::preflight::codex_prompt_problem(&text).map(str::to_string)
 }
 
-/// What the chosen session itself can take: direct input at all, then (Codex, not a clear) the prompt rules.
+/// What the chosen session itself can take: direct input at all, then (Codex) the prompt rules, or for a
+/// clear whether the window can reopen (`clears`, asked only for a Codex clear).
 #[uniffi::export]
-pub fn send_line_admission(pid: String, dir: String, text: String, is_clear: bool) -> Option<FfiSendRefusal> {
-    with_monitor(&dir, |m| ss::preflight::line_admission(m, &pid, &text, is_clear)).err().map(Into::into)
+pub fn send_line_admission(pid: String, dir: String, text: String, is_clear: bool, clears: Arc<dyn FfiCodexClears>) -> Option<FfiSendRefusal> {
+    with_monitor(&dir, |m| ss::preflight::line_admission(m, &pid, &text, is_clear, &|| clears.codex_clears())).err().map(Into::into)
+}
+
+/// The provider a `tally session clear` reopens a `current` window as, or nil to clear the way that
+/// provider always has (`reopen::clear_reopen_target`). `declared` is the project's default provider.
+#[uniffi::export]
+pub fn send_clear_reopen_target(current: String, declared: Option<String>) -> Option<String> {
+    ss::reopen::clear_reopen_target(&current, declared.as_deref())
 }
 
 /// What a line sent to an explicitly named window is, when that window has no conversation yet.

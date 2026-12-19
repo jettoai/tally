@@ -171,7 +171,8 @@ func attemptSwitch(_ intent: SwitchIntent,
         return .refusal(refusal, notes: notes)
     }
     let sessionKey: String
-    switch controlSession(.switch, marker: marker, here: here(cwd)) {
+    switch controlSession(.switch, marker: marker, here: here(cwd), promptCwd: cwd,
+                          arguments: switchCommandWords(intent)) {
     case .named(let key): sessionKey = key
     case .refused(let refusal): return .refusal(refusal, notes: notes)
     }

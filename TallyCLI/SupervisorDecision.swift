@@ -151,6 +151,9 @@ extension SupervisorSession {
                                   checks: identityWaitChecks)
                 if identityWaitLogged != held {
                     identityWaitLogged = held
+                    emitAutomationEvent("session.relaunch-refused", fields: relaunchRefusedFields(
+                        provider: provider.id, session: supervisorPID, kind: "identity",
+                        planReason: planned.reason, from: account.id, to: planned.target.id))
                     appendHandoffLine(identityWaitLine(pid: supervisorPID, reason: planned.reason,
                                                        from: account.label, to: planned.target.label,
                                                        cwd: cwd), to: handoffLog)

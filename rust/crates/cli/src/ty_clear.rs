@@ -10,6 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tally_session_send::guarded_clear;
+use tally_session_send::reopen;
 use tally_session_send::{
     monitoring::Monitor, permit::Clock, preflight, registry, request, store, tasks,
 };
@@ -21,7 +22,7 @@ pub const HELP: &str = r#"usage: ty clear <address|project/provider> [--dry-run 
   ty clear t7               Review and confirm in a terminal
 
 Ends the current context. The supervisor may switch accounts or reopen using
-the project's default provider. Codex requires a supported reopen. Busy windows,
+the project's default provider. A Codex window is always reopened as a fresh window. Busy windows,
 active background tasks, stale bindings and uncertain state are refused.
 If the preview shows receiverReady=false, upgrade the supervisor first.
 Use --yes only to authorize these effects in a script. No deferred clear."#;
@@ -81,6 +82,11 @@ fn project_default(root: &Path, project: &str) -> Check<Option<String>> {
     }
 }
 
+/// Whether a window of this provider and project default has no clear to offer.
+fn reopen_unsupported(provider: &str, default: Option<&str>) -> bool {
+    !matches!(provider, "claude" | "codex") || (provider == "codex" && reopen::clear_reopen_target(provider, default).is_none())
+}
+
 fn inspect(name: &str) -> Check<Plan> {
     let root = PathBuf::from(std::env::var_os("HOME").ok_or(STALE)?).join(".tally");
     if !root.is_absolute() {
@@ -128,9 +134,7 @@ fn inspect(name: &str) -> Check<Plan> {
     let project = string(&s["project"])?;
     let default = project_default(&root, &project)?;
     let provider = string(&s["provider"])?;
-    if !matches!(provider.as_str(), "claude" | "codex")
-        || (provider == "codex" && default.is_none())
-    {
+    if reopen_unsupported(&provider, default.as_deref()) {
         return Err(UNSUPPORTED);
     }
     let dir = root.join("supervisor-state");
@@ -202,7 +206,7 @@ impl Plan {
         if monitor.is_marked(&self.pid.to_string()) != (self.provider == "codex") {
             return Err(STALE);
         }
-        preflight::line_admission(&monitor, &self.pid.to_string(), "/clear", true)
+        preflight::line_admission(&monitor, &self.pid.to_string(), "/clear", true, &|| true)
             .map_err(|_| UNSUPPORTED)
     }
     fn preview(&self) -> Value {
@@ -329,7 +333,10 @@ fn run(args: &[OsString], json: bool) -> Check<()> {
     if !json {
         println!("{}  {}  idle, no background tasks. Clear context. The supervisor may switch accounts. Project default: {}.",
             plan.address,plan.provider,plan.default.as_deref().unwrap_or("none"));
-        if preview["mayReopen"] == true {
+        if plan.provider == "codex" {
+            let target = reopen::clear_reopen_target(&plan.provider, plan.default.as_deref()).unwrap_or_default();
+            println!("The supervisor reopens this window as a fresh {target} window.");
+        } else if preview["mayReopen"] == true {
             println!("The supervisor may reopen this window as a fresh session.");
         }
     }

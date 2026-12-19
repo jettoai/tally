@@ -106,6 +106,27 @@ func readSupervisorAccount(pid: String, dir: URL = supervisorStateDir) -> String
     supervisorStateLine(supervisorAccountFile(pid: pid, dir: dir))
 }
 
+/// The suffix of the file holding when this supervisor last replaced its child (`relaunchedAt` in `tally status --json`).
+let supervisorRelaunchedSuffix = ".relaunched"
+
+func supervisorRelaunchedFile(pid: String, dir: URL = supervisorStateDir) -> URL {
+    dir.appendingPathComponent(pid + supervisorRelaunchedSuffix)
+}
+
+/// Taken away first and written whole, like the account beside it: a failed write leaves no file, which every
+/// reader takes as "cannot say", never the time of an older relaunch.
+func writeSupervisorRelaunchedAt(_ at: Date = Date(), pid: String, dir: URL = supervisorStateDir) {
+    try? FileManager.default.removeItem(at: supervisorRelaunchedFile(pid: pid, dir: dir))
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try? ISO8601DateFormatter().string(from: at).write(to: supervisorRelaunchedFile(pid: pid, dir: dir),
+                                                       atomically: true, encoding: .utf8)
+}
+
+/// When that supervisor last replaced its child, or nil when it never has (or a build from before this file did).
+func readSupervisorRelaunchedAt(pid: String, dir: URL = supervisorStateDir) -> Date? {
+    supervisorStateLine(supervisorRelaunchedFile(pid: pid, dir: dir)).flatMap { ISO8601DateFormatter().date(from: $0) }
+}
+
 /// How many LIVE supervisors have their child on each account id ("claude:.claude3"), read from the
 /// per-pid account files. The one reader behind the launch's clearance cap (`liveSessionCount`) and
 /// the panel's smart badge, so a failed read cannot send the two to different accounts (B-1374).

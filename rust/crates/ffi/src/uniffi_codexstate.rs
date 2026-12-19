@@ -85,6 +85,13 @@ pub fn codex_restart_args_without_update_check(args: Vec<String>, thread: Option
     cx::launch_args::restart_args_without_update_check(&args, thread.as_deref())
 }
 
+/// A replay vector that also names the model and effort the conversation is running on now, nil when
+/// either cannot be written as one word (claude-state `codex::launch_args::replay_with_session_model`).
+#[uniffi::export]
+pub fn codex_replay_with_session_model(args: Vec<String>, model: Option<String>, effort: Option<String>) -> Option<Vec<String>> {
+    cx::launch_args::replay_with_session_model(args, model.as_deref(), effort.as_deref())
+}
+
 /// One window's watch on the Codex executable it started from (claude-state `codex::image_watch`).
 #[derive(uniffi::Object)]
 pub struct CodexImageWatch {

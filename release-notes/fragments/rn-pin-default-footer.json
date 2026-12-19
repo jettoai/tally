@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-pin-default-footer",
+  "items": [
+    { "id": "rn-pin-default-footer", "decision": "列出", "impact": "操作改善", "kind": "改善",
+      "basis": "Pinning the panel was hidden in the panel's More menu, and a new install opened with nothing pinned, so new users never found the edge strip.",
+      "title": "A new install now starts with the edge strip pinned to the side of your screen. The panel's footer has a pin button next to Settings, and Settings, Display has a Show pinned window switch. If you already use Tally, your current choice stays as it is.",
+      "rejudge": [] }
+  ]
+}

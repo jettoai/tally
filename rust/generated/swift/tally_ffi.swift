@@ -6419,6 +6419,87 @@ public func FfiConverterTypeFfiCensus_lower(_ value: FfiCensus) -> RustBuffer {
 
 
 /**
+ * The readings an empty census needs to release a pin move (`tally_core::subagent_activity::CensusOverride`).
+ */
+public struct FfiCensusOverride: Equatable, Hashable {
+    public var censusCurrent: Bool
+    public var live: UInt32
+    public var background: UInt32?
+    public var censusUpdatedAt: Double
+    public var boundary: Double
+    public var turnEnded: Bool
+    public var toolCallOpen: Bool
+    public var newestWorkWriteAfterBoundary: Double?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(censusCurrent: Bool, live: UInt32, background: UInt32?, censusUpdatedAt: Double, boundary: Double, turnEnded: Bool, toolCallOpen: Bool, newestWorkWriteAfterBoundary: Double?) {
+        self.censusCurrent = censusCurrent
+        self.live = live
+        self.background = background
+        self.censusUpdatedAt = censusUpdatedAt
+        self.boundary = boundary
+        self.turnEnded = turnEnded
+        self.toolCallOpen = toolCallOpen
+        self.newestWorkWriteAfterBoundary = newestWorkWriteAfterBoundary
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiCensusOverride: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiCensusOverride: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiCensusOverride {
+        return
+            try FfiCensusOverride(
+                censusCurrent: FfiConverterBool.read(from: &buf), 
+                live: FfiConverterUInt32.read(from: &buf), 
+                background: FfiConverterOptionUInt32.read(from: &buf), 
+                censusUpdatedAt: FfiConverterDouble.read(from: &buf), 
+                boundary: FfiConverterDouble.read(from: &buf), 
+                turnEnded: FfiConverterBool.read(from: &buf), 
+                toolCallOpen: FfiConverterBool.read(from: &buf), 
+                newestWorkWriteAfterBoundary: FfiConverterOptionDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiCensusOverride, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.censusCurrent, into: &buf)
+        FfiConverterUInt32.write(value.live, into: &buf)
+        FfiConverterOptionUInt32.write(value.background, into: &buf)
+        FfiConverterDouble.write(value.censusUpdatedAt, into: &buf)
+        FfiConverterDouble.write(value.boundary, into: &buf)
+        FfiConverterBool.write(value.turnEnded, into: &buf)
+        FfiConverterBool.write(value.toolCallOpen, into: &buf)
+        FfiConverterOptionDouble.write(value.newestWorkWriteAfterBoundary, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiCensusOverride_lift(_ buf: RustBuffer) throws -> FfiCensusOverride {
+    return try FfiConverterTypeFfiCensusOverride.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiCensusOverride_lower(_ value: FfiCensusOverride) -> RustBuffer {
+    return FfiConverterTypeFfiCensusOverride.lower(value)
+}
+
+
+/**
  * One live supervisor and the child it published (`child_pid` and `child_start_us` come as a pair).
  */
 public struct FfiCensusSupervisor: Equatable, Hashable {
@@ -13973,6 +14054,71 @@ public func FfiConverterTypeFfiRecovered_lower(_ value: FfiRecovered) -> RustBuf
 }
 
 
+/**
+ * Where a prompt came from and the marker it carried that the lookup dropped (`ctl::RefusalOrigin`).
+ */
+public struct FfiRefusalOrigin: Equatable, Hashable {
+    public var promptCwd: String
+    public var marker: String
+    public var markerCwd: String?
+    public var arguments: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(promptCwd: String, marker: String, markerCwd: String?, arguments: [String]) {
+        self.promptCwd = promptCwd
+        self.marker = marker
+        self.markerCwd = markerCwd
+        self.arguments = arguments
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiRefusalOrigin: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiRefusalOrigin: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiRefusalOrigin {
+        return
+            try FfiRefusalOrigin(
+                promptCwd: FfiConverterString.read(from: &buf), 
+                marker: FfiConverterString.read(from: &buf), 
+                markerCwd: FfiConverterOptionString.read(from: &buf), 
+                arguments: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiRefusalOrigin, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.promptCwd, into: &buf)
+        FfiConverterString.write(value.marker, into: &buf)
+        FfiConverterOptionString.write(value.markerCwd, into: &buf)
+        FfiConverterSequenceString.write(value.arguments, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiRefusalOrigin_lift(_ buf: RustBuffer) throws -> FfiRefusalOrigin {
+    return try FfiConverterTypeFfiRefusalOrigin.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiRefusalOrigin_lower(_ value: FfiRefusalOrigin) -> RustBuffer {
+    return FfiConverterTypeFfiRefusalOrigin.lower(value)
+}
+
+
 public struct FfiRegistry: Equatable, Hashable {
     public var pid: UInt32
     public var status: String
@@ -14988,6 +15134,174 @@ public func FfiConverterTypeFfiRouteFacts_lift(_ buf: RustBuffer) throws -> FfiR
 #endif
 public func FfiConverterTypeFfiRouteFacts_lower(_ value: FfiRouteFacts) -> RustBuffer {
     return FfiConverterTypeFfiRouteFacts.lower(value)
+}
+
+
+public struct FfiRoutineInput: Equatable, Hashable {
+    public var enabled: Bool
+    public var excludePm: Bool
+    public var pmWindow: FfiGate
+    public var transcriptQuiet: Bool
+    public var openToolCall: Bool?
+    public var keyboardIdleSecs: Double?
+    public var draftSinceSend: Bool
+    public var composer: FfiRoutineComposer
+    public var dialogHeld: Bool
+    /**
+     * What the current roster says is running; nil when there is no current, believable one.
+     */
+    public var rosterRunning: UInt32?
+    public var ranTurn: Bool
+    public var caughtUp: Bool
+    public var liveTasks: Bool
+    public var liveCron: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(enabled: Bool, excludePm: Bool, pmWindow: FfiGate, transcriptQuiet: Bool, openToolCall: Bool?, keyboardIdleSecs: Double?, draftSinceSend: Bool, composer: FfiRoutineComposer, dialogHeld: Bool, 
+        /**
+         * What the current roster says is running; nil when there is no current, believable one.
+         */rosterRunning: UInt32?, ranTurn: Bool, caughtUp: Bool, liveTasks: Bool, liveCron: Bool) {
+        self.enabled = enabled
+        self.excludePm = excludePm
+        self.pmWindow = pmWindow
+        self.transcriptQuiet = transcriptQuiet
+        self.openToolCall = openToolCall
+        self.keyboardIdleSecs = keyboardIdleSecs
+        self.draftSinceSend = draftSinceSend
+        self.composer = composer
+        self.dialogHeld = dialogHeld
+        self.rosterRunning = rosterRunning
+        self.ranTurn = ranTurn
+        self.caughtUp = caughtUp
+        self.liveTasks = liveTasks
+        self.liveCron = liveCron
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiRoutineInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiRoutineInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiRoutineInput {
+        return
+            try FfiRoutineInput(
+                enabled: FfiConverterBool.read(from: &buf), 
+                excludePm: FfiConverterBool.read(from: &buf), 
+                pmWindow: FfiConverterTypeFfiGate.read(from: &buf), 
+                transcriptQuiet: FfiConverterBool.read(from: &buf), 
+                openToolCall: FfiConverterOptionBool.read(from: &buf), 
+                keyboardIdleSecs: FfiConverterOptionDouble.read(from: &buf), 
+                draftSinceSend: FfiConverterBool.read(from: &buf), 
+                composer: FfiConverterTypeFfiRoutineComposer.read(from: &buf), 
+                dialogHeld: FfiConverterBool.read(from: &buf), 
+                rosterRunning: FfiConverterOptionUInt32.read(from: &buf), 
+                ranTurn: FfiConverterBool.read(from: &buf), 
+                caughtUp: FfiConverterBool.read(from: &buf), 
+                liveTasks: FfiConverterBool.read(from: &buf), 
+                liveCron: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiRoutineInput, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.enabled, into: &buf)
+        FfiConverterBool.write(value.excludePm, into: &buf)
+        FfiConverterTypeFfiGate.write(value.pmWindow, into: &buf)
+        FfiConverterBool.write(value.transcriptQuiet, into: &buf)
+        FfiConverterOptionBool.write(value.openToolCall, into: &buf)
+        FfiConverterOptionDouble.write(value.keyboardIdleSecs, into: &buf)
+        FfiConverterBool.write(value.draftSinceSend, into: &buf)
+        FfiConverterTypeFfiRoutineComposer.write(value.composer, into: &buf)
+        FfiConverterBool.write(value.dialogHeld, into: &buf)
+        FfiConverterOptionUInt32.write(value.rosterRunning, into: &buf)
+        FfiConverterBool.write(value.ranTurn, into: &buf)
+        FfiConverterBool.write(value.caughtUp, into: &buf)
+        FfiConverterBool.write(value.liveTasks, into: &buf)
+        FfiConverterBool.write(value.liveCron, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiRoutineInput_lift(_ buf: RustBuffer) throws -> FfiRoutineInput {
+    return try FfiConverterTypeFfiRoutineInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiRoutineInput_lower(_ value: FfiRoutineInput) -> RustBuffer {
+    return FfiConverterTypeFfiRoutineInput.lower(value)
+}
+
+
+public struct FfiRoutineVerdict: Equatable, Hashable {
+    public var allowed: Bool
+    /**
+     * `idle` when allowed, else the first refusing gate's word.
+     */
+    public var reason: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(allowed: Bool, 
+        /**
+         * `idle` when allowed, else the first refusing gate's word.
+         */reason: String) {
+        self.allowed = allowed
+        self.reason = reason
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiRoutineVerdict: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiRoutineVerdict: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiRoutineVerdict {
+        return
+            try FfiRoutineVerdict(
+                allowed: FfiConverterBool.read(from: &buf), 
+                reason: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiRoutineVerdict, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.allowed, into: &buf)
+        FfiConverterString.write(value.reason, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiRoutineVerdict_lift(_ buf: RustBuffer) throws -> FfiRoutineVerdict {
+    return try FfiConverterTypeFfiRoutineVerdict.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiRoutineVerdict_lower(_ value: FfiRoutineVerdict) -> RustBuffer {
+    return FfiConverterTypeFfiRoutineVerdict.lower(value)
 }
 
 
@@ -17769,6 +18083,79 @@ public func FfiConverterTypeFfiWorktreeProc_lift(_ buf: RustBuffer) throws -> Ff
 #endif
 public func FfiConverterTypeFfiWorktreeProc_lower(_ value: FfiWorktreeProc) -> RustBuffer {
     return FfiConverterTypeFfiWorktreeProc.lower(value)
+}
+
+
+/**
+ * `subagent_activity_newest_write` split by what wrote it (`tally_core::subagent_activity::newest_writes_by_class`).
+ */
+public struct FfiWritesByClass: Equatable, Hashable {
+    /**
+     * Newest agent-work write after `since`.
+     */
+    public var work: Date?
+    /**
+     * Newest write of any other kind after `since`, and its path relative to `subagents/`.
+     */
+    public var otherAt: Date?
+    public var otherPath: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Newest agent-work write after `since`.
+         */work: Date?, 
+        /**
+         * Newest write of any other kind after `since`, and its path relative to `subagents/`.
+         */otherAt: Date?, otherPath: String?) {
+        self.work = work
+        self.otherAt = otherAt
+        self.otherPath = otherPath
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiWritesByClass: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiWritesByClass: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiWritesByClass {
+        return
+            try FfiWritesByClass(
+                work: FfiConverterOptionTimestamp.read(from: &buf), 
+                otherAt: FfiConverterOptionTimestamp.read(from: &buf), 
+                otherPath: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiWritesByClass, into buf: inout [UInt8]) {
+        FfiConverterOptionTimestamp.write(value.work, into: &buf)
+        FfiConverterOptionTimestamp.write(value.otherAt, into: &buf)
+        FfiConverterOptionString.write(value.otherPath, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiWritesByClass_lift(_ buf: RustBuffer) throws -> FfiWritesByClass {
+    return try FfiConverterTypeFfiWritesByClass.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiWritesByClass_lower(_ value: FfiWritesByClass) -> RustBuffer {
+    return FfiConverterTypeFfiWritesByClass.lower(value)
 }
 
 
@@ -23754,6 +24141,86 @@ public func FfiConverterTypeFfiRootRoute_lower(_ value: FfiRootRoute) -> RustBuf
 
 
 
+public enum FfiRoutineComposer: Equatable, Hashable {
+    
+    case noScreen
+    case empty
+    case notEmpty
+    case unreadable
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FfiRoutineComposer: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiRoutineComposer: FfiConverterRustBuffer {
+    typealias SwiftType = FfiRoutineComposer
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiRoutineComposer {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .noScreen
+        
+        case 2: return .empty
+        
+        case 3: return .notEmpty
+        
+        case 4: return .unreadable
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiRoutineComposer, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .noScreen:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .empty:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .notEmpty:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .unreadable:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiRoutineComposer_lift(_ buf: RustBuffer) throws -> FfiRoutineComposer {
+    return try FfiConverterTypeFfiRoutineComposer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiRoutineComposer_lower(_ value: FfiRoutineComposer) -> RustBuffer {
+    return FfiConverterTypeFfiRoutineComposer.lower(value)
+}
+
+
+
+
 public enum FfiRowPhase: Equatable, Hashable {
     
     case removed
@@ -26317,6 +26784,30 @@ fileprivate struct FfiConverterOptionTypeFfiProcessStamp: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeFfiRefusalOrigin: FfiConverterRustBuffer {
+    typealias SwiftType = FfiRefusalOrigin?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiRefusalOrigin.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiRefusalOrigin.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeFfiRegistry: FfiConverterRustBuffer {
     typealias SwiftType = FfiRegistry?
 
@@ -26693,6 +27184,30 @@ fileprivate struct FfiConverterOptionTypeFfiWaitStartup: FfiConverterRustBuffer 
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeFfiWaitStartup.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeFfiWritesByClass: FfiConverterRustBuffer {
+    typealias SwiftType = FfiWritesByClass?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiWritesByClass.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiWritesByClass.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -28964,6 +29479,20 @@ public func codexProgressRetained(imageStart: Bool, handoff: Bool, update: Bool,
 })
 }
 /**
+ * A replay vector that also names the model and effort the conversation is running on now, nil when
+ * either cannot be written as one word (claude-state `codex::launch_args::replay_with_session_model`).
+ */
+public func codexReplayWithSessionModel(args: [String], model: String?, effort: String?) -> [String]?  {
+    return try!  FfiConverterOptionSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_func_codex_replay_with_session_model(
+        FfiConverterSequenceString.lower(args),
+        FfiConverterOptionString.lower(model),
+        FfiConverterOptionString.lower(effort),uniffiCallStatus
+    )
+})
+}
+/**
  * The vector a self-update relaunch replays, nil when it cannot be replayed safely (claude-state
  * `codex::launch_args::restart_args`).
  */
@@ -30401,6 +30930,24 @@ public func seenMark(stateDir: String, supervisorPid: UInt32, supervisorStart: S
     )
 })
 }
+public func selfUpdateRoutine(input: FfiRoutineInput) -> FfiRoutineVerdict  {
+    return try!  FfiConverterTypeFfiRoutineVerdict_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_func_self_update_routine(
+        FfiConverterTypeFfiRoutineInput_lower(input),uniffiCallStatus
+    )
+})
+}
+/**
+ * How long the keyboard and the transcript must both be silent for a routine restart.
+ */
+public func selfUpdateRoutineIdleSeconds() -> Double  {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_func_self_update_routine_idle_seconds(uniffiCallStatus
+    )
+})
+}
 /**
  * What `tally account` addressed, from the owner Swift found and the provider that owner published.
  */
@@ -30421,6 +30968,20 @@ public func sendControlSession(verb: FfiControlVerb, marker: String?, here: [Str
         FfiConverterTypeFfiControlVerb_lower(verb),
         FfiConverterOptionString.lower(marker),
         FfiConverterSequenceString.lower(here),uniffiCallStatus
+    )
+})
+}
+/**
+ * `send_control_session`, where a refusal for nobody can say which supervisor the dropped marker named.
+ */
+public func sendControlSessionFrom(verb: FfiControlVerb, marker: String?, here: [String], origin: FfiRefusalOrigin?) -> FfiControlTarget  {
+    return try!  FfiConverterTypeFfiControlTarget_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_func_send_control_session_from(
+        FfiConverterTypeFfiControlVerb_lower(verb),
+        FfiConverterOptionString.lower(marker),
+        FfiConverterSequenceString.lower(here),
+        FfiConverterOptionTypeFfiRefusalOrigin.lower(origin),uniffiCallStatus
     )
 })
 }
@@ -30671,6 +31232,19 @@ public func sendNativeWriteRefusal(state: FfiWriteState, peerRefused: Bool) -> F
 })
 }
 /**
+ * The provider a `tally session clear` reopens a `current` window as, or nil to clear the way that
+ * provider always has (`reopen::clear_reopen_target`). `declared` is the project's default provider.
+ */
+public func sendClearReopenTarget(current: String, declared: String?) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_func_send_clear_reopen_target(
+        FfiConverterString.lower(current),
+        FfiConverterOptionString.lower(declared),uniffiCallStatus
+    )
+})
+}
+/**
  * What a Codex composer cannot be given, or nil.
  */
 public func sendCodexPromptProblem(text: String) -> String?  {
@@ -30749,16 +31323,18 @@ public func sendInputExpired(epochMs: Int64, now: Double, ttl: Double) -> Bool  
 })
 }
 /**
- * What the chosen session itself can take: direct input at all, then (Codex, not a clear) the prompt rules.
+ * What the chosen session itself can take: direct input at all, then (Codex) the prompt rules, or for a
+ * clear whether the window can reopen (`clears`, asked only for a Codex clear).
  */
-public func sendLineAdmission(pid: String, dir: String, text: String, isClear: Bool) -> FfiSendRefusal?  {
+public func sendLineAdmission(pid: String, dir: String, text: String, isClear: Bool, clears: FfiCodexClears) -> FfiSendRefusal?  {
     return try!  FfiConverterOptionTypeFfiSendRefusal.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_tally_ffi_fn_func_send_line_admission(
         FfiConverterString.lower(pid),
         FfiConverterString.lower(dir),
         FfiConverterString.lower(text),
-        FfiConverterBool.lower(isClear),uniffiCallStatus
+        FfiConverterBool.lower(isClear),
+        FfiConverterTypeFfiCodexClears_lower(clears),uniffiCallStatus
     )
 })
 }
@@ -31733,6 +32309,29 @@ public func subagentActivityNewestWrite(transcript: String, since: Date) -> Date
 })
 }
 /**
+ * None when the scan panicked: a caller releasing a move on "no agent work was written" must read that as unknown.
+ */
+public func subagentActivityNewestWritesByClass(transcript: String, since: Date) -> FfiWritesByClass?  {
+    return try!  FfiConverterOptionTypeFfiWritesByClass.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_func_subagent_activity_newest_writes_by_class(
+        FfiConverterString.lower(transcript),
+        FfiConverterTimestamp.lower(since),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether every reading holds; a panic reads as no.
+ */
+public func subagentCensusReleasesMove(facts: FfiCensusOverride) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_func_subagent_census_releases_move(
+        FfiConverterTypeFfiCensusOverride_lower(facts),uniffiCallStatus
+    )
+})
+}
+/**
  * `tally attach` for a herdr Core window: Tally's own viewer, on this process's terminal, until the
  * user detaches or the stream ends. Blocks. Never starts a core.
  */
@@ -32551,6 +33150,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_tally_ffi_checksum_func_codex_progress_retained() != 30936) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_tally_ffi_checksum_func_codex_replay_with_session_model() != 45406) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_tally_ffi_checksum_func_codex_restart_args() != 22239) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -32881,10 +33483,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_tally_ffi_checksum_func_seen_mark() != 27506) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_tally_ffi_checksum_func_self_update_routine() != 60401) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_tally_ffi_checksum_func_self_update_routine_idle_seconds() != 25498) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_tally_ffi_checksum_func_send_codex_handoff_address() != 52876) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_func_send_control_session() != 38945) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_tally_ffi_checksum_func_send_control_session_from() != 45529) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_func_send_interrupt_gap() != 55197) {
@@ -32962,6 +33573,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_tally_ffi_checksum_func_send_native_write_refusal() != 65534) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_tally_ffi_checksum_func_send_clear_reopen_target() != 13395) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_tally_ffi_checksum_func_send_codex_prompt_problem() != 37559) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -32983,7 +33597,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_tally_ffi_checksum_func_send_input_expired() != 50086) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_tally_ffi_checksum_func_send_line_admission() != 4159) {
+    if (uniffi_tally_ffi_checksum_func_send_line_admission() != 2348) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_func_send_line_length_problem() != 8182) {
@@ -33221,6 +33835,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_func_subagent_activity_newest_write() != 30297) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_tally_ffi_checksum_func_subagent_activity_newest_writes_by_class() != 11664) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_tally_ffi_checksum_func_subagent_census_releases_move() != 63502) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_func_terminal_host_attach_herdr_core() != 4585) {

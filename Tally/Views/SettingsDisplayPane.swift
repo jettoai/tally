@@ -50,7 +50,16 @@ extension SettingsView {
     /// Keep the four previews and the selected style's controls in view together.
     private var pinnedSection: some View {
         PageSection(title: L("Pinned window"), icon: Image(systemName: "pin"), card: false) {
-            PinnedStylePicker(style: $settings.pinnedStyle, axis: $settings.pinnedAxis)
+            VStack(alignment: .leading, spacing: PageSkeleton.gutter) {
+                SettingsCard {
+                    // Same transition as the panel's pin button; the value is compared first because
+                    // SwiftUI may call `set` with the current value, and a bare toggle would flip it.
+                    SettingsToggleRow(title: L("Show pinned window"), icon: "pin",
+                                      isOn: Binding(get: { settings.isUsagePanelPinned },
+                                                    set: { if $0 != settings.isUsagePanelPinned { StatusItemController.togglePin() } }))
+                }
+                PinnedStylePicker(style: $settings.pinnedStyle, axis: $settings.pinnedAxis)
+            }
         }
     }
 

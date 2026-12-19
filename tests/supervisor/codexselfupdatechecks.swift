@@ -38,6 +38,25 @@ func runCodexSelfUpdateChecks() {
           argv(["-C", "/tmp/cu-work"], thread: thread, dir: "/tmp/cu-work")
             == head + ["-C", "/tmp/cu-work", "resume", thread] + override)
 
+    // THE MODEL AND EFFORT THE CONVERSATION IS ON NOW: a `/model` typed in the window is not in the vector.
+    func argvOn(_ args: [String], model: String?, effort: String?, upgraded: Bool = false) -> [String]? {
+        codexSelfUpdateArgv(home: home, args: args, thread: thread, spendReserve: false, bindingDirectory: nil,
+                            cwd: cwd, upgradedCodex: upgraded, model: model, effort: effort)
+    }
+    check("a model the launch did not name is appended after the resume",
+          argvOn(["-s", "read-only"], model: "gpt-5.4", effort: nil)
+            == head + ["-s", "read-only", "resume", thread, "-m", "gpt-5.4"] + override)
+    check("a window switched off its launch model resumes on the one it is on",
+          argvOn(["-m", "gpt-5.5"], model: "gpt-5.4", effort: "high")
+            == head + ["-m", "gpt-5.5", "resume", thread, "-m", "gpt-5.4", "-c", "model_reasoning_effort=high"] + override)
+    check("the launch model, said again, is not doubled",
+          argvOn(["-m", "gpt-5.4"], model: "gpt-5.4", effort: nil) == head + ["-m", "gpt-5.4", "resume", thread] + override)
+    check("an upgraded Codex's replay carries the model after its own update-check override",
+          argvOn(["-m", "x"], model: "gpt-5.4", effort: nil, upgraded: true)
+            == head + ["-m", "x", "resume", thread, "-c", "check_for_update_on_startup=false", "-m", "gpt-5.4"] + override)
+    check("a model that cannot be one command-line word is not replayed at all",
+          argvOn(["-m", "x"], model: "-bad", effort: nil) == nil && argvOn([], model: nil, effort: "two words") == nil)
+
     // THE LAUNCHER RE-APPLIES ITS DEFAULTS TO THE REPLAYED VECTOR: it must find them already said.
     for mode in ["plan", "acceptEdits", "bypass"] {
         let policy = LaunchPolicy(permissionMode: mode, model: "gpt-5.5", effort: "high")

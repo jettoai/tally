@@ -78,6 +78,9 @@ extension StatusReport {
         /// carries no `pid`, `messagingSocket` or `transcriptSessionID`, because there is no Claude
         /// Code under it until somebody presses Enter in its pane.
         var sleepingSince: Date?
+        /// When this supervisor last replaced its child (a handoff, reload, follow or self-update); absent when it
+        /// never has, and from a supervisor older than the file that records it.
+        var relaunchedAt: Date?
         /// WHY, IN THREE FIELDS, and they are here because `blocked` on its own was unanswerable
         /// from outside the process that decided it: six kinds of event produce that word, they are
         /// not alike (SessionState.swift's `UserWait`), and until 2026-08-15 telling them apart took

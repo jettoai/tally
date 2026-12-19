@@ -331,7 +331,7 @@ func runSessionSendChecks() {
               && sessionSupportedActions(pid: ownPid, dir: registry).isEmpty
               && sessionSupportedActions(pid: ownPid, dir: registry, codexClears: { true }).isEmpty)
     check("the line admission refuses an unbound legacy Codex window with the capability sentence",
-          sendLineAdmission(pid: ownPid, dir: registry.path, text: "hi", isClear: false)?.message.hasPrefix("This Codex window has no verified conversation yet") == true)
+          sendLineAdmission(pid: ownPid, dir: registry.path, text: "hi", isClear: false, clears: sessionCodexClearsProbe { false })?.message.hasPrefix("This Codex window has no verified conversation yet") == true)
     // A malformed or stale registration stays in the same fail-closed family. It cannot be
     // relabelled as Claude merely because the presence marker still belongs to a live process.
     try? Data("broken".utf8).write(to: registry.appendingPathComponent(ownPid + SessionMonitoring.suffix))

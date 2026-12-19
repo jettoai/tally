@@ -36,12 +36,15 @@ func runCodexSelfUpdateEvidenceChecks() {
         try JSONEncoder().encode(CodexSessionBinding(nonce: nonce, sessionID: thread, transcriptPath: transcript.path,
             model: nil, directory: work.path)).write(to: state.appendingPathComponent(owner + ".codex-binding"))
     }
+    // The rollout a turn leaves, without and with the `turn_context` Codex writes at the turn's start.
+    let rolloutHead = row("session_meta", ["id": thread, "session_id": thread, "source": "cli"], 1)
+        + row("event_msg", ["type": "task_started", "turn_id": turn], 2)
+    let rolloutTail = row("event_msg", ["type": "user_message", "message": "hello"], 3)
+        + row("event_msg", ["type": "task_complete", "turn_id": turn], 4)
+    let context = row("turn_context", ["model": "gpt-5.4", "effort": "high"], 2.5)
     do {
         for url in [day, work, state] { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
-        try (row("session_meta", ["id": thread, "session_id": thread, "source": "cli"], 1)
-            + row("event_msg", ["type": "task_started", "turn_id": turn], 2)
-            + row("event_msg", ["type": "user_message", "message": "hello"], 3)
-            + row("event_msg", ["type": "task_complete", "turn_id": turn], 4)).write(to: transcript, atomically: true, encoding: .utf8)
+        try (rolloutHead + rolloutTail).write(to: transcript, atomically: true, encoding: .utf8)
         try register(pid, processID: getpid(), nonce: nonce)
         try bind(pid, nonce: nonce)
     } catch { check("evidence fixture builds", false); return }
@@ -63,12 +66,26 @@ func runCodexSelfUpdateEvidenceChecks() {
             fallbackDirectory: nil, dir: state)
     }
 
+    // A turn ran since launch but no `turn_context` was read: which model the conversation is on is
+    // unknown, so a replay of the launch vector could reopen it on another. Asserted with the card the
+    // caller would have read as idle-ready, so only the Swift wiring can be what turns it down.
+    do {
+        let (bare, bareJudge) = read()
+        check("fixture: that window is otherwise idle and proven", bare.lastUserTurnAt != nil && !bare.hasTurnContext
+              && bare.verifiedRollout != nil && bare.rolloutCaughtUp)
+        check("turns ran but no model was read: not released", !evidence(bare, bareJudge, card: .idleReady).quiet)
+    }
+    do { try (rolloutHead + context + rolloutTail).write(to: transcript, atomically: true, encoding: .utf8) }
+    catch { check("rollout fixture rewrites", false); return }
+
     let (observer, judge) = read()
     check("fixture: the bound window's own judge reads it idle-ready", judge.observe(rolloutCaughtUp: observer.rolloutCaughtUp,
           permissionHookPending: false).card == .idleReady && observer.verifiedRollout != nil && observer.rolloutCaughtUp)
     let good = evidence(observer, judge)
     check("a bound window with no human input at all is released, carrying its thread and directory",
           good.quiet && good.thread == thread && good.directory == work.path)
+    check("and the model and effort the conversation is on now, for the replay to name",
+          good.model == "gpt-5.4" && good.effort == "high")
     check("an idle stretch that has not begun is not quiet", !evidence(observer, judge, idleSince: nil).quiet)
     check("an idle stretch shorter than the bar is not quiet", !evidence(observer, judge, idleSince: now.addingTimeInterval(-119)).quiet)
     check("a suspected draft holds a bound window", !evidence(observer, judge, draft: true).quiet)

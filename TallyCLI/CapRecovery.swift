@@ -52,7 +52,7 @@ struct PendingCapRecovery {
 /// disagree about what the session is still waiting for.
 func capCarriedAcrossRelaunch(_ pending: PendingCapRecovery?,
                               reason: String) -> PendingCapRecovery? {
-    ["reload", "self-update", herdrRecheckReason].contains(reason) ? pending : nil
+    ["reload", "self-update", selfUpdateRoutineReason, herdrRecheckReason].contains(reason) ? pending : nil
 }
 
 /// When the window this cap was hit on comes back, decided ONCE at the moment of the cap and then

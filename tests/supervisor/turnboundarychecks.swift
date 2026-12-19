@@ -564,4 +564,88 @@ func runTurnBoundaryChecks() {
               .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//")
                   && !$0.trimmingCharacters(in: .whitespaces).hasPrefix("///") }
               .filter { $0.contains("Date()") }.count == 1)
+    runCensusOverrideChecks()
+}
+
+// MARK: - 36e. A pin move released by an empty census (jettoai/tally#28)
+
+/// The reported shape: the turn is over, this child's census names nobody, and the only thing still
+/// moving under `subagents/` is a writer nobody has classified. By mtime alone that reads as dispatched
+/// work for ten minutes (`subagentsWriting`); the census is the roll call, so a typed pin goes ahead.
+private func runCensusOverrideChecks() {
+    let fixture = ForkFixture("census")
+    let state = fixture.dir.appendingPathComponent("state")
+    let launch = fixture.launchedAt
+    fixture.write("parent.jsonl", [fixture.plainTurn(own: "parent", at: 100)], born: -3600, wrote: 100)
+    var watcher = fixture.watcher(pinnedTo: "parent")
+    func put(_ rel: String, at offset: TimeInterval) {
+        let url = fixture.dir.appendingPathComponent("parent/subagents/\(rel)")
+        try! FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try! "{}".write(to: url, atomically: true, encoding: .utf8)
+        try! FileManager.default.setAttributes([.modificationDate: launch.addingTimeInterval(offset)], ofItemAtPath: url.path)
+    }
+    /// `rollCall` is when the Stop roll call was taken (default: the same moment the roster was written).
+    func census(_ pid: String, live: [String] = [], trusted: Bool = true, background: Int? = 0, at: TimeInterval = 111,
+                rollCall: TimeInterval? = nil) {
+        writeSessionAgents(SessionAgentsRecord(live: live, trusted: trusted, updatedAt: launch.addingTimeInterval(at),
+                                               background: background,
+                                               rollCallAt: launch.addingTimeInterval(rollCall ?? at)), pid: pid, dir: state)
+    }
+    func boundary(_ pid: String, at offset: TimeInterval = 110) {
+        writeSessionTurnEnd(SessionTurnEnd(at: launch.addingTimeInterval(offset), sessionID: "parent"), pid: pid, dir: state)
+    }
+    boundary("1")
+    census("1")
+    put("plugin-x/record.jsonl", at: 300)
+    check("the reported shape: by mtime alone the move is held for the writer nobody classified",
+          watcher.quietness(manualMoveIdleSeconds, moving: true) == .subagentsWriting)
+    check("an empty current census over a finished turn releases it, naming that writer",
+          watcher.censusReleasesMove(pid: "1", dir: state) == CensusRelease(otherWrite: "plugin-x/record.jsonl"))
+
+    // Each reading on its own, from the releasing fixture: one missing and the mtime reading stands.
+    boundary("2"); census("2", live: ["a1"])
+    check("a subagent the census still names holds the move", watcher.censusReleasesMove(pid: "2", dir: state) == nil)
+    boundary("3"); census("3", background: nil)
+    check("a census with no roll call holds it", watcher.censusReleasesMove(pid: "3", dir: state) == nil)
+    boundary("4"); census("4", trusted: false)
+    check("a count Claude Code does not vouch for holds it", watcher.censusReleasesMove(pid: "4", dir: state) == nil)
+    boundary("5"); census("5", at: -30)
+    check("a census from before this child holds it", watcher.censusReleasesMove(pid: "5", dir: state) == nil)
+    boundary("6"); census("6", at: 100)
+    check("a census that does not cover the boundary holds it", watcher.censusReleasesMove(pid: "6", dir: state) == nil)
+    census("7")
+    check("no turn-end report holds it", watcher.censusReleasesMove(pid: "7", dir: state) == nil)
+    check("no census at all holds it", watcher.censusReleasesMove(pid: "8", dir: state) == nil)
+    boundary("9", at: 90); census("9", at: 91)
+    check("a turn that has not ended since its last message holds it", watcher.censusReleasesMove(pid: "9", dir: state) == nil)
+
+    // The roster is rewritten by every subagent edge, so its own time proves nothing about the roll call (`rollCallAt`).
+    boundary("10"); census("10", at: 111, rollCall: 100)
+    check("a fresh roster with a stale roll call holds the move", watcher.censusReleasesMove(pid: "10", dir: state) == nil)
+    boundary("11")
+    let legacyRoster = #"{"live":[],"trusted":true,"updatedAt":"\#(ISO8601DateFormatter().string(from: launch.addingTimeInterval(111)))","background":0}"#
+    try! legacyRoster.write(to: sessionAgentsFile(pid: "11", dir: state), atomically: true, encoding: .utf8)
+    check("a legacy roster with no roll call timestamp reads, and holds the move",
+          readSessionAgents(pid: "11", dir: state)?.rollCallAt == nil && readSessionAgents(pid: "11", dir: state)?.background == 0
+              && watcher.censusReleasesMove(pid: "11", dir: state) == nil)
+    boundary("12"); census("12", at: 111, rollCall: 110)
+    check("a roll call in the boundary's own second releases the move",
+          watcher.censusReleasesMove(pid: "12", dir: state) == CensusRelease(otherWrite: "plugin-x/record.jsonl"))
+
+    put("agent-a1.jsonl", at: 305)
+    check("agent work written after the boundary holds it, whatever the census says",
+          watcher.censusReleasesMove(pid: "1", dir: state) == nil)
+    put("agent-a1.jsonl", at: 105)
+    check("…while the same file written before the boundary does not",
+          watcher.censusReleasesMove(pid: "1", dir: state) == CensusRelease(otherWrite: "plugin-x/record.jsonl"))
+
+    let line = censusOverrideLine(pid: "1", from: "AM", to: "FP", release: CensusRelease(otherWrite: "plugin-x/record.jsonl"),
+                                  now: Date(timeIntervalSince1970: 1_800_000_000))
+    check("the audit line says census-override=1 and which writer it was",
+          line == "2027-01-15T08:00:00Z pid=1 census-override=1 reason=switch AM->FP other-write=plugin-x/record.jsonl\n")
+    let switchSource = (try? String(contentsOfFile: "TallyCLI/SessionSwitch.swift", encoding: .utf8)) ?? ""
+    check("only the named pin asks, and it logs once, on the tick that plans the move",
+          switchSource.components(separatedBy: "censusReleasesMove(").count == 2
+              && switchSource.components(separatedBy: "censusOverrideLine(").count == 2
+              && switchSource.contains(".subagentsWriting"))
 }

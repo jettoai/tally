@@ -212,8 +212,8 @@ final class SettingsStore {
     /// `panelDensity` key an older build stored is simply never read again.
     var panelDensity: PanelDensity { .list }
 
-    /// How the pinned panel is drawn (see `PinnedStyle`) and which way a strip runs. Full by default,
-    /// so nobody's pinned panel changes until they pick a strip. Stored under `pinnedForm` and
+    /// How the pinned panel is drawn (see `PinnedStyle`) and which way a strip runs. A fresh install
+    /// starts on the edge strip; anyone already running keeps what they have. Stored under `pinnedForm` and
     /// `pinnedAxis`; the single `pinnedStyle` key older builds wrote is read once (see `init`) and
     /// then left alone, so a downgrade still finds the choice it understands.
     var pinnedStyle: PinnedStyle {
@@ -277,7 +277,19 @@ final class SettingsStore {
         // slow it down to 2/5/15.
         refreshIntervalMinutes = [1, 2, 5, 15].contains(interval) ? interval : 1
         languageOverride = AppLocale.override
-        isUsagePanelPinned = defaults.bool(forKey: "isUsagePanelPinned")
+        // Read before anything below writes `pinnedForm`, and before AppDelegate's `recordLaunch()`.
+        let storedForm = defaults.string(forKey: "pinnedForm")
+        let legacyForm = defaults.string(forKey: "pinnedStyle")
+        let hadLaunched = LaunchAtLoginDefault.hasLaunchedBefore()
+        let fresh = PinnedStyle.isFreshInstall(form: storedForm, legacy: legacyForm, hasLaunchedBefore: hadLaunched)
+        // `bool(forKey:)` for a present key keeps parsing a `-isUsagePanelPinned YES` launch argument (a string).
+        let initialPin = PinnedStyle.initialPin(
+            stored: defaults.object(forKey: "isUsagePanelPinned") == nil ? nil : defaults.bool(forKey: "isUsagePanelPinned"),
+            freshInstall: fresh)
+        isUsagePanelPinned = initialPin
+        // Property observers do not run in init: store it once, or a fresh install's second launch (now
+        // "launched before", key still absent) would read false and drop the strip.
+        defaults.set(initialPin, forKey: "isUsagePanelPinned")
         showFleetGauge = defaults.object(forKey: "showFleetGauge") as? Bool ?? true
         showAdvisor = defaults.object(forKey: "showAdvisor") as? Bool ?? true
         // Anything that is not one of the offered windows reads as the default (the full lookback),
@@ -294,9 +306,10 @@ final class SettingsStore {
         defaults.set(hostAlerts, forKey: HostHealthLogic.alertEnabledKey)
         collapsedProviders = Set(defaults.stringArray(forKey: "collapsedProviders") ?? [])
         statuslineFullQuota = defaults.bool(forKey: "statuslineFullQuota")
-        let pin = PinnedStyle.resolve(form: defaults.string(forKey: "pinnedForm"),
+        let pin = PinnedStyle.resolve(form: storedForm,
                                       axis: defaults.string(forKey: "pinnedAxis"),
-                                      legacy: defaults.string(forKey: "pinnedStyle"))
+                                      legacy: legacyForm,
+                                      hasLaunchedBefore: hadLaunched)
         pinnedStyle = pin.0
         pinnedAxis = pin.1
         // Property observers do not run in init: write the migrated choice once so the next launch reads the new keys.

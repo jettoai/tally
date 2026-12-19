@@ -51,7 +51,7 @@ _ty() {
       if (( CURRENT == 3 )); then
         compadd list check test
       elif [[ $words[3] == test ]] && (( CURRENT == 4 )); then
-        compadd wait.opened wait.updated wait.resolved session.ended account.low session.relaunched account.switched provider.exhausted
+        compadd wait.opened wait.updated wait.resolved session.ended account.low session.relaunched account.switched session.relaunch-refused provider.exhausted
       else
         _arguments '--run[execute matching local scripts]' '--provider[sample provider]:provider:(claude codex)'
       fi ;;

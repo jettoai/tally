@@ -60,7 +60,7 @@ import Foundation
 /// In memory and per CHILD, like the window repick's arm and the keyboard history beside it: a
 /// relaunch replaces the conversation, and a boundary recorded against the old one describes a turn
 /// that ended in another process (`turnEndStillStands` refuses it anyway, on the same dimension).
-struct TurnBoundaryState: Equatable {
+struct TurnBoundaryState: Codable, Equatable {
     /// The boundary this station has already decided about, by the instant the hook stamped on it.
     /// Compared rather than counted: two boundaries are the same boundary when they carry the same
     /// instant, and `SessionTurnEnd.at` is written from the event rather than from a file's mtime,

@@ -13,7 +13,7 @@ import Foundation
 
 /// What the supervisor remembers about the moves its user has asked for by hand. Held across
 /// relaunches, like the recovery fuse and the quarantine.
-struct ManualMoveState {
+struct ManualMoveState: Codable {
     /// This session's address: the supervisor's own pid, the same key the request file is named for.
     let sessionKey: String
     /// The newest switch stamp this supervisor has served.
@@ -57,6 +57,50 @@ struct ManualMoveState {
     /// While a handoff request has no account to go to, when to look at the fleet again, so the wait
     /// does not decode the snapshot every 2s tick.
     var handoffRetryAt: Date?
+
+    private enum CodingKeys: String, CodingKey {
+        case sessionKey, servedEpoch, sessionPin, overriddenPin, waiting, cancelled, cancelledAt
+        case freshStart, freshStartAt, handoffEpoch, handoffAccountID, handoffRetryAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        sessionKey = try values.decode(String.self, forKey: .sessionKey)
+        servedEpoch = try values.decode(Int.self, forKey: .servedEpoch)
+        sessionPin = try values.decodeIfPresent(String.self, forKey: .sessionPin)
+        overriddenPin = try values.decodeIfPresent(String.self, forKey: .overriddenPin)
+        waiting = try values.decodeIfPresent(PendingBadge.self, forKey: .waiting)
+        cancelled = try values.decodeIfPresent(PendingBadge.self, forKey: .cancelled)
+        cancelledAt = try values.decodeIfPresent(Date.self, forKey: .cancelledAt)
+        freshStart = try values.decodeIfPresent(PendingBadge.self, forKey: .freshStart)
+        freshStartAt = try values.decodeIfPresent(Date.self, forKey: .freshStartAt)
+        let epoch = try values.decodeIfPresent(Int.self, forKey: .handoffEpoch)
+        let account = try values.decodeIfPresent(String.self, forKey: .handoffAccountID)
+        switch (epoch, account) {
+        case let (.some(epoch), .some(account)): handoffBound = (epoch, account)
+        case (.none, .none): handoffBound = nil
+        default:
+            throw DecodingError.dataCorruptedError(forKey: .handoffAccountID, in: values,
+                                                    debugDescription: "Incomplete handoff identity")
+        }
+        handoffRetryAt = try values.decodeIfPresent(Date.self, forKey: .handoffRetryAt)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(sessionKey, forKey: .sessionKey)
+        try values.encode(servedEpoch, forKey: .servedEpoch)
+        try values.encodeIfPresent(sessionPin, forKey: .sessionPin)
+        try values.encodeIfPresent(overriddenPin, forKey: .overriddenPin)
+        try values.encodeIfPresent(waiting, forKey: .waiting)
+        try values.encodeIfPresent(cancelled, forKey: .cancelled)
+        try values.encodeIfPresent(cancelledAt, forKey: .cancelledAt)
+        try values.encodeIfPresent(freshStart, forKey: .freshStart)
+        try values.encodeIfPresent(freshStartAt, forKey: .freshStartAt)
+        try values.encodeIfPresent(handoffBound?.epoch, forKey: .handoffEpoch)
+        try values.encodeIfPresent(handoffBound?.accountID, forKey: .handoffAccountID)
+        try values.encodeIfPresent(handoffRetryAt, forKey: .handoffRetryAt)
+    }
 
     /// The one badge the status line gets from this session's manual moves: a live wait outranks
     /// old news, because it is the thing that is still true.

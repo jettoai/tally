@@ -2,6 +2,49 @@
   "held": [],
   "releases": [
     {
+      "at": "2026-12-19T20:58:01+08:00",
+      "atPrecision": "time",
+      "highlights": {
+        "使用者": [],
+        "平台營運": []
+      },
+      "items": [
+        {
+          "audience": "使用者",
+          "decision": "收進內部",
+          "id": "rn-live-pty-rust",
+          "impact": "純內部",
+          "kind": "改善",
+          "reason": "Port the terminal upgrade regression test to the Rust PTY harness.",
+          "rev": "1993377e50029d",
+          "source": "rn-live-pty-rust"
+        },
+        {
+          "audience": "使用者",
+          "basis": "Open windows kept running an older Tally supervisor until their next restart.",
+          "decision": "列出",
+          "id": "rn-live-supervisor",
+          "impact": "操作改善",
+          "kind": "改善",
+          "rejudge": [],
+          "rev": "105f209b14fdec",
+          "source": "rn-live-supervisor",
+          "title": "New windows can pick up compatible Tally updates while your agent and background jobs keep running. Existing windows gain this ability the next time you open them."
+        },
+        {
+          "audience": "使用者",
+          "decision": "收進內部",
+          "id": "rn-release-0-85-154",
+          "impact": "純內部",
+          "kind": "改善",
+          "reason": "Version and build number bump for this release.",
+          "rev": "102ed2d6a5e1c7",
+          "source": "rn-release-0-85-154"
+        }
+      ],
+      "version": "0.85.154"
+    },
+    {
       "at": "2026-12-19T18:11:27+08:00",
       "atPrecision": "time",
       "highlights": {

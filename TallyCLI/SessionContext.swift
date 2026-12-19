@@ -251,7 +251,7 @@ let sessionContextWriteDelta = 1_000
 /// account under it has). The value published is always an exact reading, never a rounded one; what
 /// the delta buys is that a reading lags by less than a thousand tokens instead of costing a write
 /// every few seconds.
-struct SessionContextWriter {
+struct SessionContextWriter: Codable {
     private var current: SupervisedSession?
 
     /// Republish the same conversation under the account a relaunch has just moved it to, without

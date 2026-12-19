@@ -212,3 +212,30 @@ pub fn claude_current_read(dir: String, supervisor_pid: u32) -> FfiCurrent {
         Projection::Verified { id, path, .. } => FfiCurrent::Verified { id, path },
     }
 }
+
+/// Local state and the borrowed listener descriptor for a hot exec. The descriptor belongs
+/// to the original identity until exec; a failed exec must call thawLive().
+#[derive(uniffi::Record)]
+pub struct FfiClaudeLiveSnapshot {
+    pub bytes: Vec<u8>,
+    pub fd: i32,
+}
+
+#[uniffi::export]
+impl FfiLaunchIdentity {
+    pub fn freeze_live(&self) -> Option<FfiClaudeLiveSnapshot> {
+        self.inner.freeze_live().ok().map(|(bytes, fd)| FfiClaudeLiveSnapshot { bytes, fd })
+    }
+    pub fn thaw_live(&self) -> bool { self.inner.thaw_live() }
+}
+
+#[uniffi::export]
+pub fn claude_launch_validate_live(bytes: Vec<u8>) -> bool {
+    LaunchIdentity::validate_live(&bytes)
+}
+
+#[uniffi::export]
+pub fn claude_launch_restore_live(bytes: Vec<u8>, fd: i32) -> Option<Arc<FfiLaunchIdentity>> {
+    // SAFETY: the core duplicates the supplied descriptor and checks the supervisor stamp.
+    unsafe { LaunchIdentity::restore_live(&bytes, fd) }.ok().map(|inner| Arc::new(FfiLaunchIdentity { inner }))
+}

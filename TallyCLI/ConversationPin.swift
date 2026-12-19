@@ -239,7 +239,7 @@ func lastRanChoice(provider: Provider, conversation: String?, cwd: String, highe
 
 /// Keeps the record of the conversation a supervisor's child is writing, writing only when the
 /// evidence is new: the same child on the same account re-announcing itself every tick costs nothing.
-struct LastRanWriter {
+struct LastRanWriter: Codable {
     private var done: String?
 
     mutating func sync(provider: String, conversation: String?, account: Snapshot.Account, child: ProcessStamp?,

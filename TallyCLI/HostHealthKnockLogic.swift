@@ -14,7 +14,7 @@ import Foundation
 /// ordinary tick costs one `stat` and no decode; `announced` is the feature itself: it is the
 /// instant of the alarm this conversation has already heard about, so a report rewritten every
 /// minute for an hour produces one sentence.
-struct HostHealthKnockState: Equatable {
+struct HostHealthKnockState: Codable, Equatable {
     /// The modification time the cached report was decoded from.
     var seenAt: Date?
     /// The report as it stood then, and nil when there was nothing readable there.

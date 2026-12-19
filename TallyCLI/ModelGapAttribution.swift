@@ -17,11 +17,11 @@ import Foundation
 
 /// Where the declared model came from. The declaration never reads the arguments of the current
 /// child: those are what we executed, which a fallback profile or a safeguard restore rewrites.
-enum DeclarationSource: String, Equatable {
+enum DeclarationSource: String, Equatable, Codable {
     case pin, typed, project, app
 }
 
-enum GapCause: Equatable {
+enum GapCause: Codable, Equatable {
     /// Observed agrees with declared, or nothing has been observed since the child was spawned.
     case none
     /// A `/model` WE typed is in flight, or its record is in and its answer has not settled.
@@ -138,7 +138,7 @@ let modelGapOwnRecordWindow: TimeInterval = 300
 /// `servedCommandAt` has ONE writer, this struct (`consumeCommand`, `claimOwnCommand`,
 /// `observeOverloadRevert`): the adoption of a person's `/model` and the claim of our own both spend
 /// the same stamp, and two writers in two files is how the 6aad49a4 case got through.
-struct ModelGapLedger: Equatable {
+struct ModelGapLedger: Codable, Equatable {
     /// The newest `/model` record somebody has acted on (or we claimed as ours). Read by the adoption
     /// as `SessionModelState.servedModelCommandAt`; written here and nowhere else.
     private(set) var servedCommandAt: Date?
@@ -166,7 +166,7 @@ struct ModelGapLedger: Equatable {
     private(set) var baseline: Baseline?  // what was declared when the current child started
     private(set) var lastLogged: String?  // the cause key last written to the log
 
-    struct Rewrite: Equatable {
+    struct Rewrite: Codable, Equatable {
         let reason: String
         let model: String
         let at: Date
@@ -177,7 +177,7 @@ struct ModelGapLedger: Equatable {
     /// A ledger resumed across a self-update exec starts from the rewrite the old image held.
     init(rewrite: Rewrite? = nil) { self.rewrite = rewrite }
 
-    struct Baseline: Equatable {
+    struct Baseline: Codable, Equatable {
         let spawnedAt: Date
         let model: String?
     }

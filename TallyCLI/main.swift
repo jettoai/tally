@@ -272,7 +272,7 @@ if entryArgs.first == "help" {
     warn("Unknown help topic. See 'tally help'.")
     exit(2)
 }
-if let word = entryArgs.first,
+if let word = entryArgs.first, !liveUpgradeCommand(entryArgs),
    !cliHelpEntries.contains(where: { $0.path.first == word }),
    !cliHelpExempt.contains(where: { $0.path.first == word }),
    !OverlayCLI.commands.contains(word),
@@ -299,6 +299,8 @@ wireClearanceSessionCounter()
 snapshotAppRunning = bundledAppRunning
 wireLoginClaimCheck()
 wireRemovedHomesCheck()
+prepareLiveUpgrade()
+if liveUpgradeCommand(entryArgs) { runLiveUpgrade(entryArgs) }
 // Share "which repository is this directory" answers with the next `tally` process for a few
 // seconds (GitRepoRoot.swift, `GitFactsCache`): pollers start one process per call.
 gitFactsCache.diskFile = FileManager.default.homeDirectoryForCurrentUser

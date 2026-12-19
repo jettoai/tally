@@ -19,7 +19,7 @@ pub const BACKGROUND_UNKNOWN: &str = "Codex background activity is unknown.";
 pub const SIGN_IN: &str = "Codex sign-in required.";
 
 /// Which child process the evidence is for; compared whole.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ChildStamp {
     pub pid: u32,
     pub start: Option<String>,
@@ -52,7 +52,7 @@ pub struct Verdict {
 
 /// One approval dialog Codex reported on its root record (0.177.3 sends no id for it). `since_ms` is
 /// when it was first heard; `open: false` is the same dialog closing (same ordinal, same `since_ms`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Approval {
     pub ordinal: u32,
     pub since_ms: i64,
@@ -68,7 +68,7 @@ pub struct Approvals {
     pub closed_ms: Option<i64>,
 }
 
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 pub struct Window {
     approval: Option<Approval>,
     approval_edges: Vec<Approval>,
@@ -91,6 +91,8 @@ pub struct Window {
 }
 
 impl Window {
+    pub fn snapshot_ready(&self) -> bool { self.rollout.snapshot_ready() }
+
     pub fn new(since: f64) -> Self {
         Self { since, rollout: Rollout::new(since), ..Self::default() }
     }

@@ -78,7 +78,7 @@ enum ScreenVerdict: Equatable {
 }
 
 /// What one child's readings have added up to.
-struct ScreenMenuEpisode {
+struct ScreenMenuEpisode: Codable {
     /// When the menu now on record was first seen.
     var since: Date?
     /// The first reading without it, while `since` stands.

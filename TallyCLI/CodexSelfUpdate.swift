@@ -19,10 +19,11 @@ struct CodexSelfUpdateLaunch: Equatable {
 }
 
 /// This window's self-update bookkeeping, kept across ticks.
-struct CodexSelfUpdateState {
+struct CodexSelfUpdateState: Codable {
     /// The Codex executable this window was started from, watched for a replacement (claude-state
     /// `codex::image_watch`); nil for a window outside the cask layout, which is never reopened for it.
-    var image: CodexImageWatch?
+    var image: CodexImageWatch? = nil
+    private enum CodingKeys: String, CodingKey { case attempted, pacer, nextAt, idleSince, routineLogged, routineStation }
     /// The target a previous image's exec was aiming for, consumed from the environment so it does not
     /// reach the Codex child: the same "already tried this exact build" rule the Claude loop has.
     var attempted: String? = consumeSelfUpdateAttempt()
@@ -36,6 +37,9 @@ struct CodexSelfUpdateState {
     /// What this window does with a routine update now: off when the settings say so or this is the PM
     /// window (cwd `~/.claude`, kept out unless `excludePM` is off); an unclassifiable cwd is kept out.
     mutating func routineMode(cwd: String, now: Date) -> CodexRoutineMode {
+        // A live-capable supervisor never falls back to terminating its
+        // child for a Tally update. Codex's own image watch is independent.
+        guard residentUpgradeProtocol == nil else { return .off }
         let settings = routineStation.current(now: now)
         guard settings.routine, !settings.excludePM || idleSleepIsPMWindow(cwd: cwd) == .clear else { return .off }
         return settings.shadow ? .shadow : .live

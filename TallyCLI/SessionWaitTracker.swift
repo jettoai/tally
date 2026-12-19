@@ -10,7 +10,7 @@ import Foundation
 /// replaced already believed was standing rather than start blind. `CodexWaitTracker`
 /// (CodexWaitEvents.swift) is this struct's sibling on the Codex side; the two diverge only in this
 /// one's file seed, which Codex does not need (plan §9 blind spot 11).
-struct SessionWaitTracker {
+struct SessionWaitTracker: Codable {
     private var identity: SessionWaitIdentity
     /// What the last tick published as standing, or nil. The `previous` side of every reconcile.
     private var open: SessionWaitRequest?

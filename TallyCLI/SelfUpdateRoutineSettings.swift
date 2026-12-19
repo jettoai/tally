@@ -8,7 +8,7 @@ let selfUpdateRoutineReason = "self-update-routine"
 let selfUpdateSettingsFile = FileManager.default.homeDirectoryForCurrentUser
     .appendingPathComponent(".tally/self-update.json")
 
-struct SelfUpdateRoutineSettings: Equatable {
+struct SelfUpdateRoutineSettings: Codable, Equatable {
     var routine = true
     var shadow = true
     var excludePM = true
@@ -52,7 +52,7 @@ func selfUpdateRoutineLine(pid: String, event: String, target: String, reason: S
 
 /// One supervisor's routine station: the settings read at most once a minute, a look at most every
 /// ten seconds, and the last line written so a wait is one line rather than one per look.
-struct SelfUpdateRoutineStation {
+struct SelfUpdateRoutineStation: Codable {
     private var settings = SelfUpdateRoutineSettings()
     private var settingsAt = Date.distantPast
     private var lookAt = Date.distantPast

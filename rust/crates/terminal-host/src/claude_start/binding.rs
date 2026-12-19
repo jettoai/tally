@@ -8,11 +8,12 @@
 //! says where it is. Nothing is settled by which report arrived last, by a time, or by preferring one
 //! channel: the order of reports of the SAME channel only decides which of them is old.
 
+use serde::{Deserialize, Serialize};
 use super::transcript::FileState;
 
 pub type Ident = (u64, u64);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Source {
     Startup,
     Resume,
@@ -35,7 +36,7 @@ impl Source {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Evidence {
     SessionStart,
     Statusline,
@@ -51,7 +52,7 @@ impl Evidence {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HoldReason {
     /// The window moved (or may have) and the new conversation is not verified yet.
     Transition,
@@ -80,7 +81,7 @@ impl HoldReason {
 }
 
 /// A conversation a channel names: its file, and the file's identity once it is verified.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Claim {
     pub id: String,
     pub path: String,
@@ -105,7 +106,7 @@ fn clash(a: &Claim, b: &Claim) -> bool {
     a.id != b.id || a.path != b.path || (a.ident.is_some() && b.ident.is_some() && a.ident != b.ident)
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Bound {
     pub id: String,
     pub path: String,
@@ -136,7 +137,7 @@ pub enum Adoption {
     Bind { id: String, path: String, evidence: Evidence, revision: u64 },
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 enum View {
     #[default]
     Nothing,
@@ -144,7 +145,7 @@ enum View {
     Bound(String, Ident),
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct Binding {
     revision: u64,
     last_seq: Option<u64>,

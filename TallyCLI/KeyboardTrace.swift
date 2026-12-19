@@ -24,7 +24,7 @@ func traceTimestamp(_ date: Date) -> String {
     return f.string(from: date)
 }
 
-struct KeyboardTrace {
+struct KeyboardTrace: Codable {
     private(set) var lines: [String] = []
     /// The reload epoch the last header was written for.
     private var headerEpoch: Int?

@@ -18,7 +18,7 @@ import Foundation
 /// first two name their window; the third names a model instead, which is why `model` is the
 /// fallback rather than a phrase of its own. 2.1.332 renamed the first to "You've hit your 5-hour
 /// limit · resets …" (read off its binary; no live sample yet), so both spellings name `session`.
-enum CapScope: String, Equatable {
+enum CapScope: String, Equatable, Codable {
     case session
     case weekly
     case model

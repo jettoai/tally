@@ -227,7 +227,7 @@ func droughtAuditLine(sessionID: String?, pid: String, account: String, window: 
 /// In memory and per SESSION rather than per child, like the knock's arm beside it: a relaunch does
 /// not change what the fleet says, and a relaunch that MOVES accounts re-keys this by the account
 /// rather than by the cycle (see `observe`).
-struct DroughtWatch {
+struct DroughtWatch: Codable {
     /// The account the session is SITTING ON, which is what the audit fields below are about. A move
     /// makes all of them meaningless at once, which is why they are re-taken rather than aged out
     /// when it changes.

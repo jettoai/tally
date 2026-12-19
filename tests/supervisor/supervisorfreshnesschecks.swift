@@ -221,6 +221,50 @@ func runSupervisorFreshnessChecks() {
     check("the child's stamp outranks the record's field when they disagree",
           badge(stamp: "0.64.2", published: "0.64.3") == "0.64.2")
 
+    // The child has no reason to refresh its environment on a live upgrade.
+    let thisPID = String(getpid())
+    let generation = SessionMonitoring.generation(getpid())!
+    var live = stamped
+    live.liveUpgradeStart = generation
+    live.supervisorVersion = "0.85.155"
+    let env = ["TALLY_SUPERVISOR_VERSION": "0.85.154", "TALLY_SUPERVISOR_PID": thisPID,
+               "TALLY_SUPERVISOR_STARTED_AT": String(generation)]
+    func boardVersion(_ snapshot: SessionStateRecord) -> String? {
+        SessionRosterStore.SessionRow(id: thisPID, record: snapshot,
+                                      childSupervisorVersion: "0.85.154").supervisorVersion
+    }
+    check("a verified handoff takes precedence over the child's original stamp",
+          writeSessionState(live, pid: thisPID, dir: dir) && boardVersion(live) == "0.85.155"
+          && currentSupervisorVersion(environment: env, dir: dir) == "0.85.155")
+    live.liveUpgradeStart = generation - 1
+    check("a reused supervisor pid cannot claim another window's update",
+          writeSessionState(live, pid: thisPID, dir: dir) && boardVersion(live) == "0.85.154"
+          && currentSupervisorVersion(environment: env, dir: dir) == "0.85.154")
+
+    var watch = TranscriptWatcher(projectDir: dir, since: t0, isForeign: { _ in true })
+    watch.file = dir.appendingPathComponent("fixture.jsonl")
+    watch.offset = 8193
+    watch.liveWork.tasks.insert("pending")
+    watch.liveWork.crons.updateValue(nil, forKey: "ongoing")
+    watch.lastLimitReset = (.grants(.count(.kind(.weekly, 1), expiry: t0, spent: false)), t0)
+    watch.pendingConfirmation = ("test", t0, TurnRoot(at: t0, seq: 17))
+    watch.modelConfirmation = ("earlier", t0)
+    let saved = try! JSONEncoder().encode(watch)
+    let restored = try! JSONDecoder().decode(TranscriptWatcher.self, from: saved)
+    check("the live checkpoint preserves cursor, ongoing work, reset and model evidence",
+          restored.offset == 8193 && restored.file == watch.file && restored.liveWork == watch.liveWork
+          && restored.lastLimitReset?.outcome == watch.lastLimitReset?.outcome
+          && restored.pendingConfirmation?.root.seq == 17 && restored.modelConfirmation?.model == "earlier")
+
+    do {
+        let savedProtocol = residentUpgradeProtocol
+        defer { residentUpgradeProtocol = savedProtocol }
+        residentUpgradeProtocol = 1
+        var update = CodexSelfUpdateState()
+        check("a live-capable Codex supervisor disables the legacy restart path",
+              update.routineMode(cwd: "/tmp", now: Date()) == .off)
+    }
+
     // MARK: the wiring, off the source
 
     let loop = supervisorAllFiles()

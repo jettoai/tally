@@ -10,7 +10,7 @@ import Foundation
 /// forever (esgnote, 2026-07-24). It is cleared only when the session actually recovers: it hands
 /// off, or a real assistant turn appears on the main chain after the cap (the account's window
 /// refilled, or the user waited the cooldown out).
-struct PendingCapRecovery {
+struct PendingCapRecovery: Codable {
     let cappedAccountID: String
     /// When the cap was noticed. A main-chain assistant event newer than this clears the pending
     /// state (the session came back on its own).

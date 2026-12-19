@@ -11,14 +11,14 @@
 /// Longest OSC body kept. A longer one is dropped whole (Codex's longest report is ~70 bytes).
 const MAX_BODY: usize = 256;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Kind {
     Permission,
     Question,
     Auth,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Status {
     Idle,
     Working,
@@ -35,7 +35,7 @@ pub enum Report {
     Clear { id: Option<String> },
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Mode {
     Ground,
     Esc,
@@ -51,6 +51,7 @@ enum Mode {
     OverflowEsc,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct OscParser {
     mode: Mode,
     body: Vec<u8>,

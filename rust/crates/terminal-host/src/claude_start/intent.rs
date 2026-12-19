@@ -4,6 +4,7 @@
 //! The answer is asked again right before anything is touched, and it never says "go" for a plan made
 //! against a conversation the window is no longer in.
 
+use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Request,
@@ -73,12 +74,12 @@ pub fn judge(i: &Intent, w: &World) -> Verdict {
 /// about whatever the window turns out to be in. (Plan 6.1: a request made for X is never applied to the Y the
 /// window cleared into.) Each slot (switch, model) is tracked by the epoch of the request on file, so a
 /// request that replaced the one noted is a new request with its own conversation.
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct Asked {
     slots: [Slot; 2],
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 struct Slot {
     /// The epoch of the request noted last (None: nothing on file).
     epoch: Option<u64>,
@@ -89,7 +90,7 @@ struct Slot {
 /// What a change of conversation takes away. A request is named by its slot's epoch, never by "the one on
 /// file": the caller removes a slot only while it still holds that epoch, because a request written after the
 /// last look is not the one that was judged (it is looked at on the next note).
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Voided {
     /// The epoch of the switch request to remove.
     pub switch: Option<u64>,

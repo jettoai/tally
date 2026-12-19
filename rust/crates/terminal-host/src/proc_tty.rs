@@ -1,6 +1,31 @@
 //! What the kernel says about a process: its controlling terminal and its parent. Used to show that
 //! a herdr terminal's program runs on the same terminal device as the supervisor that claims it.
 
+/// An unreaped child still belongs to this supervisor and its PID cannot be
+/// reused. Leave its exit status for the normal reaper after exec.
+#[cfg(target_os = "macos")]
+pub fn pending_child_exit(pid: u32) -> bool {
+    if pid <= 1 || pid > i32::MAX as u32 {
+        return false;
+    }
+    loop {
+        // SAFETY: info has the native layout. WNOWAIT only observes the exit.
+        let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+        let options = libc::WNOHANG | libc::WEXITED | libc::WNOWAIT;
+        if unsafe { libc::waitid(libc::P_PID, pid, &mut info, options) } == 0 {
+            return info.si_pid == pid as i32;
+        }
+        if std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
+            return false;
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn pending_child_exit(_: u32) -> bool {
+    false
+}
+
 /// `/dev/ttysNNN` of the terminal `pid` is attached to, None when it has none or does not exist.
 #[cfg(target_os = "macos")]
 pub fn controlling_tty(pid: u32) -> Option<String> {

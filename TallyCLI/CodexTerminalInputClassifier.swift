@@ -16,7 +16,7 @@ private let codexControlStringIntroducers = Array("]P_^X".utf8)
 
 /// Splits what arrives from the outer terminal into keyboard edits and the terminal's own replies.
 /// It is a value of its own so the grammar can be exercised without owning a PTY.
-struct CodexTerminalInputClassifier {
+struct CodexTerminalInputClassifier: Codable {
     private var carry: [UInt8] = []
     private var pasting = false
     /// A Return is only a candidate submission. The supervisor still needs a native

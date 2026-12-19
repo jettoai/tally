@@ -23,6 +23,17 @@ final class CodexWindowJudge: @unchecked Sendable {
         freshLaunch = codexLaunchStartsNewConversation(args)
     }
 
+    /// The Rust snapshot contains the incremental OSC and rollout parsers and their queued approvals.
+    func liveSnapshot() -> Data? { window.liveSnapshot() }
+
+    init?(liveSnapshot: Data, childPid: Int32, childStart: Int64?, args: [String]) {
+        guard let restored = codexWindowRestoreLive(data: liveSnapshot) else { return nil }
+        window = restored
+        self.childPid = UInt32(truncatingIfNeeded: childPid)
+        self.childStart = childStart.map(String.init)
+        freshLaunch = codexLaunchStartsNewConversation(args)
+    }
+
     /// Hand the rollout's newly ended root turns to the window's ledger (`<pid>.turn-progress-v1`,
     /// read by `tally session list --json`). Every judgement is Rust's; this passes the observer's facts.
     func commitTurnEnds(observer: CodexSessionObserver?, supervisor: pid_t, stateDir: URL) {

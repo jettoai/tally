@@ -23,7 +23,7 @@ let codexQuestionSummary = "Codex request_user_input call is open"
 /// Same rule for a launch stuck before its prompt: the screen's own title follows, nothing more.
 let codexStartupSummaryPrefix = "Codex has not reached its prompt: "
 
-struct CodexWaitTracker {
+struct CodexWaitTracker: Codable {
     private(set) var identity: SessionWaitIdentity
     /// What the last tick published as standing, or nil. The `previous` side of every reconcile.
     private(set) var open: SessionWaitRequest?

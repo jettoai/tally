@@ -20,7 +20,7 @@ let wallForecastLookback: TimeInterval = 15 * 60
 let wallForecastMinSpan: TimeInterval = 5 * 60
 
 /// One reading of one (account, window): remaining percent at a moment.
-struct BurnSample: Equatable { let at: Date; let remaining: Double }
+struct BurnSample: Codable, Equatable { let at: Date; let remaining: Double }
 
 /// Slope in percent per minute over the lookback, or nil when it cannot be read (fewer than two
 /// samples, fewer than `minSpan` between them, or no fall). nil is "no forecast", which never moves anything.
@@ -99,7 +99,7 @@ func loadBurnSamples(file: URL = FileManager.default.homeDirectoryForCurrentUser
 
 /// The supervisor's copy of the history tail, re-read at most once a minute and only when a
 /// forecast is actually asked for.
-struct BurnSampleCache {
+struct BurnSampleCache: Codable {
     private var samples: [String: [BurnSample]] = [:]
     private var readAt: Date?
 

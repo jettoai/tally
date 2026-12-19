@@ -147,7 +147,7 @@ func clearModelRequest(sessionKey: String, dir: URL = modelRequestDir) {
 /// followed by every session at once. This is the missing third scope - "run THIS conversation on
 /// that pair, and keep doing it" - and it outranks the project profile and the fleet default for as
 /// long as the session lasts, exactly as a `tally switch` pin outranks them on the account axis.
-struct SessionModelState {
+struct SessionModelState: Codable {
     /// This session's address: the supervisor's own pid, the key the request file is named for.
     let sessionKey: String
     /// The newest request stamp this supervisor has served.

@@ -13,3 +13,5 @@ pub mod hook_entry;
 
 #[cfg(target_os = "macos")]
 pub mod codex_update;
+#[cfg(target_os = "macos")]
+pub mod live_upgrade;

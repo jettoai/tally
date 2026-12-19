@@ -23,7 +23,7 @@ const BACKGROUND_CALLS: &[&str] = &["spawn_agent"];
 /// directly, and `exec` (code mode, where the tool runs inside a script).
 const EXEC_CALLS: &[&str] = &["exec_command", "exec"];
 
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 pub struct Rollout {
     since: f64,
     pending: Vec<u8>,
@@ -52,11 +52,12 @@ pub struct Rollout {
     init_prompt: Option<String>,
     init_turns: BTreeSet<String>,
     /// Ends of root turns not yet handed out by `root_turn_ends`.
+    #[serde(skip)]
     ends: Vec<RawEnd>,
 }
 
 /// One subagent the rollout's `SubAgentActivity` records say is running.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AgentEdge {
     pub thread_id: String,
     /// The turn of this rollout the agent was started in.
@@ -73,6 +74,8 @@ struct RawEnd {
 }
 
 impl Rollout {
+    pub fn snapshot_ready(&self) -> bool { self.ends.is_empty() }
+
     /// `since`: epoch seconds this launch began; older turn records are ignored.
     pub fn new(since: f64) -> Self {
         Self { since, ..Self::default() }

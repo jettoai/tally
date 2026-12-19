@@ -12,7 +12,7 @@ private struct CodexSessionContext: Codable, Equatable {
     var updatedAt: Date
 }
 
-struct CodexSessionContextWriter {
+struct CodexSessionContextWriter: Codable {
     private var current: CodexSessionContext?
 
     mutating func sync(accountID: String, launchModel: String?, launchEffort: String?,

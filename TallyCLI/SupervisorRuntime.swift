@@ -150,6 +150,10 @@ let followIdleSeconds: TimeInterval = 120
 /// SWIFT_CLI_DIR in rust/crates/sys/src/paths.rs (tests/run-entry-tests.sh compares the two).
 let swiftCLIDirectoryName = "swift"
 
+// An adopted image was executed by file ID to pin it across a bundle swap.
+nonisolated(unsafe) var residentExecutable: URL?
+var supervisorExecutable: URL? { residentExecutable ?? Bundle.main.executableURL }
+
 /// The bundle's `Contents` for a CLI at `<App>/Contents/Helpers/tally` or, since the Rust entry
 /// took that name, at `<App>/Contents/Helpers/swift/tally`. Only the one known extra level is
 /// skipped, so every other layout resolves exactly as it did before.
@@ -171,12 +175,12 @@ func cliBundleContents(_ resolvedExecutable: URL) -> URL {
 /// looked for /Info.plist and found nothing. Every launch through the installed command therefore
 /// stamped no version and every supervised session then read as "status unknown" forever, which no
 /// restart could clear (2026-07-25).
-func supervisorBuildVersion(executable: URL? = Bundle.main.executableURL) -> String? {
+func supervisorBuildVersion(executable: URL? = supervisorExecutable) -> String? {
     installedBuild(executable: executable).version
 }
 
 /// The Info.plist of the bundle this `tally` binary ships inside; nil outside a bundle or unreadable.
-func installedInfoPlist(executable: URL? = Bundle.main.executableURL) -> [String: Any]? {
+func installedInfoPlist(executable: URL? = supervisorExecutable) -> [String: Any]? {
     guard let exe = executable?.resolvingSymlinksInPath(),
           let data = try? Data(contentsOf: cliBundleContents(exe).appendingPathComponent("Info.plist"))
     else { return nil }
@@ -184,7 +188,7 @@ func installedInfoPlist(executable: URL? = Bundle.main.executableURL) -> [String
 }
 
 /// The installed bundle's version and supervisor floor, from ONE read of its Info.plist.
-func installedBuild(executable: URL? = Bundle.main.executableURL) -> (version: String?, floor: String?) {
+func installedBuild(executable: URL? = supervisorExecutable) -> (version: String?, floor: String?) {
     let plist = installedInfoPlist(executable: executable)
     return (plist?["CFBundleShortVersionString"] as? String, plist?["TallySupervisorFloor"] as? String)
 }
@@ -205,6 +209,17 @@ func isNewerBuild(_ installed: String, than captured: String) -> Bool {
         if left != right { return left > right }
     }
     return false
+}
+
+/// Trust a post-exec reading only for the exact supervisor that launched this child.
+func currentSupervisorVersion(environment: [String: String] = ProcessInfo.processInfo.environment,
+                              dir: URL = supervisorStateDir) -> String? {
+    let original = environment["TALLY_SUPERVISOR_VERSION"]
+    guard let pid = environment["TALLY_SUPERVISOR_PID"].flatMap(Int32.init), pid > 1,
+          let start = environment["TALLY_SUPERVISOR_STARTED_AT"].flatMap(Int64.init),
+          let state = readSessionState(pid: String(pid), dir: dir), state.liveUpgradeStart == start,
+          SessionMonitoring.generation(pid) == start else { return original }
+    return state.supervisorVersion ?? original
 }
 
 /// The first release whose supervisor defers routine updates; anything older replaces itself at the
@@ -286,7 +301,7 @@ func supervisionStatus(steered: Bool, supervised: Bool, supervisorVersion: Strin
 /// zero, and the same conversation can be restarted three more times, each restart a visible
 /// interruption. So the recoveries ride across the exec in the `__resupervise` contract
 /// (SelfUpdate.swift) and seed the new process's fuse.
-struct RecoveryFuse {
+struct RecoveryFuse: Codable {
     let max: Int
     let window: TimeInterval
     private var recent: [Date] = []
@@ -350,7 +365,7 @@ func handoffReason(_ planReason: String, pinCleared: Bool) -> String {
 
 /// What `performHandoff` leaves for the spawn that follows it, so the relaunch event can say why the
 /// child was replaced (`reason` is the handoff log's own word) and, for an empty window, which kind.
-struct RelaunchFacts: Equatable {
+struct RelaunchFacts: Codable, Equatable {
     var reason: String
     var freshReason: String?
 }

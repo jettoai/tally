@@ -50,7 +50,10 @@ pub fn run(input: &[u8], nonce: &str, socket: &str) -> Outcome {
         return Outcome::BadInput;
     }
     let Ok(mut stream) = UnixStream::connect(socket) else { return Outcome::Unreachable };
-    let _ = (stream.set_write_timeout(Some(DEADLINE)), stream.set_read_timeout(Some(DEADLINE)));
+    // Keep the reporter alive for peer verification across a supervisor
+    // handoff. Leave headroom inside the three-second SessionStart hook.
+    let ack = std::time::Duration::from_millis(2300);
+    let _ = (stream.set_write_timeout(Some(DEADLINE)), stream.set_read_timeout(Some(ack)));
     if stream.write_all(&line).is_err() {
         return Outcome::Unreachable;
     }

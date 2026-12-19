@@ -13,9 +13,9 @@ import Foundation
 // into the home a session is about to start in (MCPAuthSync.swift, which states its own limits).
 
 /// Mirror of the app's `UsageSnapshot` (kept dependency-free).
-struct Snapshot: Decodable {
+struct Snapshot: Codable {
     /// Equatable: the synthesized member-by-member comparison (switch target state, assertions).
-    struct Account: Decodable, Equatable {
+    struct Account: Codable, Equatable {
         var id: String
         var provider: String
         var label: String
@@ -80,7 +80,7 @@ struct Snapshot: Decodable {
         /// Who this home was meant for while a sign-in for it is open, as sha256 hex (never the
         /// values). `readSnapshot` drops `launchHome` when the home's own file now says somebody else.
         var loginClaim: LoginClaim? = nil
-        struct LoginClaim: Decodable, Equatable { var uuid: String?; var email: String? }
+        struct LoginClaim: Codable, Equatable { var uuid: String?; var email: String? }
     }
 
     var version: Int

@@ -150,8 +150,11 @@ check("14d once the hold lapses it asks again, and a pass clears the hold",
 // (tests/supervisor/splitsource.swift).
 let source = supervisorAllFiles()
 check("15 the supervisor source is readable", !source.isEmpty)
-let gateA = source.range(of: "preSpawnVerdict(")
-let signals = source.range(of: "signal(SIGINT, SIG_IGN)")
+// Only the launching initializer spawns a child. Adoption reinstalls signal
+// handlers on the supervisor of an already running child.
+let launch = source.range(of: "init(_ provider: Provider, account initial:")
+let gateA = launch.flatMap { source.range(of: "preSpawnVerdict(", range: $0.upperBound ..< source.endIndex) }
+let signals = launch.flatMap { source.range(of: "signal(SIGINT, SIG_IGN)", range: $0.upperBound ..< source.endIndex) }
 check("15a the first-launch gate runs before the signal dispositions",
       gateA != nil && signals != nil && gateA!.lowerBound < signals!.lowerBound)
 // The relaunch gate is part of the tick's one "is this child being replaced" answer: asked after the

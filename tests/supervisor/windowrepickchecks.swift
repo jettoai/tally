@@ -962,7 +962,8 @@ func runWindowRepickChecks() {
     let childFile = supervisorFile("SupervisorChild")
     if let declaration = childFile.range(of: "let windowRepick = WindowRepickState()"),
        let startOfChild = childFile.range(of: "func startChild() {"),
-       childFile.contains("while true {\n            startChild()"),
+       childFile.contains("var useLiveChild = adopted\n        while true {\n            if useLiveChild { useLiveChild = false } else { startChild() }"),
+       childFile.components(separatedBy: "startChild()").count - 1 == 2,
        childFile.contains("pumpClaudeSupervisor(isRunning:") {
         check("the arm lives with the child it belongs to, not with the session",
               startOfChild.upperBound < declaration.lowerBound

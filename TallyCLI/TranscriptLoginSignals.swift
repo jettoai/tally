@@ -1,7 +1,7 @@
 import Foundation
 
 /// Authentication evidence from the bound Claude transcript. It never produces a quota signal.
-struct TranscriptLoginSignals {
+struct TranscriptLoginSignals: Codable {
     private(set) var requiredAt: Date?
     /// The newest failure of the unresolved episode. `requiredAt` keeps the episode's first failure, so
     /// this is what tells a failure after a renewal from the one the renewal already retired (B-4530).

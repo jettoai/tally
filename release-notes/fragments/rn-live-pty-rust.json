@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-live-pty-rust",
+  "items": [
+    { "id": "rn-live-pty-rust", "decision": "收進內部", "impact": "純內部", "reason": "Port the terminal upgrade regression test to the Rust PTY harness." }
+  ]
+}

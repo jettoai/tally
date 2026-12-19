@@ -22,7 +22,7 @@ let appRelaunchLog = FileManager.default.homeDirectoryForCurrentUser
 
 /// One decision of the station, on its way to a line. Carried on the state and drained by the tick,
 /// so the decision itself stays a pure function of its readings.
-enum AppRelaunchEvent: Equatable {
+enum AppRelaunchEvent: Codable, Equatable {
     /// This supervisor has a version to compare against from now on. Once per process, and the line
     /// whose ABSENCE says nobody was watching.
     case watching(String)

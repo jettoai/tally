@@ -24,7 +24,7 @@ func userNoticeStillOpen(_ notice: UserNotice?, conversationMovedAt: Date?,
 /// The identity half of a published state: everything a board row needs to NAME a session, as
 /// opposed to what it is doing. Grouped so the writer takes one argument rather than six, and so a
 /// caller cannot fill the project while forgetting the account.
-struct SessionIdentity: Equatable {
+struct SessionIdentity: Equatable, Codable {
     var accountID: String?
     var directory: String?
     var project: String?
@@ -33,7 +33,7 @@ struct SessionIdentity: Equatable {
     var childPid: Int?
     /// Which BUILD is watching this session, which is the one field here that names the supervisor
     /// rather than the conversation - and it is here for the reason the group exists: it is carried
-    /// on every write, it never changes for the life of the process, and a caller that had to pass
+    /// on every write, it only changes on an image handoff, and a caller that had to pass
     /// it beside the state word is a caller that can forget to
     /// (`SessionStateRecord.supervisorVersion` states why a forgotten one is invisible).
     var supervisorVersion: String?
@@ -67,11 +67,37 @@ struct SessionStateWriter {
     private var publishedAddress: String?
     /// This window's state judge (ClaudeWindowState.swift). It lives here because the writer is the one
     /// per-window value every tick already carries, seeded once and kept for the life of the supervisor.
-    let judge = ClaudeWindowJudge()
+    let judge: ClaudeWindowJudge
+
+    private struct LiveSnapshot: Codable {
+        var current: SessionStateRecord?
+        var publishedAddress: String?
+        var judge: Data
+    }
+
+    func liveSnapshot() -> Data? {
+        guard let judgeState = judge.liveSnapshot() else { return nil }
+        return try? JSONEncoder().encode(LiveSnapshot(current: current,
+            publishedAddress: publishedAddress, judge: judgeState))
+    }
+
+    static func liveSnapshotValid(_ data: Data) -> Bool {
+        guard let state = try? JSONDecoder().decode(LiveSnapshot.self, from: data) else { return false }
+        return ClaudeWindowJudge.liveSnapshotValid(state.judge)
+    }
+
+    init?(liveSnapshot data: Data) {
+        guard let state = try? JSONDecoder().decode(LiveSnapshot.self, from: data),
+              let restored = ClaudeWindowJudge(liveSnapshot: state.judge) else { return nil }
+        current = state.current
+        publishedAddress = state.publishedAddress
+        judge = restored
+    }
 
     /// `pid` is optional only so a test can build a writer with nothing to reconcile; the
     /// supervisor always passes its own, because the file it may have to take over is named for it.
     init(pid: String? = nil, dir: URL = supervisorStateDir) {
+        judge = ClaudeWindowJudge()
         current = pid.flatMap { readSessionState(pid: $0, dir: dir) }
     }
 

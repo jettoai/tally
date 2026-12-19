@@ -1,4 +1,5 @@
 //! Runs child processes on real pseudo terminals and reads all their output until a deadline.
+pub mod live_upgrade;
 use std::ffi::CString;
 use std::time::{Duration, Instant};
 

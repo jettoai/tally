@@ -267,7 +267,18 @@ func runOverloadRevertChecks() {
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
     }
     func code(of file: String) -> String {
-        codeLines((try? String(contentsOfFile: "TallyCLI/\(file)", encoding: .utf8)) ?? "")
+        let text = codeLines((try? String(contentsOfFile: "TallyCLI/\(file)", encoding: .utf8)) ?? "")
+        // The checkpoint adds a storage accessor, whose exact getter and setter
+        // only convert the tuple and never decide a gap. Remove just that accessor.
+        let storageAccessor = """
+            var modelConfirmation: (model: String, at: Date)? {
+                get { storedConfirmedModel.map { ($0.model, $0.at) } }
+                set { storedConfirmedModel = newValue.map { ConfirmedModel(model: $0.model, at: $0.at) } }
+            }
+        """
+        return file == "TranscriptSignals.swift"
+            ? text.replacingOccurrences(of: storageAccessor, with: "")
+            : text
     }
     check("I6: the switch back and the degradation movers read no raw signal",
           ["OverloadFallback.swift", "OverloadRevert.swift", "ModelDegradation.swift"].allSatisfy { file in

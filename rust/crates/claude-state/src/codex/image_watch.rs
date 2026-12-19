@@ -22,7 +22,7 @@ pub const HELPER: &str = "codex-code-mode-host";
 /// Consecutive samples that must agree on one candidate.
 const CONFIRM_SAMPLES: u8 = 2;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FileIdentity {
     pub dev: u64,
     pub ino: u64,
@@ -54,7 +54,7 @@ fn complete_candidate(entry: &Path) -> Option<FileIdentity> {
     (cask_layout(&real) && runnable(&real) && runnable(&real.with_file_name(HELPER))).then(|| identity(&real))?
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct ImageWatch {
     entry: PathBuf,
     baseline: FileIdentity,

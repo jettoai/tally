@@ -165,7 +165,7 @@ struct KeyboardObservation: Equatable {
 /// unsent for longer than that can be taken by a queued relaunch. Weighed against what it replaces:
 /// on a chattering terminal the gate never opened at all, so the queued relaunch never landed, and
 /// the user restarted the session by hand and lost that same text anyway.
-struct KeyboardActivity {
+struct KeyboardActivity: Codable {
     /// The newest atime seen on the terminal, whatever put it there. Updated the moment it is read,
     /// so the lone-stamp hold starts at once even while the stamp waits to be classified.
     var lastStamp: Date?

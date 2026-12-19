@@ -26,7 +26,7 @@ import Foundation
 /// `model_refusal_fallback` (a different subtype, handled by SafeguardDrift.swift).
 let overloadFallbackSubtypeLiteral = "\"subtype\":\"model_fallback\""
 
-struct OverloadFallbackEvent: Equatable {
+struct OverloadFallbackEvent: Equatable, Codable {
     let at: Date
     /// The model the session was running (`originalModel`).
     let from: String
@@ -75,7 +75,7 @@ let overloadRevertBackoff: TimeInterval = 15 * 60
 /// How long a typed `/model` has to show up in the transcript before it is called stuck.
 let overloadRevertConfirmWindow: TimeInterval = 90
 
-struct OverloadRevertBrake: Equatable {
+struct OverloadRevertBrake: Codable, Equatable {
     /// When `/model` was typed, pruned to the last hour.
     var reverts: [Date] = []
     /// After the original model fell over again soon after a switch, nothing before this.

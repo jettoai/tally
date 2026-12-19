@@ -35,7 +35,7 @@ let codexWallResumeEnv = "TALLY_CODEX_WALL_RESUME"
 let codexWallFuseEnv = "TALLY_CODEX_AUTO_HANDOFFS"
 
 /// What the supervisor remembers between ticks.
-struct CodexWallWatch {
+struct CodexWallWatch: Codable {
     var wallAt: Date?
     var source = "rollout"
     var snapshot: Snapshot?

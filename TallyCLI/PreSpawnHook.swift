@@ -93,7 +93,7 @@ func preSpawnEnvironment(_ ctx: PreSpawnContext, base: [String: String]) -> [Str
 
 /// Relaunch targets the check rejected, each left alone until its date: a planner that re-plans
 /// every 2s tick would otherwise rerun a failing check, and log it, every 2s.
-struct PreSpawnHold {
+struct PreSpawnHold: Codable {
     private(set) var until: [String: Date] = [:]
 
     /// The check's verdict for a relaunch onto `ctx.accountID`, or nil while an earlier rejection

@@ -236,7 +236,7 @@ func runCodexWallChecks() {
               // the exec moved with `execCodexHandoff` to CodexHandoffExit.swift (the size cap)
               && ((try? String(contentsOfFile: "TallyCLI/CodexHandoffExit.swift", encoding: .utf8)) ?? "")
                   .contains("setenv(codexWallResumeEnv, line, 1)")
-              && (supervisor.range(of: "var input = SessionInputState(sessionKey: pid)")?.lowerBound ?? supervisor.endIndex)
+              && (supervisor.range(of: "var input = live?.input ?? SessionInputState(sessionKey: pid)")?.lowerBound ?? supervisor.endIndex)
                   < (supervisor.range(of: "writeSessionInputRequest(SessionInputRequest(")?.lowerBound ?? supervisor.startIndex)
               && (supervisor.range(of: "unsetenv(codexWallResumeEnv)")?.lowerBound ?? supervisor.endIndex)
                   < (supervisor.range(of: "supervisedChildEnvironment(")?.lowerBound ?? supervisor.startIndex))

@@ -25,6 +25,7 @@ use channel::{Channel, Config, Packet};
 use intent::{judge, Asked, Intent, Verdict, Voided, World};
 use peer::{standing, Stamp, Standing};
 use std::path::{Path, PathBuf};
+use serde::{Serialize, Deserialize};
 use std::sync::Mutex;
 use transcript::{check, file_state, id_ok, path_ok};
 
@@ -86,6 +87,26 @@ pub struct LaunchIdentity {
     published: Mutex<Option<PathBuf>>,
 }
 
+#[derive(Serialize, Deserialize)]
+struct LiveSnapshot {
+    format: u32,
+    supervisor: Stamp,
+    channel: channel::ChannelSnapshot,
+    socket: PathBuf,
+    child: Option<Stamp>,
+    held: Vec<channel::Received>,
+    max_between: usize,
+    foreign: u64,
+    cwd: PathBuf,
+    config_home: PathBuf,
+    binding: Binding,
+    lost_seen: u64,
+    asked: Asked,
+    last_bound: Option<String>,
+    voided: Voided,
+    published: Option<PathBuf>,
+}
+
 pub struct Prepare<'a> {
     /// This tally's own executable, which is both what the hook runs and the only reporter accepted.
     pub exe: &'a str,
@@ -128,6 +149,52 @@ impl LaunchIdentity {
             published: Mutex::new(None),
         };
         Ok((me, Spawn { args, env, skipped }))
+    }
+
+    /// Pause after the active request finishes, retaining the listener and the queued reports.
+    /// The caller must resume on any failed exec. The raw fd remains owned by this object.
+    pub fn freeze_live(&self) -> Result<(Vec<u8>, i32), Error> {
+        let mut channel = self.channel.lock().unwrap();
+        let ch = channel.as_mut().ok_or_else(|| Error("launch channel closed".into()))?;
+        let snapshot = ch.freeze()?;
+        let fd = ch.fd();
+        let snapshot = LiveSnapshot { format: 1, supervisor: self.supervisor.clone(), channel: snapshot,
+            socket: self.socket.clone(), child: self.child.lock().unwrap().clone(), held: self.held.lock().unwrap().clone(),
+            max_between: self.max_between, foreign: *self.foreign.lock().unwrap(), cwd: self.cwd.clone(),
+            config_home: self.config_home.clone(), binding: std::mem::take(&mut *self.binding.lock().unwrap()),
+            lost_seen: *self.lost_seen.lock().unwrap(), asked: std::mem::take(&mut *self.asked.lock().unwrap()),
+            last_bound: self.last_bound.lock().unwrap().clone(), voided: *self.voided.lock().unwrap(),
+            published: self.published.lock().unwrap().clone() };
+        let bytes = serde_json::to_vec(&snapshot).map_err(|e| Error(e.to_string()));
+        // Keep the old process fully usable when validation or exec fails.
+        *self.binding.lock().unwrap() = snapshot.binding;
+        *self.asked.lock().unwrap() = snapshot.asked;
+        match bytes { Ok(bytes) => Ok((bytes, fd)), Err(e) => { let _ = ch.resume(true); Err(e) } }
+    }
+    pub fn thaw_live(&self) -> bool {
+        self.channel.lock().unwrap().as_mut().is_some_and(|c| c.resume(true).is_ok())
+    }
+    pub fn validate_live(bytes: &[u8]) -> bool {
+        serde_json::from_slice::<LiveSnapshot>(bytes).is_ok_and(|s| {
+            s.format == 1 && s.child.is_some() && s.channel.matches(&s.socket, &s.supervisor)
+        })
+    }
+    /// The caller verifies the descriptor and ownership before using this trusted local snapshot.
+    pub unsafe fn restore_live(bytes: &[u8], fd: i32) -> Result<Self, Error> {
+        let s: LiveSnapshot = serde_json::from_slice(bytes).map_err(|e| Error(e.to_string()))?;
+        if s.format != 1 || !s.channel.matches(&s.socket, &s.supervisor)
+            || !s.child.as_ref().is_some_and(|c| {
+                Stamp::of(c.pid).as_ref() == Some(c) || crate::proc_tty::pending_child_exit(c.pid)
+            })
+            || Stamp::of(std::process::id()) != Some(s.supervisor.clone()) {
+            return Err(Error("invalid live launch identity".into()));
+        }
+        let channel = channel::Channel::restore(s.channel, fd)?;
+        Ok(Self { supervisor: s.supervisor, channel: Mutex::new(Some(channel)), socket: s.socket,
+            child: Mutex::new(s.child), held: Mutex::new(s.held), max_between: s.max_between,
+            foreign: Mutex::new(s.foreign), cwd: s.cwd, config_home: s.config_home, binding: Mutex::new(s.binding),
+            lost_seen: Mutex::new(s.lost_seen), asked: Mutex::new(s.asked), last_bound: Mutex::new(s.last_bound),
+            voided: Mutex::new(s.voided), published: Mutex::new(s.published) })
     }
 
     /// The child exists: reports that arrived before this moment are judged from now on.
@@ -258,5 +325,30 @@ impl LaunchIdentity {
         if let Some(dir) = self.published.lock().unwrap().take() {
             current::revoke(&dir, self.supervisor.pid);
         }
+    }
+}
+
+#[cfg(test)]
+mod live_identity_tests {
+    use super::*;
+    #[test]
+    fn freeze_snapshot_thaw_and_listener_survive() {
+        let Some(stamp) = Stamp::of(std::process::id()) else { return };
+        let root = std::env::temp_dir().join(format!("tally-live-identity-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let exe = std::env::current_exe().unwrap();
+        let p = Prepare { exe: exe.to_str().unwrap(), supervisor: stamp.clone(), base: root.clone(),
+            max_between: 4, cwd: root.clone(), config_home: root.clone() };
+        let (identity, _) = LaunchIdentity::prepare(p, &[]).unwrap();
+        identity.attach(stamp);
+        identity.note_request(Some(17), Some(19));
+        let (bytes, fd) = identity.freeze_live().unwrap();
+        assert!(LaunchIdentity::validate_live(&bytes));
+        assert!(!LaunchIdentity::validate_live(b"broken"));
+        assert!(fd >= 0 && identity.socket().exists());
+        assert!(identity.thaw_live());
+        assert_eq!(identity.leave_conversation().switch, Some(17));
+        identity.close();
+        std::fs::remove_dir(root).unwrap();
     }
 }

@@ -12,7 +12,7 @@ import Foundation
 /// swapped away from, the model it landed on, the API's refusal category, when it happened, and the
 /// uuid of the user message that triggered it (for looking up a log excerpt). A structured system
 /// event, shape-distinct from a quota cap, so the two never cross-classify.
-struct SafeguardFlag: Equatable {
+struct SafeguardFlag: Equatable, Codable {
     let at: Date
     let from: String
     let to: String
@@ -39,7 +39,7 @@ func shortModelName(_ id: String) -> String {
 /// drift persists until the actual model returns to the primary (the user ran `/model` to switch
 /// back); a session with no declared primary clears against the model the flag drifted from, so the
 /// episode always has an exit. Nothing here restarts a child - observation only.
-struct DriftMonitor {
+struct DriftMonitor: Codable {
     enum Event: Equatable {
         case started(SafeguardFlag)
         case cleared(TimeInterval)   // episode duration in seconds

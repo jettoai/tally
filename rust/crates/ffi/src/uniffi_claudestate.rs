@@ -163,10 +163,10 @@ fn event_at(e: &cs::Event) -> f64 {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Inner {
     tracker: cs::Tracker,
-    roster: cs::Roster,
+    pub(crate) roster: cs::Roster,
     turns: cs::ClaudeTurnStream,
     /// Turns the stream has seen end that no status-line report has claimed yet; a report can arrive after the
     /// lines that ended the turn were read, and the lines are never offered twice.

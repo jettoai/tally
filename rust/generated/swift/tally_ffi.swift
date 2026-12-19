@@ -702,6 +702,8 @@ public protocol ClaudeWindowProtocol: AnyObject, Sendable {
     
     func observe(input: FfiWindowInput)  -> FfiWindowSnapshot
     
+    func snapshotLive()  -> Data?
+    
     /**
      * May this window sleep now? Reads the window's newest verdict; with none (no tick yet) the
      * answer is a deferral.
@@ -780,6 +782,15 @@ open func observe(input: FfiWindowInput) -> FfiWindowSnapshot  {
 })
 }
     
+open func snapshotLive() -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_method_claudewindow_snapshot_live(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
     /**
      * May this window sleep now? Reads the window's newest verdict; with none (no tick yet) the
      * answer is a deferral.
@@ -853,6 +864,8 @@ public protocol CodexImageWatchProtocol: AnyObject, Sendable {
      * Spends this window's one attempt at the confirmed replacement; nil (nothing spent) without one.
      */
     func attempt()  -> String?
+    
+    func liveSnapshot()  -> Data?
     
     /**
      * One sample of the entry the window was launched through.
@@ -928,6 +941,15 @@ open func attempt() -> String?  {
     return try!  FfiConverterOptionString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_tally_ffi_fn_method_codeximagewatch_attempt(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func liveSnapshot() -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_method_codeximagewatch_live_snapshot(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -1022,6 +1044,11 @@ public protocol CodexWindowProtocol: AnyObject, Sendable {
     func feedRollout(childPid: UInt32, childStart: String?, bytes: Data) 
     
     func freshIdle(freshLaunch: Bool)  -> Bool
+    
+    /**
+     * Snapshot only after turn ends have been committed. Failure means the caller must defer.
+     */
+    func liveSnapshot()  -> Data?
     
     func observe(input: FfiCodexObservation)  -> FfiCodexVerdict
     
@@ -1151,6 +1178,18 @@ open func freshIdle(freshLaunch: Bool) -> Bool  {
     uniffi_tally_ffi_fn_method_codexwindow_fresh_idle(
             self.uniffiCloneHandle(),
         FfiConverterBool.lower(freshLaunch),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Snapshot only after turn ends have been committed. Failure means the caller must defer.
+     */
+open func liveSnapshot() -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_method_codexwindow_live_snapshot(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -2087,6 +2126,8 @@ public protocol FfiLaunchIdentityProtocol: AnyObject, Sendable {
      */
     func close() 
     
+    func freezeLive()  -> FfiClaudeLiveSnapshot?
+    
     /**
      * The window is about to be replaced by an empty one: every request asked in it goes with it.
      */
@@ -2118,6 +2159,8 @@ public protocol FfiLaunchIdentityProtocol: AnyObject, Sendable {
      * What a change of conversation took away since the last call (plan 6.1).
      */
     func takeVoided()  -> FfiVoided
+    
+    func thawLive()  -> Bool
     
 }
 open class FfiLaunchIdentity: FfiLaunchIdentityProtocol, @unchecked Sendable {
@@ -2209,6 +2252,15 @@ open func close()  {try! rustCall() {
 }
 }
     
+open func freezeLive() -> FfiClaudeLiveSnapshot?  {
+    return try!  FfiConverterOptionTypeFfiClaudeLiveSnapshot.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_method_ffilaunchidentity_freeze_live(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
     /**
      * The window is about to be replaced by an empty one: every request asked in it goes with it.
      */
@@ -2287,6 +2339,15 @@ open func takeVoided() -> FfiVoided  {
     return try!  FfiConverterTypeFfiVoided_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_tally_ffi_fn_method_ffilaunchidentity_take_voided(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func thawLive() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_method_ffilaunchidentity_thaw_live(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -4666,6 +4727,123 @@ public func FfiConverterTypeFfiWriteSink_lower(_ value: FfiWriteSink) -> UInt64 
 
 
 
+public protocol LiveReplacementProtocol: AnyObject, Sendable {
+    
+    func replace(previousMask: UInt32) 
+    
+}
+open class LiveReplacement: LiveReplacementProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_tally_ffi_fn_clone_livereplacement(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_tally_ffi_fn_free_livereplacement(handle, $0) }
+    }
+
+    
+
+    
+open func replace(previousMask: UInt32)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_method_livereplacement_replace(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(previousMask),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLiveReplacement: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = LiveReplacement
+
+    public static func lift(_ handle: UInt64) throws -> LiveReplacement {
+        return LiveReplacement(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: LiveReplacement) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LiveReplacement {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: LiveReplacement, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLiveReplacement_lift(_ handle: UInt64) throws -> LiveReplacement {
+    return try FfiConverterTypeLiveReplacement.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLiveReplacement_lower(_ value: LiveReplacement) -> UInt64 {
+    return FfiConverterTypeLiveReplacement.lower(value)
+}
+
+
+
+
+
+
 public protocol SessionWaitNotifierProtocol: AnyObject, Sendable {
     
     /**
@@ -6651,6 +6829,64 @@ public func FfiConverterTypeFfiClaim_lift(_ buf: RustBuffer) throws -> FfiClaim 
 #endif
 public func FfiConverterTypeFfiClaim_lower(_ value: FfiClaim) -> RustBuffer {
     return FfiConverterTypeFfiClaim.lower(value)
+}
+
+
+/**
+ * Local state and the borrowed listener descriptor for a hot exec. The descriptor belongs
+ * to the original identity until exec; a failed exec must call thawLive().
+ */
+public struct FfiClaudeLiveSnapshot: Equatable, Hashable {
+    public var bytes: Data
+    public var fd: Int32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(bytes: Data, fd: Int32) {
+        self.bytes = bytes
+        self.fd = fd
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiClaudeLiveSnapshot: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiClaudeLiveSnapshot: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiClaudeLiveSnapshot {
+        return
+            try FfiClaudeLiveSnapshot(
+                bytes: FfiConverterData.read(from: &buf), 
+                fd: FfiConverterInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiClaudeLiveSnapshot, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.bytes, into: &buf)
+        FfiConverterInt32.write(value.fd, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiClaudeLiveSnapshot_lift(_ buf: RustBuffer) throws -> FfiClaudeLiveSnapshot {
+    return try FfiConverterTypeFfiClaudeLiveSnapshot.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiClaudeLiveSnapshot_lower(_ value: FfiClaudeLiveSnapshot) -> RustBuffer {
+    return FfiConverterTypeFfiClaudeLiveSnapshot.lower(value)
 }
 
 
@@ -26092,6 +26328,30 @@ fileprivate struct FfiConverterOptionTimestamp: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeClaudeWindow: FfiConverterRustBuffer {
+    typealias SwiftType = ClaudeWindow?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeClaudeWindow.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeClaudeWindow.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCodexImageWatch: FfiConverterRustBuffer {
     typealias SwiftType = CodexImageWatch?
 
@@ -26108,6 +26368,30 @@ fileprivate struct FfiConverterOptionTypeCodexImageWatch: FfiConverterRustBuffer
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeCodexImageWatch.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCodexWindow: FfiConverterRustBuffer {
+    typealias SwiftType = CodexWindow?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCodexWindow.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCodexWindow.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -26260,6 +26544,30 @@ fileprivate struct FfiConverterOptionTypeFfiWritePermit: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeLiveReplacement: FfiConverterRustBuffer {
+    typealias SwiftType = LiveReplacement?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeLiveReplacement.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeLiveReplacement.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeFfiCensus: FfiConverterRustBuffer {
     typealias SwiftType = FfiCensus?
 
@@ -26276,6 +26584,30 @@ fileprivate struct FfiConverterOptionTypeFfiCensus: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeFfiCensus.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeFfiClaudeLiveSnapshot: FfiConverterRustBuffer {
+    typealias SwiftType = FfiClaudeLiveSnapshot?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiClaudeLiveSnapshot.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiClaudeLiveSnapshot.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -27501,6 +27833,31 @@ fileprivate struct FfiConverterSequenceUInt32: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterUInt32.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceInt32: FfiConverterRustBuffer {
+    typealias SwiftType = [Int32]
+
+    public static func write(_ value: [Int32], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterInt32.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Int32] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Int32]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterInt32.read(from: &buf))
         }
         return seq
     }
@@ -29318,6 +29675,23 @@ public func claudeLaunchPrepare(exe: String, base: String, cwd: String, configHo
     )
 })
 }
+public func claudeLaunchRestoreLive(bytes: Data, fd: Int32) -> FfiLaunchIdentity?  {
+    return try!  FfiConverterOptionTypeFfiLaunchIdentity.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_func_claude_launch_restore_live(
+        FfiConverterData.lower(bytes),
+        FfiConverterInt32.lower(fd),uniffiCallStatus
+    )
+})
+}
+public func claudeLaunchValidateLive(bytes: Data) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_func_claude_launch_validate_live(
+        FfiConverterData.lower(bytes),uniffiCallStatus
+    )
+})
+}
 /**
  * Sends one SessionStart hook input to the supervisor's socket. Returns `accepted`, `rejected`,
  * `unreachable`, `not_session_start` or `bad_input`.
@@ -29399,6 +29773,22 @@ public func claudeWallOffer(at: Double, dialogAt: Double?, pendingAt: Double?, b
     )
 })
 }
+public func claudeWindowRestoreLive(bytes: Data) -> ClaudeWindow?  {
+    return try!  FfiConverterOptionTypeClaudeWindow.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_func_claude_window_restore_live(
+        FfiConverterData.lower(bytes),uniffiCallStatus
+    )
+})
+}
+public func claudeWindowValidateLive(bytes: Data) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_func_claude_window_validate_live(
+        FfiConverterData.lower(bytes),uniffiCallStatus
+    )
+})
+}
 /**
  * Brings the window's `<pid>.background-v1` in step with its newest verdict; false when it could not
  * be written (the caller offers it again next tick). A window that has not been observed writes nothing.
@@ -29458,6 +29848,14 @@ public func codexImageWatch(entry: String) -> CodexImageWatch?  {
         uniffiCallStatus in
     uniffi_tally_ffi_fn_func_codex_image_watch(
         FfiConverterString.lower(entry),uniffiCallStatus
+    )
+})
+}
+public func codexImageWatchRestore(data: Data) -> CodexImageWatch?  {
+    return try!  FfiConverterOptionTypeCodexImageWatch.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_func_codex_image_watch_restore(
+        FfiConverterData.lower(data),uniffiCallStatus
     )
 })
 }
@@ -29578,6 +29976,17 @@ public func codexSelfUpdateQuiet(idleReady: Bool, firstIdle: Bool, oscAtBoundary
         FfiConverterDouble.lower(idleFor),
         FfiConverterDouble.lower(keyboardQuietFor),
         FfiConverterDouble.lower(bar),uniffiCallStatus
+    )
+})
+}
+/**
+ * Restore only snapshots of the current version. No child or terminal is touched.
+ */
+public func codexWindowRestoreLive(data: Data) -> CodexWindow?  {
+    return try!  FfiConverterOptionTypeCodexWindow.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_func_codex_window_restore_live(
+        FfiConverterData.lower(data),uniffiCallStatus
     )
 })
 }
@@ -30361,6 +30770,36 @@ public func sendProjectLineEnd(input: FfiLineIn, sessionKey: String) -> FfiLineV
     uniffi_tally_ffi_fn_func_send_project_line_end(
         FfiConverterTypeFfiLineIn_lower(input),
         FfiConverterString.lower(sessionKey),uniffiCallStatus
+    )
+})
+}
+public func liveSupervisorAdopt(child: UInt32, start: Int64, keep: [Int32]) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_func_live_supervisor_adopt(
+        FfiConverterUInt32.lower(child),
+        FfiConverterInt64.lower(start),
+        FfiConverterSequenceInt32.lower(keep),uniffiCallStatus
+    )
+})
+}
+public func liveSupervisorPrepare(path: String, packet: Data, child: UInt32, start: Int64, keep: [Int32]) -> LiveReplacement?  {
+    return try!  FfiConverterOptionTypeLiveReplacement.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_func_live_supervisor_prepare(
+        FfiConverterString.lower(path),
+        FfiConverterData.lower(packet),
+        FfiConverterUInt32.lower(child),
+        FfiConverterInt64.lower(start),
+        FfiConverterSequenceInt32.lower(keep),uniffiCallStatus
+    )
+})
+}
+public func liveSupervisorReceive(fd: Int32) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_func_live_supervisor_receive(
+        FfiConverterInt32.lower(fd),uniffiCallStatus
     )
 })
 }
@@ -33147,6 +33586,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_tally_ffi_checksum_func_claude_launch_prepare() != 6223) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_tally_ffi_checksum_func_claude_launch_restore_live() != 27432) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_tally_ffi_checksum_func_claude_launch_validate_live() != 48195) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_tally_ffi_checksum_func_claude_session_hook_report() != 29182) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -33165,6 +33610,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_tally_ffi_checksum_func_claude_wall_offer() != 29258) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_tally_ffi_checksum_func_claude_window_restore_live() != 6366) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_tally_ffi_checksum_func_claude_window_validate_live() != 51925) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_tally_ffi_checksum_func_claude_tasks_publish() != 26391) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -33178,6 +33629,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_func_codex_image_watch() != 19812) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_tally_ffi_checksum_func_codex_image_watch_restore() != 47421) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_func_codex_keymap_state() != 19249) {
@@ -33205,6 +33659,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_func_codex_self_update_quiet() != 57318) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_tally_ffi_checksum_func_codex_window_restore_live() != 9250) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_func_progress_clear_on_exit() != 56632) {
@@ -33388,6 +33845,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_func_send_project_line_end() != 52100) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_tally_ffi_checksum_func_live_supervisor_adopt() != 21312) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_tally_ffi_checksum_func_live_supervisor_prepare() != 29842) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_tally_ffi_checksum_func_live_supervisor_receive() != 28732) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_func_notify_default_hold_ms() != 1657) {
@@ -34095,6 +34561,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_tally_ffi_checksum_method_ffilaunchidentity_close() != 33580) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_tally_ffi_checksum_method_ffilaunchidentity_freeze_live() != 21869) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_tally_ffi_checksum_method_ffilaunchidentity_leave_conversation() != 8916) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -34113,13 +34582,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_tally_ffi_checksum_method_ffilaunchidentity_take_voided() != 52832) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_tally_ffi_checksum_method_ffilaunchidentity_thaw_live() != 24274) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_tally_ffi_checksum_method_claudewindow_observe() != 16167) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_tally_ffi_checksum_method_claudewindow_snapshot_live() != 41629) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_method_claudewindow_idle_sleep() != 48407) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_method_codeximagewatch_attempt() != 26230) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_tally_ffi_checksum_method_codeximagewatch_live_snapshot() != 20419) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_method_codeximagewatch_observe() != 21435) {
@@ -34138,6 +34616,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_method_codexwindow_fresh_idle() != 7003) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_tally_ffi_checksum_method_codexwindow_live_snapshot() != 59798) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_method_codexwindow_observe() != 14326) {
@@ -34171,6 +34652,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_method_ffiinterruptrun_poll() != 28988) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_tally_ffi_checksum_method_livereplacement_replace() != 16976) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_method_sessionwaitnotifier_poll() != 29536) {

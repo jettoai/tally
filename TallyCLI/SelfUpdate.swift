@@ -110,7 +110,7 @@ func selfUpdateFloorIdle(reloadIdle: Bool, dialogHeld: Bool, draftSuspected: Boo
 /// for a moment, and paying for that with the session's child (killed for an exec that was never
 /// going to work) is the one failure worth spending a filesystem check to avoid. A tick that finds
 /// nothing simply does nothing and the next one asks again.
-func selfUpdateBinary(_ candidate: String? = Bundle.main.executableURL?.path) -> String? {
+func selfUpdateBinary(_ candidate: String? = supervisorExecutable?.path) -> String? {
     guard let candidate, FileManager.default.isExecutableFile(atPath: candidate) else { return nil }
     return candidate
 }
@@ -136,7 +136,7 @@ func execSelfUpdate(to target: String, id: String, label: String, home: String, 
                     taskList: TaskListPin? = nil, restartNote: RestartNote? = nil,
                     spendReserve: Bool = false, modelRewrite: ModelGapLedger.Rewrite? = nil,
                     movedToken: String? = nil,
-                    args: [String], binary: String? = Bundle.main.executableURL?.path) {
+                    args: [String], binary: String? = supervisorExecutable?.path) {
     guard let binary else { return }
     warn("tally updated to \(target), restarting this session on the new build")
     setenv(selfUpdateTargetEnvKey, target, 1)

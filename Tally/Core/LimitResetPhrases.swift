@@ -95,7 +95,7 @@ enum LimitResetPhrase {
 }
 
 /// What one observed sentence means.
-enum LimitResetOutcome: Equatable {
+enum LimitResetOutcome: Equatable, Codable {
     /// The reset was performed. The week's credit is now SPENT, and the date is when the next one
     /// arrives, so this folds to `used` rather than to anything cheerful.
     case reset(nextAvailableAt: Date?)
@@ -118,12 +118,12 @@ enum LimitResetOutcome: Equatable {
 }
 
 /// The four kinds a granted reset comes in, as 2.1.332 names them.
-enum LimitResetGrantKind: String, Equatable {
+enum LimitResetGrantKind: String, Equatable, Codable {
     case fiveHour, weekly, full, fable
 }
 
 /// A count of granted resets: across every kind, or of one kind only (one never converts into the other).
-enum GrantCount: Equatable {
+enum GrantCount: Equatable, Codable {
     case total(Int)
     case kind(LimitResetGrantKind, Int)
 
@@ -147,7 +147,7 @@ enum GrantCount: Equatable {
 /// Four shapes because a sentence of this family says one of four things: how many are left, that at
 /// least one is held without a number, that one was just used without saying how many remain, or
 /// nothing about the stock at all (it still proves the command exists).
-enum GrantEvidence: Equatable {
+enum GrantEvidence: Equatable, Codable {
     /// `spent` only feeds `lastSignal`: the count is the fact, whether or not one was just used.
     case count(GrantCount, expiry: Date?, spent: Bool)
     case held(expiry: Date?)

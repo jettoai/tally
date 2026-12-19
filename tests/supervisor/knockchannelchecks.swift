@@ -344,7 +344,8 @@ func runKnockChannelChecks() {
     // The child loop is `run()`, whose first statement starts a child, and the start of a child is
     // the function the probe and the spawn are in.
     if let startOfChild = childLoopFile.range(of: "func startChild() {"),
-       childLoopFile.contains("while true {\n            startChild()"),
+       childLoopFile.contains("var useLiveChild = adopted\n        while true {\n            if useLiveChild { useLiveChild = false } else { startChild() }"),
+       childLoopFile.components(separatedBy: "startChild()").count - 1 == 2,
        let probe = childLoopFile.range(of: "quotaKnockFiling = quotaKnockFilingAvailable(home:"),
        let spawn = childLoopFile.range(of: "guard let childPID = spawnChild(") {
         check("the channel is read inside the child loop, so every child gets its own answer",

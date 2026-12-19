@@ -12,12 +12,48 @@ import Foundation
 /// One window's judge: the Rust object that remembers generations and the background roster, and
 /// how far into the hook event log this process has read.
 final class ClaudeWindowJudge: @unchecked Sendable {
-    fileprivate let window = ClaudeWindow()
+    fileprivate let window: ClaudeWindow
     private var hookOffset: UInt64 = 0
     /// How far into the conversation's transcript the background roster has been fed (see `newTaskLines`).
     private var transcriptPath: String?
     private var transcriptOffset: UInt64 = 0
-    private let subagentReader = SubagentLineReader()
+    private let subagentReader: SubagentLineReader
+
+    init() {
+        window = ClaudeWindow()
+        subagentReader = SubagentLineReader()
+    }
+
+    private struct LiveSnapshot: Codable {
+        var window: Data
+        var hookOffset: UInt64
+        var transcriptPath: String?
+        var transcriptOffset: UInt64
+        var subagentReader: SubagentLineReader
+    }
+
+    /// A turn end waiting for durable publication must be delivered before an image change.
+    func liveSnapshot() -> Data? {
+        guard unwritten.isEmpty, let state = window.snapshotLive() else { return nil }
+        return try? JSONEncoder().encode(LiveSnapshot(window: state, hookOffset: hookOffset,
+            transcriptPath: transcriptPath, transcriptOffset: transcriptOffset,
+            subagentReader: subagentReader))
+    }
+
+    static func liveSnapshotValid(_ data: Data) -> Bool {
+        guard let snapshot = try? JSONDecoder().decode(LiveSnapshot.self, from: data) else { return false }
+        return claudeWindowValidateLive(bytes: snapshot.window)
+    }
+
+    init?(liveSnapshot data: Data) {
+        guard let snapshot = try? JSONDecoder().decode(LiveSnapshot.self, from: data),
+              let restored = claudeWindowRestoreLive(bytes: snapshot.window) else { return nil }
+        window = restored
+        hookOffset = snapshot.hookOffset
+        transcriptPath = snapshot.transcriptPath
+        transcriptOffset = snapshot.transcriptOffset
+        subagentReader = snapshot.subagentReader
+    }
 
     /// What one tick read. `registry`, `notice` and the login instants are the tick's own readings;
     /// `openQuestionSince` is the transcript's unanswered question call, when there is one.

@@ -7,7 +7,7 @@ import Foundation
 // and builds the facts.
 
 extension Snapshot {
-    struct Revoked: Decodable, Equatable {
+    struct Revoked: Codable, Equatable {
         var id: String
         var provider: String
         var label: String

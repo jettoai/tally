@@ -351,3 +351,84 @@ func idleSleepArguments(procargs data: [UInt8]) -> [String]? {
     }
     return arguments.count == count ? arguments : nil
 }
+
+// Never checkpoint a sleep that has already signalled its child. Rebind to
+// the restored judge and re-read the conversation clock on the next check.
+extension IdleSleepStation: Codable {
+    private struct Checkpoint: Codable {
+        enum Window: String, Codable { case line, main, unresolved }
+        enum Gate: String, Codable { case clear, blocked, unknown }
+
+        let active: Bool
+        let childPID: pid_t
+        let childStart: String?
+        let window: Window
+        let pm: Gate
+        let nextCheck: Date
+        let shadowKey: String?
+        let wokeAt: Date?
+        let mode: Data?
+        let settingsFile: URL
+        let shadowFile: URL
+        let logFile: URL
+    }
+
+    func encode(to encoder: Encoder) throws {
+        guard intent == nil else {
+            throw EncodingError.invalidValue(childPID, .init(codingPath: encoder.codingPath,
+                                                              debugDescription: "Sleep in progress"))
+        }
+        let window: Checkpoint.Window = switch windowClass {
+        case .line: .line
+        case .main: .main
+        case .unresolved: .unresolved
+        }
+        let pm: Checkpoint.Gate = switch pmWindow {
+        case .clear: .clear
+        case .blocked: .blocked
+        case .unknown: .unknown
+        }
+        let mode = savedTermios.map { value in withUnsafeBytes(of: value) { Data($0) } }
+        try Checkpoint(active: active, childPID: childPID, childStart: childStart, window: window,
+                       pm: pm, nextCheck: nextCheck, shadowKey: shadowKey, wokeAt: wokeAt, mode: mode,
+                       settingsFile: settingsFile, shadowFile: shadowFile, logFile: logFile).encode(to: encoder)
+    }
+
+    init(from decoder: Decoder) throws {
+        let saved = try Checkpoint(from: decoder)
+        active = saved.active
+        childPID = saved.childPID
+        childStart = saved.childStart
+        windowClass = switch saved.window {
+        case .line: .line
+        case .main: .main
+        case .unresolved: .unresolved
+        }
+        pmWindow = switch saved.pm {
+        case .clear: .clear
+        case .blocked: .blocked
+        case .unknown: .unknown
+        }
+        nextCheck = saved.nextCheck
+        shadowKey = saved.shadowKey
+        wokeAt = saved.wokeAt
+        if let data = saved.mode {
+            guard data.count == MemoryLayout<termios>.size else {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
+                                                        debugDescription: "Incompatible terminal attributes"))
+            }
+            var attributes = termios()
+            _ = withUnsafeMutableBytes(of: &attributes) { data.copyBytes(to: $0) }
+            savedTermios = attributes
+        } else {
+            savedTermios = nil
+        }
+        settingsFile = saved.settingsFile
+        shadowFile = saved.shadowFile
+        logFile = saved.logFile
+    }
+
+    mutating func rebindAfterUpgrade(judge: ClaudeWindowJudge) {
+        evidence = IdleSleepEvidence(judge: judge)
+    }
+}

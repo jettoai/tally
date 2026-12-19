@@ -352,8 +352,8 @@ targets:
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         CODE_SIGN_ENTITLEMENTS: Tally/Resources/Tally.entitlements
         PRODUCT_BUNDLE_IDENTIFIER: ai.jetto.tally
-        MARKETING_VERSION: "0.85.153"
-        CURRENT_PROJECT_VERSION: "2360"
+        MARKETING_VERSION: "0.85.154"
+        CURRENT_PROJECT_VERSION: "2366"
         SWIFT_VERSION: "6.0"
         MACOSX_DEPLOYMENT_TARGET: "14.0"
         CODE_SIGN_IDENTITY: "Apple Development"
@@ -386,6 +386,7 @@ targets:
         # Legacy supervisors treat a higher floor as an instruction to end their agent.
         # Keep the compatibility key neutral even when the app version changes.
         TallySupervisorFloor: "0.0.0"
+        TallyLiveUpgradeProtocol: 1
         SUFeedURL: "$(SPARKLE_FEED_URL)"
         SUPublicEDKey: "$(SPARKLE_PUBLIC_ED_KEY)"
         SUEnableAutomaticChecks: true

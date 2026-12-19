@@ -82,7 +82,7 @@ func takeAccountFlag(_ args: inout [String]) -> String? {
 /// only knows "follows" or "does not" reads as it always did. That also means a production
 /// `following: true` silently means BOTH axes: where one axis is held, build the value from the
 /// launch (`launchIntent`), never from a literal.
-struct FollowAxes: Equatable {
+struct FollowAxes: Codable, Equatable {
     var model: Bool
     var effort: Bool
 

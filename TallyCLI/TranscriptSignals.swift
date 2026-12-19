@@ -42,7 +42,7 @@ func lineParentUUID(_ line: Substring) -> String? {
 }
 
 /// Where a turn started, in the two ways this feature needs to know.
-struct TurnRoot: Equatable {
+struct TurnRoot: Equatable, Codable {
     /// The root user event's own timestamp, for the places that want a moment (the badge's stamp).
     let at: Date
     /// WHERE IN THE FILE it was read, which is what "after the command" is actually judged by.
@@ -62,7 +62,7 @@ struct TurnRoot: Equatable {
 
 /// Which exchange each event belongs to, kept as "event uuid -> where its chain starts". Bounded and
 /// insertion-ordered, exactly like the excerpt map next door.
-struct TurnRoots {
+struct TurnRoots: Codable {
     private(set) var roots: [String: TurnRoot] = [:]
     private var order: [String] = []
     /// How many entries have been dropped to stay inside the cap, and WHICH ones.

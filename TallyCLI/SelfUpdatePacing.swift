@@ -125,7 +125,7 @@ func claimSelfUpdateSlot(dir: URL, now: @autoclosure () -> Date, pid: String, ta
 }
 
 /// One supervisor's wait for its slot, held in memory: the exec a grant leads to is what clears it.
-struct SelfUpdatePacer {
+struct SelfUpdatePacer: Codable {
     private var target: String?
     private var firstWaitAt = Date.distantPast
     private var lastAskedAt = Date.distantPast

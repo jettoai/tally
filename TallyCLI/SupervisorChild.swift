@@ -7,9 +7,10 @@ import Foundation
 
 extension SupervisorSession {
     @inline(__always)
-    func run() -> Never {
+    func run(adopted: Bool = false) -> Never {
+        var useLiveChild = adopted
         while true {
-            startChild()
+            if useLiveChild { useLiveChild = false } else { startChild() }
             child.poll()
             // The loop lives in SupervisorPump.swift and `tick` above is `@inline(never)`, so what the
             // tick reserves on the stack is given back on every pass (see that file's header).

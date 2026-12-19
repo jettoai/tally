@@ -487,9 +487,14 @@ func runAppRelaunchChecks() {
     let loopCode = loop.split(separator: "\n", omittingEmptySubsequences: false)
         .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
         .joined(separator: "\n")
+    let stationCode = supervisorTickStations().split(separator: "\n", omittingEmptySubsequences: false)
+        .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+        .joined(separator: "\n")
     check("…and no station takes a second reading of its own inside that tick",
-          loopCode.components(separatedBy: "supervisorBuildVersion()").count - 1 == 1
-              && loopCode.components(separatedBy: "installedBuild()").count - 1 == 1)
+          stationCode.components(separatedBy: "supervisorBuildVersion()").count - 1 == 0
+              && stationCode.components(separatedBy: "installedBuild()").count - 1 == 1
+              && loopCode.contains("self.supervisorVersion = adoptedSupervisorVersion")
+              && loopCode.components(separatedBy: "supervisorBuildVersion()").count - 1 == 1)
 
     // MARK: - 31. A bundle swapped BETWEEN two readings inside one tick
 

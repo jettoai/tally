@@ -16,7 +16,7 @@ let claudeHookMaxBetween: UInt32 = 2
 
 /// Which newest request a plan was made against, as a counter and never a time: a request that
 /// replaced the one a plan was made for is a different number, whatever millisecond it carries.
-struct IdentityTokens {
+struct IdentityTokens: Codable {
     private(set) var latest: UInt64 = 0
     private var last: [UInt64?] = []
 
@@ -49,7 +49,7 @@ extension SupervisorSession {
         identityRevision = 0
         identityHoldLogged = nil
         guard provider.id == "claude", let home = account.launchHome,
-              let exe = Bundle.main.executableURL?.resolvingSymlinksInPath().path else { return launchArgs }
+              let exe = supervisorExecutable?.resolvingSymlinksInPath().path else { return launchArgs }
         let prepared = claudeLaunchPrepare(exe: exe, base: "/private/tmp", cwd: cwd, configHome: home,
                                            maxBetween: claudeHookMaxBetween, args: launchArgs)
         if let why = prepared.error ?? prepared.skipped {

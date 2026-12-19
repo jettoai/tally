@@ -107,7 +107,18 @@ pub fn codex_image_watch(entry: String) -> Option<Arc<CodexImageWatch>> {
 }
 
 #[uniffi::export]
+pub fn codex_image_watch_restore(data: Vec<u8>) -> Option<Arc<CodexImageWatch>> {
+    if data.len() > 16 * 1024 { return None; }
+    let (version, inner): (u8, cx::image_watch::ImageWatch) = serde_json::from_slice(&data).ok()?;
+    if version != 1 { return None; }
+    Some(Arc::new(CodexImageWatch { inner: Mutex::new(inner) }))
+}
+
+#[uniffi::export]
 impl CodexImageWatch {
+    pub fn live_snapshot(&self) -> Option<Vec<u8>> {
+        serde_json::to_vec(&(1u8, &*self.inner.lock().ok()?)).ok()
+    }
     /// One sample of the entry the window was launched through.
     pub fn observe(&self) {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner).observe();
@@ -239,8 +250,25 @@ fn stamp(child_pid: u32, child_start: Option<String>) -> cx::ChildStamp {
     cx::ChildStamp { pid: child_pid, start: child_start }
 }
 
+/// Restore only snapshots of the current version. No child or terminal is touched.
+#[uniffi::export]
+pub fn codex_window_restore_live(data: Vec<u8>) -> Option<Arc<CodexWindow>> {
+    if data.len() > 8 * 1024 * 1024 { return None; }
+    let (version, inner): (u8, cx::Window) = serde_json::from_slice(&data).ok()?;
+    if version != 1 { return None; }
+    Some(Arc::new(CodexWindow { inner: Mutex::new(inner), held: Mutex::default(), last: Mutex::default() }))
+}
+
 #[uniffi::export]
 impl CodexWindow {
+    /// Snapshot only after turn ends have been committed. Failure means the caller must defer.
+    pub fn live_snapshot(&self) -> Option<Vec<u8>> {
+        let inner = self.inner.lock().ok()?;
+        let held = self.held.lock().ok()?;
+        if !held.is_empty() || !inner.snapshot_ready() { return None; }
+        serde_json::to_vec(&(1u8, &*inner)).ok()
+    }
+
     /// `launched_at`: epoch seconds this launch began; older rollout turn records are not this process's.
     #[uniffi::constructor]
     pub fn new(launched_at: f64) -> Arc<Self> {
@@ -341,6 +369,33 @@ fn codex_rows(v: &cx::Verdict, conversation_id: &str) -> Option<Vec<tasks::TaskR
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn live_snapshot_carries_partial_report_and_open_approval() {
+        let w = CodexWindow::new(0.0);
+        let message = b"\x1b]7501;state=blocked:app=codex:kind=permission:id=startup/trust\x1b\\";
+        let cut = message.len() / 2;
+        w.feed_output(7, Some("1".into()), message[..cut].to_vec(), 3);
+        let restored = codex_window_restore_live(w.live_snapshot().unwrap()).unwrap();
+        restored.feed_output(7, Some("1".into()), message[cut..].to_vec(), 3);
+        assert_eq!(restored.observe(input(true)).card, FfiCard::Permission);
+        let again = codex_window_restore_live(restored.live_snapshot().unwrap()).unwrap();
+        assert_eq!(again.observe(input(true)).card, FfiCard::Permission);
+        assert!(codex_window_restore_live(b"[2,{}]".to_vec()).is_none());
+    }
+
+    #[test]
+    fn live_snapshot_refuses_uncommitted_turns() {
+        let w = CodexWindow::new(0.0);
+        w.held.lock().unwrap().push(claude_state::NativeTurnEnd {
+            conversation_id: "conversation".into(),
+            turn_id: "turn".into(),
+            at: "2026-12-19T00:00:00Z".into(),
+            outcome: "completed".into(),
+        });
+        assert!(w.live_snapshot().is_none());
+        assert!(codex_window_restore_live(vec![0; 8 * 1024 * 1024 + 1]).is_none());
+    }
 
     fn input(fresh: bool) -> FfiCodexObservation {
         FfiCodexObservation { child_pid: 7, child_start: Some("1".into()), fresh_launch: fresh, rollout_caught_up: false, permission_hook_pending: false }

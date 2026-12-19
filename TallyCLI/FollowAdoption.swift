@@ -25,7 +25,7 @@ let followDebounce: TimeInterval = 2
 /// Everything the follow adoption remembers between ticks. Held by the supervisor across relaunches
 /// (like the fuse and the quarantine), because the question "has the configured default changed
 /// since this session adopted one" outlives any single child.
-struct FollowState {
+struct FollowState: Codable {
     /// The launch-default pair (model, effort) this session currently runs on. A Settings change
     /// is adopted only when the desired pair differs from this one, and this updates on adopt, so
     /// each change fires exactly once and an unchanged policy never churns. The fallback profile
@@ -364,7 +364,7 @@ func followBeyondPin(_ follow: FollowAxes, _ pin: SessionModelPin?) -> FollowAxe
 /// When `project-policies.json` last changed, as the supervisor saw it. A write replaces the file
 /// atomically, so its modification time moves on every `tally project set`, whether or not a value
 /// did. One stamp per supervisor, read each tick: a `stat`, no git probe.
-struct ProjectPolicyStamp {
+struct ProjectPolicyStamp: Codable {
     private var stamp: Date?
 
     init(url: URL = projectPoliciesURL) { stamp = Self.modified(url) }

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-live-supervisor",
+  "items": [
+    { "id": "rn-live-supervisor", "decision": "列出", "impact": "操作改善", "kind": "改善",
+      "basis": "Open windows kept running an older Tally supervisor until their next restart.",
+      "title": "New windows can pick up compatible Tally updates while your agent and background jobs keep running. Existing windows gain this ability the next time you open them.",
+      "rejudge": [] }
+  ]
+}

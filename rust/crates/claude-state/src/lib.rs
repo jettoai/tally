@@ -28,7 +28,7 @@ mod turn;
 mod turn_stream;
 mod wait_evidence;
 
-use serde::Serialize;
+use serde::{Serialize, Deserialize, Deserializer};
 
 pub use idle_activity::ConversationClock;
 pub use idle_sleep::{evaluate as evaluate_idle_sleep, Gate, IdleSleepInput, Policy, Reason, Token, Verdict, WindowClass, WindowFacts, VERDICT_MAX_AGE};
@@ -57,7 +57,7 @@ pub const MIN_REGISTRY_VERSION: (u32, u32, u32) = (2, 1, 280);
 
 /// What a piece of evidence was written for. Strict equality, so an event whose stamp lacks a field
 /// the window has (or the reverse) does not attach: it cannot be proven to belong.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Stamp {
     pub child_pid: u32,
     /// Opaque process start identity (e.g. kernel start time). Same child pid + new start = new window.
@@ -121,7 +121,7 @@ pub struct Inputs {
     pub open_question: Option<f64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Evidence {
     pub source: String,
     pub observed_at: f64,
@@ -129,20 +129,20 @@ pub struct Evidence {
     pub expires_at: Option<f64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Axis<T> {
     pub value: T,
     pub evidence: Option<Evidence>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Foreground {
     Running,
     Idle,
     Unknown,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Background {
     /// A full roll call covering every class says nothing is running.
     None,
@@ -152,7 +152,7 @@ pub enum Background {
     Unknown,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Frame {
     Permission,
     Question,
@@ -161,27 +161,27 @@ pub enum Frame {
     Unknown,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Intervention {
     pub frame: Frame,
     /// The registry (or an equally direct source) says a dialog is open now.
     pub confirmed: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Login {
     NoFailure,
     Failed { account: String, first_at: f64, last_at: f64 },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Composer {
     Available,
     Unavailable,
     Unknown,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Card {
     Permission,
     Question,
@@ -234,6 +234,73 @@ pub struct Snapshot {
     pub reason_code: &'static str,
 }
 
+#[derive(Deserialize)]
+struct LiveSnapshotWire {
+    schema_version: u32,
+    window_generation: u64,
+    conversation_generation: u64,
+    revision: u64,
+    child_pid: u32,
+    proc_start: Option<String>,
+    conversation_id: Option<String>,
+    config_home: String,
+    foreground: Axis<Foreground>,
+    background: Axis<Background>,
+    background_count: Option<u32>,
+    background_tasks: Vec<TaskView>,
+    intervention: Axis<Option<Intervention>>,
+    login: Axis<Login>,
+    composer: Axis<Composer>,
+    waiting_on_person: bool,
+    dialog_possible: bool,
+    card: Card,
+    reason_code: String,
+}
+
+impl<'de> Deserialize<'de> for Snapshot {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let w = LiveSnapshotWire::deserialize(d)?;
+        let reason_code = match w.reason_code.as_str() {
+            "" => "",
+            "registry_permission_confirmed" => "registry_permission_confirmed",
+            "registry_question_confirmed" => "registry_question_confirmed",
+            "registry_local_menu" => "registry_local_menu",
+            "registry_dialog_unlabelled" => "registry_dialog_unlabelled",
+            "transcript_question" => "transcript_question",
+            "notice_unconfirmed" => "notice_unconfirmed",
+            "login_failed" => "login_failed",
+            "background_present" => "background_present",
+            "registry_busy" => "registry_busy",
+            "registry_idle" => "registry_idle",
+            "registry_status_unrecognized" => "registry_status_unrecognized",
+            "evidence_stale" => "evidence_stale",
+            "evidence_unavailable" => "evidence_unavailable",
+            _ => return Err(serde::de::Error::custom("unknown reason code")),
+        };
+        Ok(Self {
+            schema_version: w.schema_version,
+            window_generation: w.window_generation,
+            conversation_generation: w.conversation_generation,
+            revision: w.revision,
+            child_pid: w.child_pid,
+            proc_start: w.proc_start,
+            conversation_id: w.conversation_id,
+            config_home: w.config_home,
+            foreground: w.foreground,
+            background: w.background,
+            background_count: w.background_count,
+            background_tasks: w.background_tasks,
+            intervention: w.intervention,
+            login: w.login,
+            composer: w.composer,
+            waiting_on_person: w.waiting_on_person,
+            dialog_possible: w.dialog_possible,
+            card: w.card,
+            reason_code: reason_code,
+        })
+    }
+}
+
 impl Snapshot {
     /// The part of the snapshot a reader can see change; evidence times and counters are excluded.
     fn verdict(&self) -> impl PartialEq + '_ {
@@ -254,7 +321,7 @@ impl Snapshot {
 }
 
 /// Owns the generation and revision counters for one supervised window.
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct Tracker {
     last_stamp: Option<Stamp>,
     window_generation: u64,

@@ -437,3 +437,47 @@ extension TranscriptWatcher {
         return .unresolved
     }
 }
+
+/// The cap an `isApiErrorMessage` line reports, or nil when it is none or predates `since` (a resumed
+/// conversation replays the cap that triggered the handoff). The one reading the scan acts on and
+/// the one the gate in front of it asks, so the two cannot disagree about which line is a cap.
+func capEvent(inLine text: Substring, since: Date) -> (at: Date?, scope: CapScope)? {
+    guard let object = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+          let message = object["message"] as? [String: Any] else { return nil }
+    let content = message["content"]
+    let body = (content as? String)
+        ?? ((content as? [[String: Any]])?.first?["text"] as? String) ?? ""
+    guard body.hasPrefix("You've"), body.contains("limit") else { return nil }
+    let when = (object["timestamp"] as? String).flatMap(parseISO)
+    if let when, when < since { return nil }
+    return (when, capScope(ofBody: body))
+}
+
+// Preserve the tuple API while checkpointing its named fields across an image change.
+extension TranscriptWatcher {
+    struct ResetReading: Codable {
+        let outcome: LimitResetOutcome
+        let at: Date
+    }
+    var lastLimitReset: (outcome: LimitResetOutcome, at: Date)? {
+        get { storedResetReading.map { ($0.outcome, $0.at) } }
+        set { storedResetReading = newValue.map { ResetReading(outcome: $0.outcome, at: $0.at) } }
+    }
+    struct ConfirmedModel: Codable {
+        let model: String
+        let at: Date
+    }
+    var modelConfirmation: (model: String, at: Date)? {
+        get { storedConfirmedModel.map { ($0.model, $0.at) } }
+        set { storedConfirmedModel = newValue.map { ConfirmedModel(model: $0.model, at: $0.at) } }
+    }
+    struct PendingModel: Codable {
+        let model: String
+        let at: Date
+        let root: TurnRoot
+    }
+    var pendingConfirmation: (model: String, at: Date, root: TurnRoot)? {
+        get { storedPendingModel.map { ($0.model, $0.at, $0.root) } }
+        set { storedPendingModel = newValue.map { PendingModel(model: $0.model, at: $0.at, root: $0.root) } }
+    }
+}

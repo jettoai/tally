@@ -182,7 +182,7 @@ struct AppPresence: Equatable {
 
 /// The process table, asked at most every `appRelaunchScanInterval` and answered from the last walk
 /// in between.
-struct AppPresenceScan: Equatable {
+struct AppPresenceScan: Codable, Equatable {
     private var lastAt: Date?
     private var lastAlive = false
 
@@ -197,7 +197,7 @@ struct AppPresenceScan: Equatable {
 
 /// Everything this station remembers between ticks. All of it in memory, for the reason the header
 /// gives: nothing here outlives the process, and nothing here is worth an exec contract.
-struct AppRelaunchState: Equatable {
+struct AppRelaunchState: Codable, Equatable {
     /// The most recent version observed, and when the app's current run of absence began (nil while
     /// it is running). The pair is what tells "the user quit the app and an update landed later"
     /// (nothing to do) from "the update took the app away" (the case this station exists for).
@@ -366,7 +366,7 @@ struct AppBundlePaths: Equatable {
 /// nowhere. The executable's NAME comes from the same Info.plist rather than from the bundle's
 /// directory name, so the Debug build ("Tally Dev") is matched as itself and a bundle somebody
 /// renamed on disk is still matched correctly.
-func bundledAppPaths(_ executable: URL? = Bundle.main.executableURL) -> AppBundlePaths? {
+func bundledAppPaths(_ executable: URL? = supervisorExecutable) -> AppBundlePaths? {
     guard let exe = executable?.resolvingSymlinksInPath() else { return nil }
     let contents = cliBundleContents(exe)
     guard contents.lastPathComponent == "Contents" else { return nil }

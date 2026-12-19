@@ -114,7 +114,7 @@ func isWindowClearCommand(_ text: String) -> Bool {
 /// What one supervised session remembers between the `/clear` being typed and the window it opens.
 /// In memory and per CHILD, like the keyboard history and the drift monitor beside it: a relaunch
 /// replaces the conversation, so anything armed against the old one is answered by the restart.
-struct WindowRepickState: Equatable {
+struct WindowRepickState: Codable, Equatable {
     /// The conversation the session was in when the line was typed. The move OFF it is the
     /// evidence, so this is compared rather than read: nil is a legitimate value (a session with no
     /// transcript bound yet), and any reported id differs from it.
@@ -126,7 +126,7 @@ struct WindowRepickState: Equatable {
     /// mtimes belong to the file they were read from.
     private(set) var landing: Landing?
 
-    struct Landing: Equatable {
+    struct Landing: Codable, Equatable {
         let transcript: String
         let writtenAt: Date
     }

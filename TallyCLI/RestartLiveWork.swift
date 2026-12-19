@@ -37,7 +37,7 @@ let cronDeleteIDMarker = "\"name\":\"CronDelete\",\"input\":{\"id\":\""
 /// it back on is this one line.
 let capResumeRequiresLiveWork = false
 
-struct RestartLiveWork: Equatable {
+struct RestartLiveWork: Equatable, Codable {
     var tasks = Set<String>()
     /// Session-only crons by id, with the end of a one-shot's fire minute (nil: recurring, or a
     /// schedule this cannot read, which stays live).

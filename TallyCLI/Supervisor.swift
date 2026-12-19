@@ -127,6 +127,33 @@ final class SupervisorSession: SupervisorChildState {
     var idleSleep: IdleSleepStation
     var routineStation: SelfUpdateRoutineStation   // SelfUpdateRoutine.swift: lives across children
 
+    init(live state: ClaudeLiveSession, sessionState: SessionStateWriter) {
+        self.provider = providers.first { $0.id == "claude" }!
+        self.follow = state.follow; self.spendReserve = state.spendReserve; self.cwd = state.cwd; self.slug = state.slug
+        self.projectKey = state.projectKey; self.project = state.project; self.projectStamp = state.projectStamp; self.account = state.account
+        self.launchArgs = state.launchArgs; self.typedModel = state.typedModel; self.fallbackApplied = state.fallbackApplied; self.followState = state.followState
+        self.fuse = state.fuse; self.reloadEpoch = state.reloadEpoch; self.reloadNotice = state.reloadNotice; self.keyboardTrace = state.keyboardTrace
+        self.sessionContext = state.sessionContext; self.lastConversation = state.lastConversation; self.lastRan = state.lastRan; self.taskListRecord = state.taskListRecord
+        self.relaunching = state.relaunching; self.lastSpawnedAccountID = state.lastSpawnedAccountID; self.pendingRelaunchFacts = state.pendingRelaunchFacts; self.preSpawnHold = state.preSpawnHold
+        self.carriedCap = state.carriedCap; self.selfUpdateAttempted = state.selfUpdateAttempted; self.appRelaunch = state.appRelaunch; self.supervisorPID = state.supervisorPID
+        self.supervisorStartedAt = state.supervisorStartedAt; self.pendingNotice = state.pendingNotice; self.sessionWaits = state.sessionWaits; self.lastDeliverySpawn = state.lastDeliverySpawn
+        self.boardProject = state.boardProject; self.manualMoves = state.manualMoves; self.sessionModelState = state.sessionModelState; self.sessionInput = state.sessionInput
+        self.quotaKnock = state.quotaKnock; self.drought = state.drought; self.reserveHoldLogged = state.reserveHoldLogged; self.capResume = state.capResume
+        self.selfUpdateHeldSince = state.selfUpdateHeldSince; self.selfUpdatePacer = state.selfUpdatePacer; self.selfUpdateDeferredLogged = state.selfUpdateDeferredLogged; self.capLimitReset = state.capLimitReset
+        self.limitResetFolded = state.limitResetFolded; self.quotaKnockFiling = state.quotaKnockFiling; self.overloadRevert = state.overloadRevert; self.preModelSwitchHook = state.preModelSwitchHook
+        self.hostHealthKnock = state.hostHealthKnock; self.recordedPin = state.recordedPin; self.restartNote = state.restartNote; self.restartWake = state.restartWake
+        self.crossAccountMove = state.crossAccountMove; self.crossAccountFromID = state.crossAccountFromID; self.carriedMove = state.carriedMove; self.taskList = state.taskList
+        self.idleSleep = state.idleSleep; self.routineStation = state.routineStation; self.quarantine = state.quarantine.mapValues { (model: $0.model, until: $0.until) }
+        self.supervisorVersion = adoptedSupervisorVersion; self.sessionState = sessionState
+        self.sessionWriteGate = SessionWritePermitBox()
+        super.init()
+        signal(SIGINT, SIG_IGN); signal(SIGQUIT, SIG_IGN)
+        installSupervisorTerminationHandlers()
+        finishLiveUpgradeSignals()
+        restoreLiveChild(state.child)
+        idleSleep.rebindAfterUpgrade(judge: sessionState.judge)
+    }
+
     init(_ provider: Provider, account initial: Snapshot.Account, args: [String],
          follow: FollowAxes, recoveries: [Date], resumed: Bool,
          sessionPin: String?, pinOverride: String?,
@@ -169,8 +196,8 @@ final class SupervisorSession: SupervisorChildState {
         // The parent must survive Ctrl+C - claude uses SIGINT to interrupt a turn, and the whole
         // foreground process group (which the child shares) receives it.
         signal(SIGINT, SIG_IGN)
-        signal(SIGQUIT, SIG_IGN)
-        installSupervisorTerminationHandlers()   // SIGHUP/SIGTERM end through the exit path below
+        signal(SIGQUIT, SIG_IGN); installSupervisorTerminationHandlers()
+        finishLiveUpgradeSignals()
 
         let account = initial
         // Tally's own flags, dropped from the OPTIONS only: past a `--` the same word is the user's

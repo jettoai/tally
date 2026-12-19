@@ -61,7 +61,7 @@ let reloadStillWaitingAfter: TimeInterval = 300
 /// of the tick and ranks it against everything else pending (PendingNotice.swift). An empty state
 /// (`epoch == nil`) is the whole signal for "nothing is queued", so it is reset the moment the
 /// request is served, folded, or found to be stale.
-struct ReloadWait: Equatable {
+struct ReloadWait: Codable, Equatable {
     /// The stamp being waited on, nil when nothing is queued.
     var epoch: Int?
     var since: Date?

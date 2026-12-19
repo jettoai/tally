@@ -19,7 +19,7 @@ func codexResumeInitializationArgs(_ args: [String]) -> [String] {
 
 /// Native argv input is separate from the draft Codex restores after its loading screen.
 /// Its later receipt must not account for keyboard edits made during initialization.
-struct CodexResumeDraftGuard {
+struct CodexResumeDraftGuard: Codable {
     private(set) var suspected = false
     private var initializationReceiptAt: Date?
     mutating func observe(humanInput: Date?, inputReceipt: Date?, ready: Bool) {

@@ -16,7 +16,7 @@ import Foundation
 /// somebody typing, by a restart, or by its own unfinished turn was told the same sentence about
 /// all three - and the one it most often was (its own turn) is the one it could have done something
 /// about. Every refusal below is built from this, so the wait and the sentence cannot drift.
-enum SessionInputHold: Equatable {
+enum SessionInputHold: Codable, Equatable {
     /// The conversation itself is mid-turn: its transcript is moving, or a tool call it opened has
     /// not come back. Subagents writing in the background are NOT this (see `sessionInputHold`).
     case turn

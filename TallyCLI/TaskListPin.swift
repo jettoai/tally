@@ -16,7 +16,7 @@ import Foundation
 let taskListPublishedSuffix = ".tasklist"
 
 /// The list a session writes: the id handed to every child, and the one real directory behind it.
-struct TaskListPin: Equatable {
+struct TaskListPin: Codable, Equatable {
     let id: String
     /// Absolute path of the directory that holds the list. Every home the session lands on gets
     /// `<home>/tasks/<id>` pointing here.
@@ -229,11 +229,34 @@ func conversationTaskListPin(_ conversation: String?, selfPID: String,
 /// Keeps the record in step with the conversation the supervisor watches (first binding, `/clear`,
 /// fork, a rebased list). No memory rides a self-update on purpose: the new image writes on its
 /// first tick, so a session upgraded from a build without records has one before the next reboot.
-struct ConversationTaskListRecorder {
+struct ConversationTaskListRecorder: Codable {
     private var written: (String, TaskListPin)?
     /// The conversation a `--fork-session` launch forked from: until the fork has a transcript of
     /// its own the watcher reports the parent's, and recording it would hand the parent this list.
     let forkedFrom: String?
+
+    private enum CodingKeys: String, CodingKey { case conversation, pin, forkedFrom }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        forkedFrom = try values.decodeIfPresent(String.self, forKey: .forkedFrom)
+        let conversation = try values.decodeIfPresent(String.self, forKey: .conversation)
+        let pin = try values.decodeIfPresent(TaskListPin.self, forKey: .pin)
+        switch (conversation, pin) {
+        case let (.some(conversation), .some(pin)): written = (conversation, pin)
+        case (.none, .none): written = nil
+        default:
+            throw DecodingError.dataCorruptedError(forKey: .pin, in: values,
+                                                    debugDescription: "Incomplete task list record")
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encodeIfPresent(forkedFrom, forKey: .forkedFrom)
+        try values.encodeIfPresent(written?.0, forKey: .conversation)
+        try values.encodeIfPresent(written?.1, forKey: .pin)
+    }
 
     init(forkedFrom: String? = nil) {
         self.forkedFrom = forkedFrom

@@ -9,7 +9,7 @@ import Foundation
 /// (ModelRequest.swift), into the relaunch plan (RelaunchPlan.swift), across the self-update exec
 /// (ResuperviseContract.swift), and out again. A launch can carry one in as well
 /// (`--pin-model`).
-struct SessionModelPin: Equatable {
+struct SessionModelPin: Codable, Equatable {
     var model: String?
     var effort: String?
     /// Where each axis came from (B-6067). nil means unknown and is read as `explicit`, so a pin
@@ -64,7 +64,7 @@ extension SessionModelPin {
 /// picked) and outlives every restart; `adopted` and `inherited` are values the system carried in
 /// (an observed model, a launch default), which a resumed supervisor lets go of so the project's
 /// current setting applies (`releasingSystemPins`, FollowAdoption.swift).
-enum PinSource: String {
+enum PinSource: String, Codable {
     case explicit, adopted, inherited
 }
 

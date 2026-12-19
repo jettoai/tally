@@ -41,20 +41,21 @@ func executeLaunch(_ provider: Provider, decision: LaunchDecision, account: Snap
 /// exception is a `tally session clear` that reopens the window, which execs `tally <provider>`.
 /// `spendReserve` is the launch's own `--spend-reserve`, carried into a reopen as Codex.
 func runCodexSupervised(_ provider: Provider, account: Snapshot.Account, args: [String],
-                        spendReserve: Bool = false) -> Never {
+                        spendReserve: Bool = false, live: CodexUpgradeCheckpoint? = nil) -> Never {
     guard let home = account.launchHome else { exit(1) }
     let pid = String(getpid())
-    let launchedAt = Date()
+    let launchedAt = live?.launchedAt ?? Date()
     // The automatic hand-offs this window's earlier images made (CodexWall.swift), carried across the exec
     // in the environment and removed here so the Codex child never inherits it.
     var autoFuse = RecoveryFuse(max: codexWallMaxMoves, window: capResumeBudgetWindow,
         recovered: getenv(codexWallFuseEnv).map { decodeRecoveryFuse(String(cString: $0)) } ?? [])
+    if let live { autoFuse = live.autoFuse }
     unsetenv(codexWallFuseEnv)
     // The move the image before this one made, claimed below by the child it describes (CodexHandoffExit.swift).
     let movedToken = getenv(codexMovedEnv).map { String(cString: $0) }
     unsetenv(codexMovedEnv)
-    var wall = CodexWallWatch()
-    var input = SessionInputState(sessionKey: pid)
+    var wall = live?.wall ?? CodexWallWatch()
+    var input = live?.input ?? SessionInputState(sessionKey: pid)
     // The permit of the line being typed, put here by the input tick for `terminal.submit` to ask.
     let writeGate = SessionWritePermitBox()
     // The line a wall move queued for this window, queued here AFTER the state above seeded its served
@@ -66,27 +67,30 @@ func runCodexSupervised(_ provider: Provider, account: Snapshot.Account, args: [
                                to: sessionInputLog)
     }
     unsetenv(codexWallResumeEnv)
-    var keyboard = KeyboardActivity()
+    var keyboard = live?.keyboard ?? KeyboardActivity()
     guard let generation = SessionMonitoring.generation(getpid()) else {
+        if live != nil { exit(1) }
         exec(provider.cli, args: args, env: launchEnv(provider, home: home))
     }
-    let version = supervisorBuildVersion()
-    var updateState = CodexSelfUpdateState()   // consumes the earlier image's target before the child's environment
-    var metadata = SessionMonitoring(provider: "codex", supervisorPID: getpid(),
+    let version = adoptedSupervisorVersion ?? supervisorBuildVersion()
+    var updateState = live?.update ?? CodexSelfUpdateState()   // consumes the earlier image's target before the child's environment
+    var metadata = live?.metadata ?? SessionMonitoring(provider: "codex", supervisorPID: getpid(),
                                      supervisorStart: generation, nonce: UUID().uuidString, home: home)
     // The window this image belongs to, carried over an exec that continues it (CodexWindowRecord.swift).
-    var window = codexWindowStart(pid: getpid(), start: generation)
+    var window = live?.window ?? codexWindowStart(pid: getpid(), start: generation)
     metadata.windowId = window.record.windowId
-    let cwd = realpathString(FileManager.default.currentDirectoryPath)
-    reportDiedSupervisors(cwd: cwd, quiet: false, log: handoffLog)   // before the sweep removes what it reads (B-5936)
-    sweepDeadSupervisorState()
-    // The address is kept: a window continued by exec (account handoff, provider reopen as Codex) is the
-    // same process, so its sidecar still reads as its own, and any other leftover fails the start-time check.
-    clearCodexSupervisorState(pid: pid, dir: supervisorStateDir, keepSendAddress: true,
-                              keepProgress: codexProgressRetained(imageStart: true, handoff: false, update: false, reopen: nil))
-    do { try metadata.write(dir: supervisorStateDir) } catch {
-        warn("session monitoring could not register; launching without monitoring")
-        exec(provider.cli, args: args, env: launchEnv(provider, home: home))
+    let cwd = live?.cwd ?? realpathString(FileManager.default.currentDirectoryPath)
+    if live == nil {
+        reportDiedSupervisors(cwd: cwd, quiet: false, log: handoffLog)   // before the sweep removes what it reads (B-5936)
+        sweepDeadSupervisorState()
+        // The address is kept: a window continued by exec (account handoff, provider reopen as Codex) is the
+        // same process, so its sidecar still reads as its own, and any other leftover fails the start-time check.
+        clearCodexSupervisorState(pid: pid, dir: supervisorStateDir, keepSendAddress: true,
+                                  keepProgress: codexProgressRetained(imageStart: true, handoff: false, update: false, reopen: nil))
+        do { try metadata.write(dir: supervisorStateDir) } catch {
+            warn("session monitoring could not register; launching without monitoring")
+            exec(provider.cli, args: args, env: launchEnv(provider, home: home))
+        }
     }
     var environment = supervisedChildEnvironment(provider: provider, home: home,
         supervisorVersion: version, supervisorPID: pid, supervisorStartedAt: String(generation))
@@ -99,20 +103,22 @@ func runCodexSupervised(_ provider: Provider, account: Snapshot.Account, args: [
     signal(SIGQUIT, SIG_IGN)
     signal(SIGTERM) { codexSupervisorSignal = $0 }
     signal(SIGHUP) { codexSupervisorSignal = $0 }
+    finishLiveUpgradeSignals()
     codexWatchedKeeper = keeperToWatch(environment: ProcessInfo.processInfo.environment, parent: getppid()) ?? 0
-    var terminal = CodexInputRelay()
-    let initializedArgs = terminal != nil && CodexSessionHooks.installed(home: home,
-        root: supervisorStateDir.deletingLastPathComponent()) ? codexResumeInitializationArgs(args) : args
-    if initializedArgs != args {
+    var terminal = live.flatMap { CodexInputRelay(live: $0.relay) } ?? (live == nil ? CodexInputRelay() : nil)
+    if live != nil && terminal == nil { exit(1) }
+    let initializedArgs = live?.childArgs ?? (terminal != nil && CodexSessionHooks.installed(home: home,
+        root: supervisorStateDir.deletingLastPathComponent()) ? codexResumeInitializationArgs(args) : args)
+    if live == nil && initializedArgs != args {
         warn("Initializing resumed Codex for direct send with one native turn (uses subscription quota). No automatic retry.")
     }
     // Verified against the account, the thread in the argv and the folder this image really runs in.
     let thread = codexResumedThread(args)
-    let movedFrom = movedToken.flatMap { terminalHostHandoffClaim(token: $0, to: account.id, resume: thread, cwd: cwd) }
-    let spawnedAtMs = handoffClockMs()
-    let relayedChild = terminal?.spawn([provider.cli] + initializedArgs, environment: environment)
+    let movedFrom = live?.movedFrom ?? movedToken.flatMap { terminalHostHandoffClaim(token: $0, to: account.id, resume: thread, cwd: cwd) }
+    let spawnedAtMs = live?.spawnedAtMs ?? handoffClockMs()
+    let relayedChild = live?.metadata.childPID ?? terminal?.spawn([provider.cli] + initializedArgs, environment: environment)
     if relayedChild == nil { terminal?.close(); terminal = nil }
-    var initializationDraft = initializedArgs != args && relayedChild != nil ? CodexResumeDraftGuard() : nil
+    var initializationDraft = live?.initializationDraft ?? (initializedArgs != args && relayedChild != nil ? CodexResumeDraftGuard() : nil)
     guard let child = relayedChild ?? spawnChild([provider.cli] + args, environment: environment) else {
         clearCodexSupervisorState(pid: pid, dir: supervisorStateDir)
         warn("could not launch Codex")
@@ -128,12 +134,11 @@ func runCodexSupervised(_ provider: Provider, account: Snapshot.Account, args: [
     updateState.image = terminal?.imageWatch
     var reaper = ChildReaper(pid: child)
     metadata.childPID = child
-    metadata.childStart = SessionMonitoring.generation(child)
+    metadata.childStart = live?.metadata.childStart ?? SessionMonitoring.generation(child)
     // Codex's own lifecycle reports, heard on the relay's copy of its output (CodexWindowState.swift).
-    let stateJudge = CodexWindowJudge(childPid: child, childStart: metadata.childStart, launchedAt: launchedAt, args: args,
-                                      initialization: initializationDraft != nil ? initializedArgs.last : nil)
+    let stateJudge = live.flatMap { CodexWindowJudge(liveSnapshot: $0.judge, childPid: child, childStart: metadata.childStart, args: args) } ?? CodexWindowJudge(childPid: child, childStart: metadata.childStart, launchedAt: launchedAt, args: args, initialization: initializationDraft != nil ? initializedArgs.last : nil)
     terminal?.onOutput = { stateJudge.feedOutput($0) }
-    if metadata.childStart != nil, (try? metadata.write(dir: supervisorStateDir)) != nil {
+    if live == nil, metadata.childStart != nil, (try? metadata.write(dir: supervisorStateDir)) != nil {
         writeSupervisorCwd(cwd, pid: pid)
         publishSessionLaunch(provider: provider.id, args: args, cwd: cwd, pid: pid, resumed: false)
         writeSupervisorAccount(account.id, pid: pid)
@@ -142,20 +147,22 @@ func runCodexSupervised(_ provider: Provider, account: Snapshot.Account, args: [
         try? (SessionMonitoring.presencePrefix + String(generation)).write(
             to: supervisorStateDir.appendingPathComponent(pid), atomically: true, encoding: .utf8)
     }
-    var writer = SessionStateWriter()
-    var contextWriter = CodexSessionContextWriter()
+    var writer = live.flatMap { SessionStateWriter(liveSnapshot: $0.writer) } ?? SessionStateWriter()
+    var contextWriter = live?.contextWriter ?? CodexSessionContextWriter()
     let launchModel = launchPrimaryModel(args, providerID: "codex")
     let launchEffort = codexLaunchEffort(args)
-    var observer: CodexSessionObserver?
-    var codexWaits = CodexWaitTracker(identity: SessionWaitIdentity(key: "codex:\(pid):\(generation)",
+    var observer: CodexSessionObserver? = live?.observer
+    observer?.feed(stateJudge)
+    var codexWaits = live?.waits ?? CodexWaitTracker(identity: SessionWaitIdentity(key: "codex:\(pid):\(generation)",
         supervisorPid: Int(getpid()), supervisorStartedAt: Int(generation), childPid: Int(child), transcriptSessionId: nil,
         launchNonce: metadata.nonce, account: account.id, directory: cwd, project: nil, worktree: nil))
-    var identity = SessionIdentity(accountID: account.id, directory: cwd,
+    var identity = live?.identity ?? SessionIdentity(accountID: account.id, directory: cwd,
                                    project: URL(fileURLWithPath: cwd).lastPathComponent,
                                    model: launchModel,
                                    childPid: Int(child), supervisorVersion: version)
+    identity.supervisorVersion = version
     /// Throttles the detached delivery spawn to once per 10s, as the Claude loop does.
-    var lastDeliverySpawn: Date?
+    var lastDeliverySpawn: Date? = live?.lastDeliverySpawn
     // The station that reopens the app when a silent update took it away and never brought it back
     // (AppRelaunch.swift), which until 2026-09-22 only ran in `tally claude` sessions. An automatic
     // install lands when the machine has been idle for five minutes, which is precisely when the
@@ -163,8 +170,8 @@ func runCodexSupervised(_ provider: Provider, account: Snapshot.Account, args: [
     // update happens are negatively correlated, so a supervisor that does not watch is half the
     // machine's cover gone. Nothing here has to cede to a self-update the way the other loop does,
     // because this one has no self-update station: it never replaces its own process image.
-    var appRelaunch = AppRelaunchState()
-    var nextAppRelaunchTick = Date.distantPast
+    var appRelaunch = live?.appRelaunch ?? AppRelaunchState()
+    var nextAppRelaunchTick = live?.nextAppRelaunchTick ?? Date.distantPast
     /// Set when a `tally session clear` chose to reopen this window as a provider (ProviderReopen.swift).
     /// The child is sent TERM and the loop keeps pumping until it exits: a Codex child writes its
     /// terminal restore on the way out, and a supervisor blocked in waitpid instead of reading the
@@ -178,8 +185,8 @@ func runCodexSupervised(_ provider: Provider, account: Snapshot.Account, args: [
     var handoffTo: CodexHandoffPlan?
     var handoffHeld: String?
     var updateLaunch: CodexSelfUpdateLaunch?   // set once the child was sent TERM for an image replacement
-    var lastCard: FfiCard?
-    var firstPromptSpent = false   // a byte of this launch's one first prompt was written (CodexFirstPrompt.swift)
+    var lastCard: FfiCard? = live?.lastCardIdle == true ? .idleReady : nil
+    var firstPromptSpent = live?.firstPromptSpent ?? false   // a byte of this launch's one first prompt was written (CodexFirstPrompt.swift)
     let firstPromptFresh = sendFirstPromptLaunch(args: childArgs)
     /// Whether text nobody submitted may be on the window's input line.
     func draftSuspected() -> Bool {
@@ -424,6 +431,23 @@ func runCodexSupervised(_ provider: Provider, account: Snapshot.Account, args: [
                                              permissionHookPending: observer?.pendingPermission != nil)
             lastCard = verdict.card
             stateJudge.commitTurnEnds(observer: observer, supervisor: getpid(), stateDir: supervisorStateDir)
+            if handoff == nil, handoffTo == nil, reopenAs == nil, updateLaunch == nil,
+               codexSupervisorSignal == 0, let terminal {
+                attemptLiveUpgrade(provider: "codex", child: child, terminating: { codexSupervisorSignal != 0 },
+                                   snapshot: { () -> (CodexUpgradeCheckpoint, [Int32])? in
+                    guard let relay = terminal.liveState(), let judge = stateJudge.liveSnapshot(),
+                          let savedWriter = writer.liveSnapshot() else { return nil }
+                    let state = CodexUpgradeCheckpoint(account: account, args: args, spendReserve: spendReserve, launchedAt: launchedAt,
+                        autoFuse: autoFuse, wall: wall, input: input, keyboard: keyboard, metadata: metadata,
+                        window: window, cwd: cwd, movedFrom: movedFrom, spawnedAtMs: spawnedAtMs,
+                        relay: relay, initializationDraft: initializationDraft, childArgs: childArgs,
+                        judge: judge, writer: savedWriter, contextWriter: contextWriter, observer: observer,
+                        waits: codexWaits, identity: identity, lastDeliverySpawn: lastDeliverySpawn,
+                        appRelaunch: appRelaunch, nextAppRelaunchTick: nextAppRelaunchTick,
+                        update: updateState, lastCardIdle: lastCard == .idleReady, firstPromptSpent: firstPromptSpent)
+                    return (state, [relay.outer, relay.master])
+                })
+            }
             writer.sync(verdict.supervisedState, reason: verdict.reason, startupScreen: screenRecord, card: verdict.cardKey,
                         background: verdict.backgroundKey, reasonCode: verdict.reasonCode, identity: identity, pid: pid,
                         backgroundCount: verdict.backgroundCount.map(Int.init))
@@ -473,27 +497,4 @@ func runCodexSupervised(_ provider: Provider, account: Snapshot.Account, args: [
                            elapsedMs: handoffClockMs() - spawnedAtMs, child: reaper, status: status,
                            terminated: codexSupervisorSignal != 0, cwd: cwd, supervisorPID: pid)
     exit(supervisorExitCode(childStatus: status))
-}
-
-/// Serves one pending `tally session skip-update` request (CodexStartupChoice.swift): decided against
-/// what this tick publishes, typed into this child's PTY only, receipted either way. `sent` is the
-/// background update Tally runs once Skip is typed, injectable so a fixture types without spawning.
-@discardableResult
-func handleStartupChoice(pid: String, record: CodexStartupScreenRecord?, relay: CodexInputRelay?,
-                         child: Int32, childStart: Int64?, dir: URL = supervisorStateDir, now: Date = Date(),
-                         sent: () -> Void = { spawnDetachedTally(["codex-update", "--trigger", "skip"]) }) -> String? {
-    let url = dir.appendingPathComponent(pid + startupChoiceSuffix)
-    guard let data = try? Data(contentsOf: url) else { return nil }
-    try? FileManager.default.removeItem(at: url)
-    guard let request = try? startupChoiceDecoder().decode(StartupChoiceRequest.self, from: data) else { return nil }
-    var decision = decideStartupChoice(request, record: record, humanInputAt: relay?.lastHumanInputAt, now: now)
-    if let keys = decision.keys {
-        if let relay, let childStart, relay.sendKeys(keys, child: child, startedAt: childStart) {
-            if record?.title == CodexStartupScreen.updateMenuMarker { sent() }   // the announcement's answer updates nothing
-        } else {
-            decision.result = "write-failed"
-        }
-    }
-    writeStartupChoiceReceipt(StartupChoiceReceipt(nonce: request.nonce, result: decision.result), pid: pid, dir: dir)
-    return decision.result
 }

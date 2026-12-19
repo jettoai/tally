@@ -22,6 +22,7 @@ mod uniffi_agent_census;
 mod uniffi_sendgemini;
 mod uniffi_claude_start;
 mod uniffi_claudestate;
+mod uniffi_claudestate_live;
 mod uniffi_claudestate_report;
 mod uniffi_claudestate_tasks;
 #[cfg(test)]
@@ -33,6 +34,7 @@ mod uniffi_idlesleep;
 mod uniffi_selfupdate;
 mod uniffi_codex_update;
 mod uniffi_launchhomes;
+mod uniffi_live_upgrade;
 mod uniffi_interrupt;
 mod uniffi_ownerdialog;
 mod uniffi_reap;

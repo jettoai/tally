@@ -646,6 +646,7 @@ name = "tally_ffi"
 version = "0.1.0"
 dependencies = [
  "claude-state",
+ "serde",
  "serde_json",
  "tally_agent_census",
  "tally_core",

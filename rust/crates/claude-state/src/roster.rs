@@ -11,16 +11,16 @@
 //!   roll call retired, an expired Monitor) send the count back to unknown; the next roll call heals.
 //! - The registry `shell` status is an existence signal handled by the judge; it is never added here.
 
-use serde::Serialize;
+use serde::{Serialize, Deserialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Ns {
     Agent,
     Task,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Class {
     Subagent,
     Shell,
@@ -34,21 +34,21 @@ impl Class {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct TaskKey {
     pub ns: Ns,
     pub generation: u64,
     pub id: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Source {
     Hook,
     Transcript,
     Census,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EndReason {
     Completed,
     Failed,
@@ -68,7 +68,7 @@ pub struct CensusTask {
 
 /// Who started a task, as far as the line that announced it can say. Hook and roll-call evidence
 /// carries none: they prove a task alive, not whose it is.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Origin {
     /// The root turn (main-chain prompt uuid) whose chain holds the start line.
     pub turn: Option<String>,
@@ -83,7 +83,7 @@ pub enum Event {
     Census { at: f64, tasks: Vec<CensusTask> },
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 struct Entry {
     class: Class,
     source: Source,
@@ -96,14 +96,14 @@ struct Entry {
     parent: Option<TaskKey>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Presence {
     None,
     Present,
     Unknown,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TaskView {
     pub key: TaskKey,
     pub class: Class,
@@ -116,7 +116,7 @@ pub struct TaskView {
     pub parent: Option<TaskKey>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Report {
     pub presence: Presence,
     /// Only when the roster can stand behind a number; `Some(0)` pairs with `Presence::None`.
@@ -131,9 +131,10 @@ impl Report {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct Roster {
     generation: u64,
+    #[serde(with = "entry_pairs")]
     entries: BTreeMap<TaskKey, Entry>,
     census_at: Option<f64>,
     /// Tasks the last roll call counted without naming.
@@ -295,5 +296,19 @@ impl Roster {
             Presence::Unknown
         };
         Report { presence, count: known.then_some(fresh + self.unnamed), tasks: live, as_of: now }
+    }
+}
+
+mod entry_pairs {
+    use super::{TaskKey, Entry};
+    use serde::{Serialize, Deserialize, Serializer, Deserializer};
+    use std::collections::BTreeMap;
+    pub fn serialize<S: Serializer>(map: &BTreeMap<TaskKey, Entry>, s: S) -> Result<S::Ok, S::Error> {
+        map.iter().collect::<Vec<_>>().serialize(s)
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<TaskKey, Entry>, D::Error> {
+        let pairs = Vec::<(TaskKey, Entry)>::deserialize(d)?;
+        let n = pairs.len(); let map: BTreeMap<_, _> = pairs.into_iter().collect();
+        if map.len() != n { return Err(serde::de::Error::custom("duplicate task key")); } Ok(map)
     }
 }

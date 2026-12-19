@@ -39,7 +39,7 @@ func runStatusline(args: [String]) -> Never {
     let supervisionPiece = supervisionStatus(
         steered: steered,
         supervised: ProcessInfo.processInfo.environment["TALLY_SUPERVISED"] != "0",
-        supervisorVersion: ProcessInfo.processInfo.environment["TALLY_SUPERVISOR_VERSION"],
+        supervisorVersion: currentSupervisorVersion(),
         installedVersion: installed.version, floor: installed.floor).note.map { "\(yellow)\($0)\(reset)" }
     // Model-drift badge: a Fable safeguard fell this session onto a fallback model and left it
     // there. The supervisor writes the from/to/category to a per-pid state file; render it only

@@ -43,22 +43,34 @@ let codexQuestionTool = "request_user_input"
 /// Incremental JSONL reader. Replacement, truncation and malformed parsed records invalidate it.
 /// Oversized response and compaction content is opaque after its bounded header is recognized; its payload
 /// syntax is not validated. Lifecycle records still require complete JSON decoding.
-struct CodexSessionObserver {
+struct CodexSessionObserver: Codable {
+    struct Permission: Codable { var turnID: String; var at: Date; var tool: String? }
+    struct PermissionOutcome: Codable { var turnID: String; var reason: String }
+    struct Question: Codable { var turnID: String?; var callID: String; var at: Date }
+    struct QuestionOutcome: Codable { var callID: String; var reason: String }
+    struct UserMessage: Codable { var text: String; var at: Date; var turn: String? }
+    private enum CodingKeys: String, CodingKey {
+        case pendingPermission, lastPermissionOutcome, pendingQuestion, lastQuestionOutcome, state, model, effort
+        case hasTurnContext, lastUserTurnAt, lastTurnFailed, planType, rateReading, lastInputReceiptAt
+        case inputReceiptsAvailable, inputCaughtUp, lastUserMessage, turns, terminalTurns, offset, pending
+        case discardingOpaqueRecord, fileNumber, metadataValidated, launchArgs, invalidated, lastActivity, launchedAt, binding
+    }
+
     // State is deliberately left `.unknown` for a PermissionRequest (a hook can allow or deny it
     // without ever reaching a person), so this pending record is the only place that fact is
     // visible; a future supervisor tick can turn it into a suspected wait without touching state.
-    private(set) var pendingPermission: (turnID: String, at: Date, tool: String?)?
+    private(set) var pendingPermission: Permission?
     // Set whenever pendingPermission is cleared, so a consumer can tell why it went away instead
     // of only that it did.
-    private(set) var lastPermissionOutcome: (turnID: String, reason: String)?
+    private(set) var lastPermissionOutcome: PermissionOutcome?
     // A structured question (`request_user_input`) whose `function_call` is in the rollout and whose
     // `function_call_output` is not yet: Codex 0.155.1 writes the call when the chooser opens and
     // the output when it is answered (H1 rerun B4, 2026-09-23). `turnID` is the call's own
     // `internal_chat_message_metadata_passthrough.turn_id`, nil when a rollout omits it.
-    private(set) var pendingQuestion: (turnID: String?, callID: String, at: Date)?
+    private(set) var pendingQuestion: Question?
     // Why `pendingQuestion` last went away: `answered` (its output landed), `turn-ended`,
     // `turn-moved` or `invalidated`.
-    private(set) var lastQuestionOutcome: (callID: String, reason: String)?
+    private(set) var lastQuestionOutcome: QuestionOutcome?
     private(set) var state: SupervisedState = .unknown
     private(set) var model: String?
     private(set) var effort: String?
@@ -75,7 +87,7 @@ struct CodexSessionObserver {
     private(set) var inputReceiptsAvailable = false
     private(set) var inputCaughtUp = false
     /// `turn` is the native `turn_id` and only the modern record carries one: a legacy `user_message` is nil.
-    private var lastUserMessage: (text: String, at: Date, turn: String?)?
+    private var lastUserMessage: UserMessage?
     private var turns: Set<String> = []
     private var terminalTurns: Set<String> = []
     private var offset: UInt64 = 0
@@ -124,7 +136,7 @@ struct CodexSessionObserver {
     private mutating func clearPendingQuestion(reason: String) {
         guard let question = pendingQuestion else { return }
         pendingQuestion = nil
-        lastQuestionOutcome = (callID: question.callID, reason: reason)
+        lastQuestionOutcome = QuestionOutcome(callID: question.callID, reason: reason)
     }
 
     /// Drops the pending permission if one is standing, and remembers why. A no-op when there is
@@ -132,7 +144,7 @@ struct CodexSessionObserver {
     private mutating func clearPendingPermission(reason: String) {
         guard let pending = pendingPermission else { return }
         pendingPermission = nil
-        lastPermissionOutcome = (turnID: pending.turnID, reason: reason)
+        lastPermissionOutcome = PermissionOutcome(turnID: pending.turnID, reason: reason)
     }
 
     /// Whether Codex itself recorded the prompt that was typed, which is what turns a terminal
@@ -207,7 +219,7 @@ struct CodexSessionObserver {
                 } else if activity.event == "PermissionRequest" {
                     // A hook can subsequently allow or deny this request; no proven blocked state.
                     state = .unknown
-                    pendingPermission = (turnID: activity.turnID, at: activity.at, tool: activity.tool)
+                    pendingPermission = Permission(turnID: activity.turnID, at: activity.at, tool: activity.tool)
                 }
             }
         }
@@ -304,7 +316,7 @@ struct CodexSessionObserver {
         let kind = payload["type"] as? String
         if kind == "function_call", payload["name"] as? String == codexQuestionTool {
             let meta = payload["internal_chat_message_metadata_passthrough"] as? [String: Any]
-            pendingQuestion = (turnID: meta?["turn_id"] as? String, callID: call, at: date)
+            pendingQuestion = Question(turnID: meta?["turn_id"] as? String, callID: call, at: date)
         } else if kind == "function_call_output", call == pendingQuestion?.callID {
             clearPendingQuestion(reason: "answered")
         }
@@ -332,7 +344,7 @@ struct CodexSessionObserver {
         lastInputReceiptAt = max(lastInputReceiptAt ?? date, date)
         lastUserTurnAt = max(lastUserTurnAt ?? date, date)
         guard text.utf8.count <= 200 else { lastUserMessage = nil; return }
-        lastUserMessage = (text.trimmingCharacters(in: .whitespacesAndNewlines), date, turn)
+        lastUserMessage = UserMessage(text: text.trimmingCharacters(in: .whitespacesAndNewlines), at: date, turn: turn)
     }
 }
 
@@ -408,7 +420,7 @@ private struct CodexOpaqueRecordHeader {
 /// window (`primary`, `secondary` null); a second window is read the same way when one appears.
 /// `reachedType` is the server's own "limit reached" word (never seen non-null in 20,687 recorded
 /// readings, 2026-10-18), so any value there counts as a wall.
-struct CodexRateReading: Equatable {
+struct CodexRateReading: Equatable, Codable {
     var usedPercent: Double
     var resetsAt: Date?
     var reachedType: String?

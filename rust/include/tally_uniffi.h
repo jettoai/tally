@@ -453,6 +453,11 @@ int8_t uniffi_tally_ffi_fn_method_ffilaunchidentity_blocked(uint64_t ptr, RustCa
 void uniffi_tally_ffi_fn_method_ffilaunchidentity_close(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_FREEZE_LIVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_FREEZE_LIVE
+RustBuffer uniffi_tally_ffi_fn_method_ffilaunchidentity_freeze_live(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_LEAVE_CONVERSATION
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_LEAVE_CONVERSATION
 RustBuffer uniffi_tally_ffi_fn_method_ffilaunchidentity_leave_conversation(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -483,6 +488,11 @@ RustBuffer uniffi_tally_ffi_fn_method_ffilaunchidentity_recheck(uint64_t ptr, Ru
 RustBuffer uniffi_tally_ffi_fn_method_ffilaunchidentity_take_voided(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_THAW_LIVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFILAUNCHIDENTITY_THAW_LIVE
+int8_t uniffi_tally_ffi_fn_method_ffilaunchidentity_thaw_live(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_CLAUDEWINDOW
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_CLAUDEWINDOW
 uint64_t uniffi_tally_ffi_fn_clone_claudewindow(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -504,6 +514,11 @@ uint64_t uniffi_tally_ffi_fn_constructor_claudewindow_new(RustCallStatus *_Nonnu
 RustBuffer uniffi_tally_ffi_fn_method_claudewindow_observe(uint64_t ptr, RustBuffer input, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CLAUDEWINDOW_SNAPSHOT_LIVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CLAUDEWINDOW_SNAPSHOT_LIVE
+RustBuffer uniffi_tally_ffi_fn_method_claudewindow_snapshot_live(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CLAUDEWINDOW_IDLE_SLEEP
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CLAUDEWINDOW_IDLE_SLEEP
 RustBuffer uniffi_tally_ffi_fn_method_claudewindow_idle_sleep(uint64_t ptr, RustBuffer input, RustCallStatus *_Nonnull out_status
@@ -522,6 +537,11 @@ void uniffi_tally_ffi_fn_free_codeximagewatch(uint64_t handle, RustCallStatus *_
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXIMAGEWATCH_ATTEMPT
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXIMAGEWATCH_ATTEMPT
 RustBuffer uniffi_tally_ffi_fn_method_codeximagewatch_attempt(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXIMAGEWATCH_LIVE_SNAPSHOT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXIMAGEWATCH_LIVE_SNAPSHOT
+RustBuffer uniffi_tally_ffi_fn_method_codeximagewatch_live_snapshot(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXIMAGEWATCH_OBSERVE
@@ -567,6 +587,11 @@ void uniffi_tally_ffi_fn_method_codexwindow_feed_rollout(uint64_t ptr, uint32_t 
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_FRESH_IDLE
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_FRESH_IDLE
 int8_t uniffi_tally_ffi_fn_method_codexwindow_fresh_idle(uint64_t ptr, int8_t fresh_launch, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_LIVE_SNAPSHOT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_LIVE_SNAPSHOT
+RustBuffer uniffi_tally_ffi_fn_method_codexwindow_live_snapshot(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_CODEXWINDOW_OBSERVE
@@ -658,6 +683,21 @@ void uniffi_tally_ffi_fn_free_ffiinterruptrun(uint64_t handle, RustCallStatus *_
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIINTERRUPTRUN_POLL
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFIINTERRUPTRUN_POLL
 RustBuffer uniffi_tally_ffi_fn_method_ffiinterruptrun_poll(uint64_t ptr, int8_t alive, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_LIVEREPLACEMENT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_LIVEREPLACEMENT
+uint64_t uniffi_tally_ffi_fn_clone_livereplacement(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_LIVEREPLACEMENT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_LIVEREPLACEMENT
+void uniffi_tally_ffi_fn_free_livereplacement(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_LIVEREPLACEMENT_REPLACE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_LIVEREPLACEMENT_REPLACE
+void uniffi_tally_ffi_fn_method_livereplacement_replace(uint64_t ptr, uint32_t previous_mask, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_SESSIONWAITNOTIFIER
@@ -1238,6 +1278,16 @@ RustBuffer uniffi_tally_ffi_fn_func_claude_current_read(RustBuffer dir, uint32_t
 RustBuffer uniffi_tally_ffi_fn_func_claude_launch_prepare(RustBuffer exe, RustBuffer base, RustBuffer cwd, RustBuffer config_home, uint32_t max_between, RustBuffer args, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_LAUNCH_RESTORE_LIVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_LAUNCH_RESTORE_LIVE
+RustBuffer uniffi_tally_ffi_fn_func_claude_launch_restore_live(RustBuffer bytes, int32_t fd, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_LAUNCH_VALIDATE_LIVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_LAUNCH_VALIDATE_LIVE
+int8_t uniffi_tally_ffi_fn_func_claude_launch_validate_live(RustBuffer bytes, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_SESSION_HOOK_REPORT
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_SESSION_HOOK_REPORT
 RustBuffer uniffi_tally_ffi_fn_func_claude_session_hook_report(RustBuffer input, RustBuffer nonce, RustBuffer socket, RustCallStatus *_Nonnull out_status
@@ -1268,6 +1318,16 @@ int8_t uniffi_tally_ffi_fn_func_claude_turn_progress_commit(RustBuffer state_dir
 RustBuffer uniffi_tally_ffi_fn_func_claude_wall_offer(double at, RustBuffer dialog_at, RustBuffer pending_at, RustBuffer bound, int32_t child, RustBuffer answered_at, double now, double life, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_WINDOW_RESTORE_LIVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_WINDOW_RESTORE_LIVE
+RustBuffer uniffi_tally_ffi_fn_func_claude_window_restore_live(RustBuffer bytes, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_WINDOW_VALIDATE_LIVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_WINDOW_VALIDATE_LIVE
+int8_t uniffi_tally_ffi_fn_func_claude_window_validate_live(RustBuffer bytes, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_TASKS_PUBLISH
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CLAUDE_TASKS_PUBLISH
 int8_t uniffi_tally_ffi_fn_func_claude_tasks_publish(RustBuffer state_dir, uint32_t supervisor_pid, RustBuffer supervisor_start, uint64_t window, RustCallStatus *_Nonnull out_status
@@ -1291,6 +1351,11 @@ int8_t uniffi_tally_ffi_fn_func_codex_register_launch(RustBuffer directory, Rust
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_IMAGE_WATCH
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_IMAGE_WATCH
 RustBuffer uniffi_tally_ffi_fn_func_codex_image_watch(RustBuffer entry, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_IMAGE_WATCH_RESTORE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_IMAGE_WATCH_RESTORE
+RustBuffer uniffi_tally_ffi_fn_func_codex_image_watch_restore(RustBuffer data, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_KEYMAP_STATE
@@ -1336,6 +1401,11 @@ int8_t uniffi_tally_ffi_fn_func_codex_running_version_permits_interrupt(RustBuff
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_SELF_UPDATE_QUIET
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_SELF_UPDATE_QUIET
 int8_t uniffi_tally_ffi_fn_func_codex_self_update_quiet(int8_t idle_ready, int8_t first_idle, int8_t osc_at_boundary, int8_t gate_open, int8_t bound, int8_t fresh_composer, int8_t saw_human_input, double idle_for, double keyboard_quiet_for, double bar, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_WINDOW_RESTORE_LIVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_WINDOW_RESTORE_LIVE
+RustBuffer uniffi_tally_ffi_fn_func_codex_window_restore_live(RustBuffer data, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_PROGRESS_CLEAR_ON_EXIT
@@ -1643,6 +1713,21 @@ int8_t uniffi_tally_ffi_fn_func_send_native_prompt_seen(RustBuffer outcome, Rust
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_PROJECT_LINE_END
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_SEND_PROJECT_LINE_END
 RustBuffer uniffi_tally_ffi_fn_func_send_project_line_end(RustBuffer input, RustBuffer session_key, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_LIVE_SUPERVISOR_ADOPT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_LIVE_SUPERVISOR_ADOPT
+int8_t uniffi_tally_ffi_fn_func_live_supervisor_adopt(uint32_t child, int64_t start, RustBuffer keep, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_LIVE_SUPERVISOR_PREPARE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_LIVE_SUPERVISOR_PREPARE
+RustBuffer uniffi_tally_ffi_fn_func_live_supervisor_prepare(RustBuffer path, RustBuffer packet, uint32_t child, int64_t start, RustBuffer keep, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_LIVE_SUPERVISOR_RECEIVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_LIVE_SUPERVISOR_RECEIVE
+RustBuffer uniffi_tally_ffi_fn_func_live_supervisor_receive(int32_t fd, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_NOTIFY_DEFAULT_HOLD_MS
@@ -3182,6 +3267,18 @@ uint16_t uniffi_tally_ffi_checksum_func_claude_launch_prepare(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_LAUNCH_RESTORE_LIVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_LAUNCH_RESTORE_LIVE
+uint16_t uniffi_tally_ffi_checksum_func_claude_launch_restore_live(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_LAUNCH_VALIDATE_LIVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_LAUNCH_VALIDATE_LIVE
+uint16_t uniffi_tally_ffi_checksum_func_claude_launch_validate_live(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_SESSION_HOOK_REPORT
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_SESSION_HOOK_REPORT
 uint16_t uniffi_tally_ffi_checksum_func_claude_session_hook_report(void
@@ -3218,6 +3315,18 @@ uint16_t uniffi_tally_ffi_checksum_func_claude_wall_offer(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_WINDOW_RESTORE_LIVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_WINDOW_RESTORE_LIVE
+uint16_t uniffi_tally_ffi_checksum_func_claude_window_restore_live(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_WINDOW_VALIDATE_LIVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_WINDOW_VALIDATE_LIVE
+uint16_t uniffi_tally_ffi_checksum_func_claude_window_validate_live(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_TASKS_PUBLISH
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CLAUDE_TASKS_PUBLISH
 uint16_t uniffi_tally_ffi_checksum_func_claude_tasks_publish(void
@@ -3245,6 +3354,12 @@ uint16_t uniffi_tally_ffi_checksum_func_codex_register_launch(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_IMAGE_WATCH
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_IMAGE_WATCH
 uint16_t uniffi_tally_ffi_checksum_func_codex_image_watch(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_IMAGE_WATCH_RESTORE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_IMAGE_WATCH_RESTORE
+uint16_t uniffi_tally_ffi_checksum_func_codex_image_watch_restore(void
     
 );
 #endif
@@ -3299,6 +3414,12 @@ uint16_t uniffi_tally_ffi_checksum_func_codex_running_version_permits_interrupt(
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_SELF_UPDATE_QUIET
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_SELF_UPDATE_QUIET
 uint16_t uniffi_tally_ffi_checksum_func_codex_self_update_quiet(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_WINDOW_RESTORE_LIVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_WINDOW_RESTORE_LIVE
+uint16_t uniffi_tally_ffi_checksum_func_codex_window_restore_live(void
     
 );
 #endif
@@ -3665,6 +3786,24 @@ uint16_t uniffi_tally_ffi_checksum_func_send_native_prompt_seen(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_PROJECT_LINE_END
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_SEND_PROJECT_LINE_END
 uint16_t uniffi_tally_ffi_checksum_func_send_project_line_end(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_LIVE_SUPERVISOR_ADOPT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_LIVE_SUPERVISOR_ADOPT
+uint16_t uniffi_tally_ffi_checksum_func_live_supervisor_adopt(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_LIVE_SUPERVISOR_PREPARE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_LIVE_SUPERVISOR_PREPARE
+uint16_t uniffi_tally_ffi_checksum_func_live_supervisor_prepare(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_LIVE_SUPERVISOR_RECEIVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_LIVE_SUPERVISOR_RECEIVE
+uint16_t uniffi_tally_ffi_checksum_func_live_supervisor_receive(void
     
 );
 #endif
@@ -5078,6 +5217,12 @@ uint16_t uniffi_tally_ffi_checksum_method_ffilaunchidentity_close(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_FREEZE_LIVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_FREEZE_LIVE
+uint16_t uniffi_tally_ffi_checksum_method_ffilaunchidentity_freeze_live(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_LEAVE_CONVERSATION
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_LEAVE_CONVERSATION
 uint16_t uniffi_tally_ffi_checksum_method_ffilaunchidentity_leave_conversation(void
@@ -5114,9 +5259,21 @@ uint16_t uniffi_tally_ffi_checksum_method_ffilaunchidentity_take_voided(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_THAW_LIVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFILAUNCHIDENTITY_THAW_LIVE
+uint16_t uniffi_tally_ffi_checksum_method_ffilaunchidentity_thaw_live(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CLAUDEWINDOW_OBSERVE
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CLAUDEWINDOW_OBSERVE
 uint16_t uniffi_tally_ffi_checksum_method_claudewindow_observe(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CLAUDEWINDOW_SNAPSHOT_LIVE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CLAUDEWINDOW_SNAPSHOT_LIVE
+uint16_t uniffi_tally_ffi_checksum_method_claudewindow_snapshot_live(void
     
 );
 #endif
@@ -5129,6 +5286,12 @@ uint16_t uniffi_tally_ffi_checksum_method_claudewindow_idle_sleep(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXIMAGEWATCH_ATTEMPT
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXIMAGEWATCH_ATTEMPT
 uint16_t uniffi_tally_ffi_checksum_method_codeximagewatch_attempt(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXIMAGEWATCH_LIVE_SNAPSHOT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXIMAGEWATCH_LIVE_SNAPSHOT
+uint16_t uniffi_tally_ffi_checksum_method_codeximagewatch_live_snapshot(void
     
 );
 #endif
@@ -5165,6 +5328,12 @@ uint16_t uniffi_tally_ffi_checksum_method_codexwindow_feed_rollout(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_FRESH_IDLE
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_FRESH_IDLE
 uint16_t uniffi_tally_ffi_checksum_method_codexwindow_fresh_idle(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_LIVE_SNAPSHOT
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CODEXWINDOW_LIVE_SNAPSHOT
+uint16_t uniffi_tally_ffi_checksum_method_codexwindow_live_snapshot(void
     
 );
 #endif
@@ -5231,6 +5400,12 @@ uint16_t uniffi_tally_ffi_checksum_method_ffiinterruptreport_sentence(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIINTERRUPTRUN_POLL
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFIINTERRUPTRUN_POLL
 uint16_t uniffi_tally_ffi_checksum_method_ffiinterruptrun_poll(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_LIVEREPLACEMENT_REPLACE
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_LIVEREPLACEMENT_REPLACE
+uint16_t uniffi_tally_ffi_checksum_method_livereplacement_replace(void
     
 );
 #endif

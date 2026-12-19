@@ -20,6 +20,11 @@ func runCodexWaitPermissionChecks() throws {
     let permission = CodexSessionActivity(nonce: "fresh", sessionID: sid, turnID: nextTurn,
         event: "PermissionRequest", at: start.addingTimeInterval(3))
     observer.poll(home: home.path, activity: permission)
+    let transferred = try PropertyListEncoder().encode(observer)
+    var adopted = try PropertyListDecoder().decode(CodexSessionObserver.self, from: transferred)
+    check("live snapshot retains the outstanding permission", adopted.pendingPermission?.turnID == nextTurn)
+    adopted.poll(home: home.path, activity: permission)
+    check("live snapshot preserves rollout position and remains valid", !adopted.invalidated)
     check("permission hook does not claim a human is blocked", observer.state == .unknown)
     try append(event("turn_aborted", turnID: nextTurn, after: 4), to: file)
     observer.poll(home: home.path, activity: permission)

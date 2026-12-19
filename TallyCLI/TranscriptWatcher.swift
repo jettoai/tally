@@ -26,7 +26,20 @@ let transcriptScanBlockBytes = 4 << 20
 let transcriptScanBudgetBytes = 32 << 20
 
 /// Watches one session transcript for a cap-hit event newer than `since`.
-struct TranscriptWatcher {
+struct TranscriptWatcher: Codable {
+    // Rebind isForeign to the adopting supervisor and recompute openScanCache from disk.
+    private enum CodingKeys: String, CodingKey {
+        case projectDir, file, loginSignals, offset, scanBudgetBytes, caughtUp, skipsHistoryCheaply
+        case fullPathLines, forceStringLineView, since, resumeID, forkedFrom, bareResumePicker, resumedByName
+        case capWithheld, capWithheldNoted, launchID, lastModel, lastOverloadFallback, lastModelCommandAt
+        case lastModelCommandArgs, lastModelCommandEffort, lastMainChainEventAt, lastUserTurnAt, recentUserTurns
+        case lastStoppedTasks, liveWork, lastConversationEventAt, lastPersonInputAt, lastContextTokens, capHitAt
+        case capHitScope, storedResetReading, lastFlag, recentUserExcerpts, excerptOrder, forkScanOffsets
+        case forkMarked, forkSibling, hasUnresolvedFork, identityHeld, vouchedAt, movedEvidence, turnRoots
+        case storedConfirmedModel, storedPendingModel, scanSeq, commandSeq, flagsSinceCommand
+        case capacityFallbackTargetsSinceCommand, anchorGraceAfterMove, unanchoredServed, anchorLossReported
+        case auditLog, forkAmbiguityWarned
+    }
     let projectDir: URL
     var file: URL? {
         didSet {
@@ -222,7 +235,7 @@ struct TranscriptWatcher {
     /// typing `/limit-reset` themselves, and that is the point: one reading, so the app can never
     /// draw a credit a session has already spent by hand (Core/LimitReset.swift states the whole
     /// state machine).
-    var lastLimitReset: (outcome: LimitResetOutcome, at: Date)?
+    var storedResetReading: ResetReading?
     /// The newest Fable safeguard fallback event seen (`model_refusal_fallback`), post-launch and
     /// main-chain. How the supervisor notices the API forced this session onto a fallback model.
     var lastFlag: SafeguardFlag?
@@ -277,7 +290,7 @@ struct TranscriptWatcher {
     /// special case for the same reason - nothing is served from them, so they never root anything.
     ///
     /// Cleared by a newer `/model`, which asks the question again.
-    var modelConfirmation: (model: String, at: Date)?
+    var storedConfirmedModel: ConfirmedModel?
     /// The turn that LOOKS like the answer, held until the transcript has finished saying what
     /// happened in it.
     ///
@@ -294,7 +307,7 @@ struct TranscriptWatcher {
     /// and then silence is adopted late - at the user's next turn rather than at that answer. Late
     /// is the direction this whole feature fails in on purpose; the pin is what a session is
     /// expected to run, and a wrong one cannot be noticed by anything downstream.
-    var pendingConfirmation: (model: String, at: Date, root: TurnRoot)?
+    var storedPendingModel: PendingModel?
     /// How many events this watcher has placed in a turn, which is the file position everything
     /// about "after the command" is judged by (`TurnRoot.seq`). Monotonic by construction, unlike
     /// the timestamps in the file.
@@ -477,19 +490,4 @@ struct TranscriptWatcher {
     var transcriptSessionID: String? {
         file.map { $0.deletingPathExtension().lastPathComponent }
     }
-}
-
-/// The cap an `isApiErrorMessage` line reports, or nil when it is none or predates `since` (a resumed
-/// conversation replays the cap that triggered the handoff). The one reading the scan acts on and
-/// the one the gate in front of it asks, so the two cannot disagree about which line is a cap.
-func capEvent(inLine text: Substring, since: Date) -> (at: Date?, scope: CapScope)? {
-    guard let object = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
-          let message = object["message"] as? [String: Any] else { return nil }
-    let content = message["content"]
-    let body = (content as? String)
-        ?? ((content as? [[String: Any]])?.first?["text"] as? String) ?? ""
-    guard body.hasPrefix("You've"), body.contains("limit") else { return nil }
-    let when = (object["timestamp"] as? String).flatMap(parseISO)
-    if let when, when < since { return nil }
-    return (when, capScope(ofBody: body))
 }

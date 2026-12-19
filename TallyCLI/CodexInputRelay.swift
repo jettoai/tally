@@ -7,6 +7,53 @@ import Foundation
 /// a process-global keyboard API, a frontmost window, or `TIOCSTI` on a terminal shared with a
 /// person. The outer terminal is copied byte for byte into the child's PTY while it is running.
 final class CodexInputRelay {
+    struct UpgradeCheckpoint: Codable {
+        var path: String, outer: Int32, master: Int32, childDevice: UInt64
+        var outerMode: Data, windowSize: Data
+        var bracketedPaste: Bool, submissionUncertain: Bool, outputTail: [UInt8]
+        var inputClassifier: CodexTerminalInputClassifier, startupScreen: CodexStartupScreen.UpgradeCheckpoint
+        var spawnedImage: CodexImageIdentity?, imageWatch: Data?, lastHumanInputAt: Date?
+    }
+
+    /// No terminal I/O happens during preparation. File descriptors remain owned by this relay.
+    func liveState() -> UpgradeCheckpoint? {
+        guard !didRestore, didSpawn, slave < 0, master >= 0, outer >= 0, !submissionUncertain else { return nil }
+        var mode = savedOuterMode, size = savedWindowSize
+        let watch = imageWatch?.liveSnapshot()
+        if imageWatch != nil && watch == nil { return nil }
+        return UpgradeCheckpoint(path: path, outer: outer, master: master, childDevice: UInt64(childDevice),
+                         outerMode: Data(bytes: &mode, count: MemoryLayout<termios>.size),
+                         windowSize: Data(bytes: &size, count: MemoryLayout<winsize>.size),
+                         bracketedPaste: bracketedPaste, submissionUncertain: submissionUncertain,
+                         outputTail: outputTail, inputClassifier: inputClassifier,
+                         startupScreen: startupScreen.liveState(), spawnedImage: spawnedImage, imageWatch: watch,
+                         lastHumanInputAt: lastHumanInputAt)
+    }
+
+    /// This initializer adopts already open descriptors without changing terminal attributes.
+    init?(live: UpgradeCheckpoint) {
+        guard live.outer >= 0, live.master >= 0, live.outer != live.master,
+              live.outerMode.count == MemoryLayout<termios>.size,
+              live.windowSize.count == MemoryLayout<winsize>.size,
+              live.outputTail.count <= 16, !live.submissionUncertain,
+              let screen = CodexStartupScreen(live: live.startupScreen) else { return nil }
+        var mode = termios(), size = winsize(), outerInfo = stat(), stdinInfo = stat(), slaveInfo = stat()
+        guard fstat(live.outer, &outerInfo) == 0, isatty(live.outer) == 1,
+              fstat(STDIN_FILENO, &stdinInfo) == 0, outerInfo.st_rdev == stdinInfo.st_rdev,
+              stat(live.path, &slaveInfo) == 0, UInt64(slaveInfo.st_rdev) == live.childDevice,
+              fcntl(live.master, F_GETFD) >= 0 else { return nil }
+        let watch = live.imageWatch.flatMap { codexImageWatchRestore(data: $0) }
+        guard live.imageWatch == nil || watch != nil else { return nil }
+        _ = withUnsafeMutableBytes(of: &mode) { live.outerMode.copyBytes(to: $0) }
+        _ = withUnsafeMutableBytes(of: &size) { live.windowSize.copyBytes(to: $0) }
+        path = live.path; outer = live.outer; master = live.master
+        childDevice = dev_t(truncatingIfNeeded: live.childDevice); slave = -1
+        savedOuterMode = mode; savedWindowSize = size; didSpawn = true
+        bracketedPaste = live.bracketedPaste; submissionUncertain = live.submissionUncertain
+        outputTail = live.outputTail; inputClassifier = live.inputClassifier; startupScreen = screen
+        spawnedImage = live.spawnedImage; imageWatch = watch; lastHumanInputAt = live.lastHumanInputAt
+    }
+
     /// The slave PTY the child owns. This is published only after `terminalReady` proves the child
     /// still owns this generation and is its foreground process group.
     let path: String

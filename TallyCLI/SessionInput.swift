@@ -314,7 +314,7 @@ func sessionInputHold(state: SupervisedState, quiet: SessionQuiet, turnEnded: Bo
 
 /// What one supervised session remembers about the input it has been asked to type. In memory and
 /// per session, like `ManualMoveState` beside it and on the same terms.
-struct SessionInputState {
+struct SessionInputState: Codable {
     /// This session's address: the supervisor's own pid, the name the request file carries.
     let sessionKey: String
     /// The newest PLAIN stamp this supervisor has served.

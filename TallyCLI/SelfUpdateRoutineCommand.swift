@@ -9,9 +9,10 @@ ty session self-update on|off|status [--shadow|--no-shadow] [--include-pm|--excl
 The alias tally session self-update accepts the same options.
 
 Updating Tally leaves running agents and their background jobs in place by default.
-New windows use the installed build. Existing windows can adopt it on a later restart.
-Use on --shadow to preview idle restarts, or off to disable them. Only on --no-shadow
-opts into restarting agents after idle checks. Restarting can interrupt background jobs.
+Compatible supervisors adopt the new build in place, keeping the same agent and terminal.
+Older windows need one normal restart to gain this capability. Use off to pause automatic
+supervisor updates. The idle-restart flags apply only to legacy supervisors.
+For those windows, --shadow previews restarts and --no-shadow can interrupt background jobs.
 If a package manager replaces Codex itself, Tally may separately reopen an idle
 Codex window to restore command execution.
 Settings are stored in ~/.tally/self-update.json. Status shows the latest decisions.
@@ -55,9 +56,30 @@ func runSessionSelfUpdate(args: [String], file: URL = selfUpdateSettingsFile, lo
     print("routine=\(settings.routine ? "on" : "off") shadow=\(settings.shadow ? "on" : "off") "
           + "excludePM=\(settings.excludePM ? "on" : "off")")
     if verb == "status" {
-        print(settings.allowsRestart ? "Updates: idle restarts enabled" : "Updates: keep running sessions")
+        print(settings.routine ? "Live supervisor updates enabled" : "Live supervisor updates paused")
+        if settings.allowsRestart { print("Legacy windows: idle restarts enabled") }
+        if let installed = supervisorBuildVersion() {
+            print(supervisorUpgradeSummary(liveSessionStates(), installed: installed))
+        }
         let lines = selfUpdateRoutineLastLines(log: log)
         print(lines.isEmpty ? "no window has written a self-update-routine line yet" : lines.joined(separator: "\n"))
     }
     return 0
+}
+
+/// Use the running supervisor's own publication. A child environment stamp
+/// can legitimately be older after an in-place upgrade.
+func supervisorUpgradeSummary(_ sessions: [LiveSessionState], installed: String) -> String {
+    var current = 0, legacy = 0, pending = 0, unknown = 0
+    for session in sessions {
+        guard let record = session.record, let version = record.supervisorVersion else {
+            unknown += 1
+            continue
+        }
+        if version == installed { current += 1 }
+        else if record.liveUpgradeProtocol == nil { legacy += 1 }
+        else { pending += 1 }
+    }
+    return "Supervisors on \(installed): \(current)/\(sessions.count), pending: \(pending), "
+        + "legacy (next normal restart): \(legacy), unknown: \(unknown)"
 }

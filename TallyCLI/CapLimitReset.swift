@@ -71,7 +71,7 @@ let capLimitResetWeeklyFloor: Double = 20
 /// What this session remembers about answering its wall with a reset. In memory and per SESSION,
 /// like `QuotaKnockState` and `CapResumeState` beside it: the arm is raised by the tick that sees a
 /// cap and spent by a tick that may be a child or two later.
-struct CapLimitResetState: Equatable {
+struct CapLimitResetState: Codable, Equatable {
     /// The cap instant this session has already answered with a reset attempt.
     ///
     /// EDGE-TRIGGERED ON THE CAP RATHER THAN LEVEL-TRIGGERED ON THE STATE, which is the difference

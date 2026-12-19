@@ -30,7 +30,9 @@ extension SupervisorSession {
         tickMoves()                                       // SupervisorPlanning.swift
         tickDecision()                                    // SupervisorDecision.swift
         if let outcome = tickInput() { return outcome }   // SupervisorInput.swift
-        return tickExecution()                            // SupervisorExecution.swift
+        let outcome = tickExecution()
+        if case .keepPolling = outcome { tryLiveUpgrade() }
+        return outcome                            // SupervisorExecution.swift
     }
 
     func tickReadings() {

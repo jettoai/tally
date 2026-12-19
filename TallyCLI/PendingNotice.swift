@@ -141,7 +141,7 @@ func clearPendingNotice(pid: String, dir: URL = supervisorStateDir) {
 // MARK: - Choosing the one to show
 
 /// A badge and its long form, before anything decides whether it is the one on screen.
-struct PendingBadge: Equatable {
+struct PendingBadge: Codable, Equatable {
     let badge: String
     let detail: String?
     /// Carried through to the file so a notice can be recognised when it is read back
@@ -259,7 +259,7 @@ func supervisorPendingBadges(manualMove: PendingBadge? = nil, sessionModel: Pend
 ///
 /// Seeding costs one read per supervisor start and buys the invariant this type is supposed to have:
 /// what is on disk is what this writer last decided, whichever image decided it.
-struct PendingNoticeWriter {
+struct PendingNoticeWriter: Codable {
     private var current: PendingNotice?
 
     /// `pid` is optional only so a test can build a writer with nothing to reconcile; the supervisor

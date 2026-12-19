@@ -1,6 +1,8 @@
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
+        Some("live-agent") => tally_ptycheck::live_upgrade::actor(),
+        Some("live-upgrade") if args.len() == 3 => std::process::exit(tally_ptycheck::live_upgrade::run(&args[2])),
         Some("claude-identity-probe") if args.len() == 5 => std::process::exit(tally_ptycheck::claude_probe::cli(&args[2], &args[3], &args[4])),
         Some("sentinel") if args.len() >= 4 => std::process::exit(tally_ptycheck::claude_sandbox::sentinel(&args[2..])),
         Some("claude-settings-matrix") if args.len() >= 3 => std::process::exit(tally_ptycheck::claude_settings_matrix::cli(&args[2], args.get(3).map(String::as_str).unwrap_or("all"))),

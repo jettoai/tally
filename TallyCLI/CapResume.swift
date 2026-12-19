@@ -115,7 +115,7 @@ let capResumeLife: TimeInterval = sessionInputDraftLife * 2
 
 /// What is standing between an arm and the terminal this tick. Both rows are a WAIT: the next tick
 /// decides again, and the arm's own life is what ends the waiting.
-enum CapResumeHold: Equatable {
+enum CapResumeHold: Codable, Equatable {
     /// The table every writer into this composer shares (SessionInput.swift): a turn of its own, a
     /// child that has not reported, somebody typing, a restart about to happen.
     case input(SessionInputHold)
@@ -193,12 +193,12 @@ enum CapResumeDecision: Equatable {
 /// A SELF-UPDATE EXEC CARRIES IT ACROSS (`resuperviseCapResumeFlag`). A cap relaunch folds a pending
 /// update into the SAME tick (`selfUpdateFold`), so an arm held only in memory was lost every time
 /// one was waiting, not in a window of seconds (2026-09-26: a session sat 22 minutes unresumed).
-struct CapResumeState: Equatable {
+struct CapResumeState: Codable, Equatable {
     /// One standing offer: the wall it is about, and the line that answers it.
     ///
     /// ONE VALUE RATHER THAN TWO OPTIONAL FIELDS, so that "there is a line iff there is an arm" is
     /// a shape the compiler holds rather than a convention three mutating methods have to keep.
-    struct Offer: Equatable {
+    struct Offer: Codable, Equatable {
         /// The instant of the wall. Every clock in this file is measured from it.
         let at: Date
         /// The conversation the wall interrupted, by Claude Code's own id for it (the transcript's

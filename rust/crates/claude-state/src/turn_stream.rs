@@ -11,10 +11,11 @@ use crate::ingest::is_launch;
 use crate::turn::{classify, Kind};
 use crate::wait_evidence::timestamp_ms;
 use serde_json::Value;
+use serde::{Serialize, Deserialize};
 use std::collections::HashMap;
 
 /// One ended root turn. `at` is the closing record's own timestamp, as written.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NativeTurnEnd {
     pub conversation_id: String,
     /// The prompt's uuid.
@@ -24,7 +25,7 @@ pub struct NativeTurnEnd {
     pub outcome: String,
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 struct Root {
     id: String,
     answered: bool,
@@ -34,7 +35,7 @@ struct Root {
 /// Past this many records the chain map is dropped; a turn whose prompt it forgot is never counted.
 const MAX_TRACKED: usize = 200_000;
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub struct ClaudeTurnStream {
     conversation: String,
     roots: HashMap<String, usize>,

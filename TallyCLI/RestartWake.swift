@@ -47,7 +47,7 @@ let restartWakeSettle: TimeInterval = 15
 /// What a handoff tells the next child: why it was restarted, what the roster counted, and
 /// whether the child it replaces had work the restart took (`restartOwed`). A note that cannot
 /// say (an exec from a build that carried none, a resume by hand) owes the line.
-struct RestartNote: Equatable {
+struct RestartNote: Codable, Equatable {
     let reason: String
     let background: Int
     let owed: Bool
@@ -119,7 +119,7 @@ func restartWakeMessage(reason: String, count: Int, limit: Int = sessionInputMax
     return keystrokeClipped(line, bytes: limit)
 }
 
-struct RestartWakeState: Equatable {
+struct RestartWakeState: Codable, Equatable {
     private(set) var offer: CapResumeState.Offer?
     /// The launch instant of the child the last arm was for: one line per relaunch.
     private(set) var armedFor: Date?

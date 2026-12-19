@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-use std::os::unix::io::AsRawFd;
+use std::os::unix::io::{AsRawFd, FromRawFd, RawFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -41,7 +41,7 @@ pub struct Packet {
     pub cwd: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Received {
     pub seq: u64,
     pub packet: Packet,
@@ -49,6 +49,7 @@ pub struct Received {
     pub chain: Vec<Stamp>,
 }
 
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Config {
     pub nonce: String,
     pub supervisor: Stamp,
@@ -66,11 +67,22 @@ struct Shared {
     stop: AtomicBool,
 }
 
+#[derive(Serialize, Deserialize)]
+pub struct ChannelSnapshot { path: PathBuf, dir: PathBuf, cfg: Config, queue: Vec<Received>, lost: u64, seq: u64 }
+
+impl ChannelSnapshot {
+    pub fn matches(&self, path: &std::path::Path, supervisor: &Stamp) -> bool {
+        self.path == path && &self.cfg.supervisor == supervisor && self.queue.len() <= MAX_PENDING
+    }
+}
+
 pub struct Channel {
     pub path: PathBuf,
     dir: PathBuf,
     shared: Arc<Shared>,
     thread: Option<std::thread::JoinHandle<()>>,
+    listener: UnixListener,
+    cfg: Config,
 }
 
 #[cfg(target_os = "macos")]
@@ -184,8 +196,14 @@ impl Channel {
             return Err(e.into());
         }
         let shared = Arc::new(Shared { queue: Mutex::new(VecDeque::new()), refused: Mutex::new(vec![]), lost: AtomicU64::new(0), seq: AtomicU64::new(0), stop: AtomicBool::new(false) });
-        let (worker, thread_cfg) = (shared.clone(), cfg);
-        let thread = std::thread::spawn(move || {
+        let worker_listener = listener.try_clone()?;
+        let thread = Self::serve(shared.clone(), cfg.clone(), worker_listener, false);
+        Ok(Channel { path, dir, shared, thread: Some(thread), listener, cfg })
+    }
+
+    fn serve(worker: Arc<Shared>, thread_cfg: Config, listener: UnixListener, transition: bool) -> std::thread::JoinHandle<()> {
+        std::thread::spawn(move || {
+            let mut draining_transition = transition;
             while !worker.stop.load(Ordering::SeqCst) {
                 match listener.accept() {
                     Ok((mut stream, _)) => {
@@ -203,6 +221,7 @@ impl Channel {
                                 }
                             }
                             Err(why) => {
+                                if draining_transition { worker.lost.fetch_add(1, Ordering::SeqCst); }
                                 let mut log = worker.refused.lock().unwrap();
                                 if log.len() < 64 {
                                     log.push(why);
@@ -212,12 +231,48 @@ impl Channel {
                         };
                         let _ = stream.write_all(answer.as_bytes());
                     }
-                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(20)),
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => { draining_transition = false; std::thread::sleep(Duration::from_millis(20)) },
                     Err(_) => std::thread::sleep(Duration::from_millis(100)),
                 }
             }
-        });
-        Ok(Channel { path, dir, shared, thread: Some(thread) })
+        })
+    }
+
+    pub fn freeze(&mut self) -> Result<ChannelSnapshot, Error> {
+        self.shared.stop.store(true, Ordering::SeqCst);
+        if let Some(t) = self.thread.take() {
+            if t.join().is_err() {
+                self.shared.lost.fetch_add(1, Ordering::SeqCst);
+                self.resume(true)?;
+                return Err(Error("channel worker panicked".into()));
+            }
+        }
+        Ok(ChannelSnapshot { path: self.path.clone(), dir: self.dir.clone(), cfg: self.cfg.clone(),
+            queue: self.shared.queue.lock().unwrap().iter().cloned().collect(),
+            lost: self.shared.lost.load(Ordering::SeqCst), seq: self.shared.seq.load(Ordering::SeqCst) })
+    }
+    pub fn resume(&mut self, transition: bool) -> Result<(), Error> {
+        if self.thread.is_some() { return Ok(()); }
+        let listener = self.listener.try_clone()?;
+        self.shared.stop.store(false, Ordering::SeqCst);
+        self.thread = Some(Self::serve(self.shared.clone(), self.cfg.clone(), listener, transition));
+        Ok(())
+    }
+    pub fn fd(&self) -> RawFd { self.listener.as_raw_fd() }
+    pub unsafe fn restore(snapshot: ChannelSnapshot, fd: RawFd) -> Result<Self, Error> {
+        let duplicated = libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 0);
+        if duplicated < 0 { return Err(std::io::Error::last_os_error().into()); }
+        let listener = UnixListener::from_raw_fd(duplicated);
+        if listener.local_addr()?.as_pathname() != Some(snapshot.path.as_path())
+            || snapshot.path.parent() != Some(snapshot.dir.as_path())
+            || snapshot.queue.len() > MAX_PENDING {
+            return Err(Error("live launch listener does not match snapshot".into()));
+        }
+        listener.set_nonblocking(true)?;
+        let shared = Arc::new(Shared { queue: Mutex::new(snapshot.queue.into()), refused: Mutex::new(vec![]),
+            lost: AtomicU64::new(snapshot.lost), seq: AtomicU64::new(snapshot.seq), stop: AtomicBool::new(false) });
+        let thread = Self::serve(shared.clone(), snapshot.cfg.clone(), listener.try_clone()?, true);
+        Ok(Channel { path: snapshot.path, dir: snapshot.dir, cfg: snapshot.cfg, shared, listener, thread: Some(thread) })
     }
 
     /// Takes every report waiting, oldest first.
@@ -250,5 +305,31 @@ impl Channel {
 impl Drop for Channel {
     fn drop(&mut self) {
         self.close();
+    }
+}
+
+#[cfg(test)]
+mod live_tests {
+    use super::*;
+    #[test]
+    fn freeze_resume_keeps_pending_and_detects_unverifiable_backlog() {
+        let tmp = std::env::temp_dir().join(format!("tally-identity-live-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let supervisor = Stamp { pid: std::process::id(), start: "stamp".into() };
+        let mut channel = Channel::open(Config { nonce: "secret".into(), supervisor,
+            reporter_exe: std::env::current_exe().unwrap(), base: tmp.clone() }).unwrap();
+        let snap = channel.freeze().unwrap();
+        let bytes = serde_json::to_vec(&snap).unwrap();
+        let decoded: ChannelSnapshot = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(decoded.path, channel.path);
+        let mut client = UnixStream::connect(&channel.path).unwrap();
+        client.write_all(b"{}\n").unwrap();
+        drop(client);
+        channel.resume(true).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while channel.lost() == 0 && Instant::now() < deadline { std::thread::sleep(Duration::from_millis(10)); }
+        assert_eq!(channel.lost(), 1);
+        channel.close();
+        std::fs::remove_dir(tmp).unwrap();
     }
 }

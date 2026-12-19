@@ -15,7 +15,7 @@ import Foundation
 // with its own version, which is not `codex-cli ...`, so it is never evidence.
 
 /// One executable file as the filesystem names it. Same path, mtime and size with a new inode is a new file.
-struct CodexImageIdentity: Hashable {
+struct CodexImageIdentity: Hashable, Codable {
     var path: String
     var device: UInt64
     var inode: UInt64

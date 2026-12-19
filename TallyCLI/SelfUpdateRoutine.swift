@@ -43,6 +43,7 @@ func updateComposerClear(_ composer: FfiRoutineComposer, stamp: Date?, launchedA
 extension SupervisorSession {
     /// An older release channel may still advertise a nonzero floor.
     func allowsFloorRestart() -> Bool {
+        guard residentUpgradeProtocol == nil else { return false }
         let policy = readSelfUpdateRoutineSettings(file: routineStation.settingsFile)
         return policy.allowsRestart && (!policy.excludePM || idleSleepIsPMWindow(cwd: cwd) == .clear)
     }
@@ -59,7 +60,7 @@ extension SupervisorSession {
     /// handed to Rust; a `nil` here is the answer to anything unclear.
     func routineSelfUpdatePlan(working: Bool, dialogHeld: Bool, roster: SessionAgentsRecord?, relaunchPlanned: Bool,
                                childAge: TimeInterval, installed: String?, now: Date = Date()) -> RelaunchPlan? {
-        guard routineStation.due(now: now) else { return nil }
+        guard residentUpgradeProtocol == nil, routineStation.due(now: now) else { return nil }
         let settings = routineStation.current(now: now)
         guard let due = selfUpdateDue(captured: supervisorVersion, attempted: selfUpdateAttempted,
                                       isQuiet: true, relaunchPlanned: relaunchPlanned, uptime: childAge,

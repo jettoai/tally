@@ -16,6 +16,28 @@ import Foundation
 let codexStartupStallThreshold: TimeInterval = 20
 
 struct CodexStartupScreen {
+    struct UpgradeCheckpoint: Codable {
+        var rows: Int, cols: Int, cells: [[String]], stamps: [[Int]], clock: Int
+        var row: Int, col: Int, top: Int, bottom: Int, wrapPending: Bool, unreliable: Bool, carry: [UInt8]
+    }
+    func liveState() -> UpgradeCheckpoint {
+        UpgradeCheckpoint(rows: rows, cols: cols, cells: cells.map { $0.map(String.init) }, stamps: stamps,
+                  clock: clock, row: row, col: col, top: top, bottom: bottom,
+                  wrapPending: wrapPending, unreliable: unreliable, carry: carry)
+    }
+    init?(live: UpgradeCheckpoint) {
+        guard live.rows > 0, live.cols > 0, live.rows <= 1000, live.cols <= 1000,
+              live.cells.count == live.rows, live.stamps.count == live.rows,
+              live.cells.allSatisfy({ $0.count == live.cols && $0.allSatisfy { $0.count == 1 } }),
+              live.stamps.allSatisfy({ $0.count == live.cols }),
+              (0..<live.rows).contains(live.row), (0..<live.cols).contains(live.col),
+              (0..<live.rows).contains(live.top), (live.top..<live.rows).contains(live.bottom),
+              live.carry.count <= 4096 else { return nil }
+        rows = live.rows; cols = live.cols
+        cells = live.cells.map { $0.map { Character($0) } }; stamps = live.stamps
+        clock = live.clock; row = live.row; col = live.col; top = live.top; bottom = live.bottom
+        wrapPending = live.wrapPending; unreliable = live.unreliable; carry = live.carry
+    }
     static let promptMarkers = ["Ask Codex to do anything", "Ask a follow-up question", "for shortcuts", "context left"]
     static let screenMarkers = [updateMenuMarker, "Sign in with ChatGPT", modelNoticeMarker, trustFolderMarker, hooksReviewMarker]
     /// The title of codex's startup update menu.

@@ -485,7 +485,7 @@ extension TranscriptWatcher {
 }
 
 /// A resumed Claude Code's notice of unfinished background work; `ids` omits `__orphan_summary__`.
-struct StoppedTaskNotice: Equatable {
+struct StoppedTaskNotice: Equatable, Codable {
     let at: Date, uuid: String, ids: Set<String>
     func merged(with other: StoppedTaskNotice) -> StoppedTaskNotice {
         StoppedTaskNotice(at: max(at, other.at), uuid: other.at >= at ? other.uuid : uuid,

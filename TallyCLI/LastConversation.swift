@@ -150,7 +150,7 @@ func writeLastConversation(_ id: String, cwd: String, account: String? = nil,
 /// disagree about which conversation was watched here last, and this record has one slot. Whichever
 /// of them actually CHANGES conversation most recently wins it, which is the right answer to the
 /// question the slot asks. What is removed is the write that carries no news.
-struct LastConversationWriter {
+struct LastConversationWriter: Codable {
     private var current: String?
 
     /// `current` is seeded across a self-update, and only there: `runSupervised` hands over what the

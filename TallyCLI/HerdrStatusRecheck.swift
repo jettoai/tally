@@ -34,7 +34,7 @@ func herdrStatusLost(_ json: Data) -> Bool {
 }
 
 /// One child's recheck state. The terminal is nil when no reading may be taken at all.
-struct HerdrStatusRecheck: Equatable {
+struct HerdrStatusRecheck: Codable, Equatable {
     let terminal: String?
     private(set) var probed = false
     private(set) var lost = false

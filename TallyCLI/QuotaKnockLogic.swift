@@ -142,7 +142,7 @@ func quotaKnockSameCycle(_ one: String?, _ other: String?) -> Bool {
 /// conversation has already been told about. A relaunch that MOVES accounts is a different matter
 /// and is handled explicitly below: it re-arms because the ACCOUNT changed, never because the cycle
 /// key happened to.
-struct QuotaKnockState: Equatable {
+struct QuotaKnockState: Codable, Equatable {
     /// The account the flag below belongs to.
     ///
     /// IT IS NOT ENOUGH TO REMEMBER THE CYCLE. A cycle key is a reset time, and two accounts can

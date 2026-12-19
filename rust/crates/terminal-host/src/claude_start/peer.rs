@@ -3,11 +3,12 @@
 //! supervisor started, which stands directly below the supervisor. The nonce only says which spawn a
 //! report belongs to; it never proves who sent it.
 
+use serde::{Deserialize, Serialize};
 #[cfg(target_os = "macos")]
 use crate::proc_tty::bsd_info;
 use crate::proc_tty::start_text;
 
-#[derive(Debug, PartialEq, Eq, Clone)]
+#[derive(Debug, PartialEq, Eq, Clone, Serialize, Deserialize)]
 pub struct Stamp {
     pub pid: u32,
     pub start: String,

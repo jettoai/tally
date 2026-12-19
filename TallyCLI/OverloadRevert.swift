@@ -39,7 +39,7 @@ func overloadRevertDecision(_ input: OverloadRevertInput, brake: OverloadRevertB
     return .revert(model: model, eventKey: key)
 }
 
-struct OverloadRevertState {
+struct OverloadRevertState: Codable {
     var brake = OverloadRevertBrake()
     var typedAt: Date?
     var typedKey: String?

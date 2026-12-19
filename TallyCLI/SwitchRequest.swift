@@ -494,6 +494,6 @@ func liveRequestHonourability(marker: String?) -> RequestHonourability {
     guard marker != nil else { return .honoured }
     let installed = installedBuild()
     return requestHonourability(
-        supervisorVersion: ProcessInfo.processInfo.environment["TALLY_SUPERVISOR_VERSION"],
+        supervisorVersion: currentSupervisorVersion(),
         installedVersion: installed.version, floor: installed.floor)
 }

@@ -131,6 +131,9 @@ struct SessionStateRecord: Codable, Equatable, Sendable {
     /// surface that drew nil as outdated would name a version it does not have and raise the badge
     /// on every card at once.
     var supervisorVersion: String?
+    // A child keeps its original environment when only the supervisor image changes.
+    var liveUpgradeStart: Int64?
+    var liveUpgradeProtocol: Int?
     /// A supervised Codex launch that has not reached its prompt (CodexStartupScreen.swift), nil otherwise.
     var startupScreen: CodexStartupScreenRecord?
     /// What the window state judge made of this Claude window (ClaudeWindowState.swift): the card
@@ -195,6 +198,9 @@ func sessionStateFile(pid: String, dir: URL = supervisorStateDir) -> URL {
     dir.appendingPathComponent(pid + sessionStateSuffix)
 }
 
+nonisolated(unsafe) var residentUpgradeProtocol: Int?
+nonisolated(unsafe) var adoptedSupervisorStart: Int64?
+
 /// Write the reading. Best-effort and atomic, like every other file on this track.
 ///
 /// IT SAYS WHETHER IT WORKED, unlike its neighbours, and the caller is required to look. The writer
@@ -209,6 +215,9 @@ func writeSessionState(_ record: SessionStateRecord, pid: String,
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .iso8601
+    var record = record
+    if let revision = residentUpgradeProtocol { record.liveUpgradeProtocol = revision }
+    if let start = adoptedSupervisorStart { record.liveUpgradeStart = start }
     guard let data = try? encoder.encode(record) else { return false }
     do {
         try data.write(to: sessionStateFile(pid: pid, dir: dir), options: .atomic)

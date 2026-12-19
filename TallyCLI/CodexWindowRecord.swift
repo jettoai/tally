@@ -52,7 +52,7 @@ struct CodexWindowRecord: Codable, Equatable {
 
 /// The supervisor's handle on its window record. Every write is a whole-file atomic replace, and
 /// only a change of fact writes: the stamp alone never does.
-struct CodexWindowPublisher {
+struct CodexWindowPublisher: Codable {
     private(set) var record: CodexWindowRecord
     let dir: URL
 

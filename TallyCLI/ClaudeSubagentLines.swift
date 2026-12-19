@@ -10,7 +10,8 @@ import Foundation
 // `wf_*` directory moved (a new file in `wf_x/` does not move its ancestors); a known file is opened
 // only when its size grew.
 
-final class SubagentLineReader {
+final class SubagentLineReader: Codable {
+    init() {}
     private var directory: String?
     /// The modification time of every directory the last COMPLETE listing read, by path relative to
     /// `subagents/`. Empty after a listing that failed, so the next tick lists again.

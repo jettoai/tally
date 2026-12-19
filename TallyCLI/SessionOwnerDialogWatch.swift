@@ -19,7 +19,7 @@ import Foundation
 
 /// A child that resumes a conversation on an account: what it may find itself asked about. A
 /// handoff's move onto another account, or a resume of unknown origin (`from` is "unknown").
-struct OwnerDialogMove: Equatable {
+struct OwnerDialogMove: Codable, Equatable {
     let conversation: String
     let from: String
     let to: String
@@ -77,7 +77,7 @@ let ownerDialogComposerAfter: TimeInterval = 30
 let ownerDialogProbeLineLimit = 8
 
 /// One child's watch for the dialog: per child, armed by a move (`ownerDialogMove`).
-struct OwnerDialogWatch: Equatable {
+struct OwnerDialogWatch: Codable, Equatable {
     let move: OwnerDialogMove?
     let launchedAt: Date
     private(set) var seenAt: Date?

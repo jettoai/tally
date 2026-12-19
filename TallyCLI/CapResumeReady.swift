@@ -21,7 +21,7 @@ import Foundation
 //     `.stale` and `.expired` stay spent: something may be in the composer, and a second line is worse.
 
 /// What a screen has shown of the composer, across ticks. Not carried across an exec.
-struct ComposerEvidence: Equatable {
+struct ComposerEvidence: Codable, Equatable {
     private(set) var text: String?
     private(set) var child: Int32?
     /// The first tick that read exactly this empty-composer screen.

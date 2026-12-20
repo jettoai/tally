@@ -193,7 +193,7 @@ func runProviderReopenChecks() {
               && !codexSource.contains("endChildTree(&reaper"))
     // Both supervisors ask about, and exec, the reopen with the launch's own --spend-reserve.
     check("wiring: the Codex monitor carries the launch's --spend-reserve into its reopen",
-          codexSource.contains("runCodexSupervised(provider, account: account, args: args, spendReserve: decision.spendReserve)")
+          codexSource.contains("runCodexSupervised(provider, account: account, args: args, spendReserve: decision.spendReserve, hookReview: hookReview)")
               && codexSource.contains(#"current: "codex", cwd: identity.directory ?? cwd, spendReserve: spendReserve)"#)
               && codexSource.contains(#"execProviderReopen(reopenAs, current: "codex", spendReserve: spendReserve)"#))
     check("wiring: the Claude supervisor carries its --spend-reserve into its reopen",

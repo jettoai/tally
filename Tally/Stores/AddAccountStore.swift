@@ -22,8 +22,10 @@ final class AddAccountStore {
     /// states are deliberately different: `added` is an account the user now has, `pending` is a
     /// config home that exists with no login in it.
     private(set) var phase: AddAccountPhase = .idle {
-        didSet { WelcomeTrace.note("phase=" + String(String(describing: phase).prefix { $0 != "(" })) }
+        didSet { phaseSerial += 1; WelcomeTrace.note("phase=" + String(String(describing: phase).prefix { $0 != "(" })) }
     }
+    private var phaseSerial = 0 // bumped on every phase write: an async answer checks its flow is still current
+    private var rechecking = false // a re-check probe is in flight: a second press waits for it
 
     /// The run that is already out there, kept because the sheet's provider picker is the NEXT
     /// run's choice: a Terminal handoff and a re-check both have to act on the home this flow
@@ -82,12 +84,9 @@ final class AddAccountStore {
 
     private init() {
         #if DEBUG
-        // `-TallyDemoData YES -TallyDemoAddAccount signingIn|pending|landing`: the Settings row an
-        // add in flight stands in with, for a capture. Demo mode refuses a real add, so this is the
-        // only way that row reaches a screenshot; Debug builds only, and never over real accounts.
-        // `landing` / `landed` are the two sides of the second Claude fixture landing: Settings lists
-        // only the first (plus this row) or the first two, so the row and the account it becomes
-        // sit in the same place on a window short enough for a capture.
+        // `-TallyDemoData YES -TallyDemoAddAccount signingIn|pending|landing`: the Settings row an add in
+        // flight stands in with, for a capture (demo mode refuses a real add; Debug only, never over real
+        // accounts). `landing` puts the row where the second Claude fixture's account then appears.
         guard DemoUsage.isActive else { return }
         switch UserDefaults.standard.string(forKey: "TallyDemoAddAccount") {
         case "signingIn": phase = .signingIn(name: ".claude7")
@@ -221,15 +220,11 @@ final class AddAccountStore {
             case .failed(let failure):
                 lastFailure = failure
                 AddAccountHold.release(prepared.dir.path)
-                // The home STAYS. It holds the share links and the trust seed this run created, the
-                // next attempt resumes it rather than burning the next number, and deleting a
-                // directory to tidy up after a failure is the one step here that cannot be undone.
-                //
-                // What does NOT happen here is starting the Terminal fallback on its own. The
-                // renewal does that (a closed menu leaves no surface behind), but this sheet is on
-                // screen offering "Try again", and a window opened underneath it would put a second
-                // login on the same config home the moment the user clicked. So the two ways
-                // forward are offered as a choice instead, one at a time.
+                // The home STAYS. It holds the share links and trust seed this run created, the next attempt
+                // resumes it, and deleting a directory after a failure cannot be undone.
+                // The Terminal fallback does NOT start on its own here: this sheet offers "Try again", and a
+                // window opened underneath it would put a second login on the same config home. So the two
+                // ways forward are offered as a choice, one at a time.
                 phase = .pending(name: prepared.name, reason: RenewLoginStore.reason(failure), handoff: .none)
                 // A cancel is the user's own act and already on their screen: no notice about it.
                 guard failure != .cancelled else { return }
@@ -273,19 +268,23 @@ final class AddAccountStore {
     /// The user says the Terminal window is finished. Ask the home rather than take their word for
     /// it: a finished login leaves the same credential discovery reads, so the answer is a fact
     /// about the directory, not a claim about the window.
-    func recheck() {
-        guard phase.allowsRecheck, case .pending(let name, _, _) = phase, let run else { return }
-        guard addedAccountHomeHasLogin(providerID: run.providerID, dir: run.prepared.dir) else {
-            // Nothing landed. As far as Tally can tell the handoff is over (the user just said so),
-            // so the in-app retry comes back rather than leaving the sheet with no way forward -
-            // with the one warning Tally cannot check for them.
-            phase = .pending(
-                name: name,
-                reason: L("Tally still sees no signed-in account in this account folder. If the Terminal window is still signing in, let it finish before trying again here."),
-                handoff: .none)
-            return
+    func recheck() { // the Keychain probe below runs off main (Sentry TALLY-C1)
+        guard !rechecking, phase.allowsRecheck, case .pending(let name, _, _) = phase, let run else { return }
+        rechecking = true
+        let serial = phaseSerial
+        Task {
+            let found = await Task.detached(operation: { [id = run.providerID, dir = run.prepared.dir] in addedAccountHomeHasLogin(providerID: id, dir: dir) }).value
+            rechecking = false
+            guard serial == phaseSerial else { return } // Try again or a cancel ran meanwhile: the answer is stale
+            guard found else {
+                // Nothing landed: the handoff is over as far as Tally can tell, so the in-app retry comes back.
+                phase = .pending(name: name,
+                    reason: L("Tally still sees no signed-in account in this account folder. If the Terminal window is still signing in, let it finish before trying again here."),
+                    handoff: .none)
+                return
+            }
+            await land(run.prepared, providerID: run.providerID)
         }
-        Task { await land(run.prepared, providerID: run.providerID) }
     }
 
     /// The account exists: say so, then tell the rest of the app. "Exists" means the home is on the

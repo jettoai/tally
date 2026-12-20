@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-release-0-85-155",
+  "items": [
+    { "id": "rn-release-0-85-155", "decision": "收進內部", "impact": "純內部", "reason": "Version and build number bump for this release." }
+  ]
+}

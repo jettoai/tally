@@ -331,8 +331,13 @@ fn a_started_server_whose_supervisor_never_names_the_conversation_is_not_a_reope
     k.host_dies();
     let f = fake(&k.w.home, &k.w.state_dir, "some-other-conversation");
     let (tmux, accounts, hosts, b) = (tmux_bin(), vec!["acct".to_string()], k.w.hosts(), boot());
-    let got = recovery::recover(&Ctx { wait: Duration::from_secs(2), ..ctx(&k, &hosts, &b, &f.exe, &tmux, &accounts) }, "t7");
+    // Give tmux the same launch budget as the successful case. A timeout before
+    // the stand-in publishes anything would not exercise the wrong conversation.
+    let got = recovery::recover(&ctx(&k, &hosts, &b, &f.exe, &tmux, &accounts), "t7");
+    let wrong_binding = std::fs::read_to_string(f.out.join("pid")).ok()
+        .and_then(|pid| std::fs::read_to_string(k.w.state_dir.join(format!("{}.send-address-v1.json", pid.trim()))).ok());
     kill_other_servers(&k.w.home);
+    assert!(wrong_binding.is_some_and(|doc| doc.contains("some-other-conversation")), "the stand-in published the other conversation");
     assert!(got.as_ref().is_err_and(|e| e.contains("has not taken the conversation yet")), "{got:?}");
     assert_eq!(std::fs::read_to_string(f.out.join("launches")).unwrap().lines().count(), 1, "tmux did start it");
     assert!(!std::fs::read_to_string(k.rec.join("t7.json")).unwrap().contains("recoveredTo"));

@@ -20,7 +20,7 @@ final class SettingsStore {
 @MainActor
 final class UsageStore {
     static let shared = UsageStore()
-    func discoveredAccountsNow() -> [ProviderAccount] { [] }
+    func discoveredAccountsNow() async -> [ProviderAccount] { [] }
 }
 
 enum IntegrationsStore {

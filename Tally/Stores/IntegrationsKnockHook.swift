@@ -365,6 +365,7 @@ extension IntegrationsStore {
 
     func installKnockHooks() {
         guard guardNotDev(), guardCLIDeliverable() else { return }
+        if deferUntilFirstScan({ [self] in installKnockHooks() }) { return }
         lastError = nil
         do {
             let files = Self.claudeSettingsFiles()
@@ -384,6 +385,7 @@ extension IntegrationsStore {
 
     func removeKnockHooks() {
         guard guardNotDev() else { return }
+        if deferUntilFirstScan({ [self] in removeKnockHooks() }) { return }
         lastError = nil
         let pass = Self.removeKnockHooks(from: Self.knockHookSettingsFiles())
         recordManifest(Self.knockHookManifest, paths: pass.remembered)

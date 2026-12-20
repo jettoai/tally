@@ -331,6 +331,7 @@ extension IntegrationsStore {
 
     func installNotificationHook() {
         guard guardNotDev(), guardCLIDeliverable() else { return }
+        if deferUntilFirstScan({ [self] in installNotificationHook() }) { return }
         lastError = nil
         do {
             let files = Self.claudeSettingsFiles()
@@ -353,6 +354,7 @@ extension IntegrationsStore {
 
     func removeNotificationHook() {
         guard guardNotDev() else { return }
+        if deferUntilFirstScan({ [self] in removeNotificationHook() }) { return }
         lastError = nil
         // Over the union rather than over what is discoverable now, and every file is attempted even
         // if one throws (see `removeNotificationHook(from:)`, which also decides what the manifest

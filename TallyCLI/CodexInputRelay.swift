@@ -73,6 +73,8 @@ final class CodexInputRelay {
     /// What Codex drew before its composer, for the startup-screen wait (CodexStartupScreen.swift),
     /// sized to the PTY.
     private(set) var startupScreen: CodexStartupScreen
+    // Binding is permanent for this child, including across a live supervisor upgrade.
+    var trackingStartup = true
     /// The file `program` named when the child was spawned, stat'ed BEFORE the spawn and so before the
     /// child's exec: the image the Esc version proof is about (CodexImageVersion.swift). Right after the
     /// spawn the child is still the tally trampoline, so it cannot be read from the process. nil when it
@@ -403,14 +405,14 @@ final class CodexInputRelay {
             || size.ws_xpixel != savedWindowSize.ws_xpixel || size.ws_ypixel != savedWindowSize.ws_ypixel {
             guard ioctl(master, TIOCSWINSZ, &size) == 0 else { return false }
             savedWindowSize = size
-            startupScreen.resize(rows: Int(size.ws_row), cols: Int(size.ws_col))
+            if trackingStartup { startupScreen.resize(rows: Int(size.ws_row), cols: Int(size.ws_col)) }
         }
         return true
     }
 
     private func observeCodexOutput(_ bytes: [UInt8]) {
         onOutput?(bytes)
-        startupScreen.observe(bytes)
+        if trackingStartup { startupScreen.observe(bytes) }
         let combined = outputTail + bytes
         let enable = Array("\u{1B}[?2004h".utf8)
         let disable = Array("\u{1B}[?2004l".utf8)

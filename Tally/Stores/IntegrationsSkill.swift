@@ -10,7 +10,7 @@ extension IntegrationsStore {
     /// symlink the same skills tree everywhere - one edit must not be counted N times).
     private nonisolated static func claudeSkillFiles() -> [URL] {
         var seen = Set<String>()
-        return ClaudeAccounts.discover().compactMap { account -> URL? in
+        return ClaudeAccounts.discoverWithoutBlocking().compactMap { account -> URL? in
             guard let home = account.launchHome else { return nil }
             let url = claudeSkillFile(inHome: URL(fileURLWithPath: home))
             return seen.insert(url.resolvingSymlinksInPath().path).inserted ? url : nil

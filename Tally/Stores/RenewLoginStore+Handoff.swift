@@ -52,15 +52,16 @@ extension RenewLoginStore {
                  profileBefore: RenewalIdentity.Who?, attempt: UInt64) {
         LoginStatusStore.shared.loginHandedOff(accountID)
         handoffPolls[accountID]?.cancel()
-        let before = Self.credentialStamp(providerID: providerID, home: home)
         handoffPolls[accountID] = Task {
+            // Keychain probes run off the main thread (Sentry TALLY-C1).
+            let before = await Task.detached { Self.credentialStamp(providerID: providerID, home: home) }.value
             let started = Date()
             var landed = false
             while true {
                 try? await Task.sleep(for: .seconds(LoginProbeGate.handoffPollDelay))
                 guard !Task.isCancelled else { return }
-                if !landed, Self.credentialStamp(providerID: providerID, home: home)
-                    .landed(after: before) {
+                if !landed, await Task.detached(operation: { Self.credentialStamp(providerID: providerID, home: home) })
+                    .value.landed(after: before) {
                     landed = true
                     // The gate's rounds start HERE, not at the handoff: any spent while the user
                     // was still typing were spent on a question nothing on disk could answer yet.

@@ -1827,6 +1827,128 @@ public func FfiConverterTypeFfiCodexClears_lower(_ value: FfiCodexClears) -> UIn
 
 
 /**
+ * Holding this ticket only delays other launches. Codex alone records hook trust.
+ */
+public protocol FfiCodexHookReviewProtocol: AnyObject, Sendable {
+    
+    func finish() 
+    
+}
+/**
+ * Holding this ticket only delays other launches. Codex alone records hook trust.
+ */
+open class FfiCodexHookReview: FfiCodexHookReviewProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_tally_ffi_fn_clone_fficodexhookreview(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_tally_ffi_fn_free_fficodexhookreview(handle, $0) }
+    }
+
+    
+
+    
+open func finish()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_method_fficodexhookreview_finish(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiCodexHookReview: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = FfiCodexHookReview
+
+    public static func lift(_ handle: UInt64) throws -> FfiCodexHookReview {
+        return FfiCodexHookReview(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: FfiCodexHookReview) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiCodexHookReview {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: FfiCodexHookReview, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiCodexHookReview_lift(_ handle: UInt64) throws -> FfiCodexHookReview {
+    return try FfiConverterTypeFfiCodexHookReview.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiCodexHookReview_lower(_ value: FfiCodexHookReview) -> UInt64 {
+    return FfiConverterTypeFfiCodexHookReview.lower(value)
+}
+
+
+
+
+
+
+/**
  * The finished answer: a document and an exit code, opaque to Swift.
  */
 public protocol FfiInterruptReportProtocol: AnyObject, Sendable {
@@ -26400,6 +26522,30 @@ fileprivate struct FfiConverterOptionTypeCodexWindow: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeFfiCodexHookReview: FfiConverterRustBuffer {
+    typealias SwiftType = FfiCodexHookReview?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiCodexHookReview.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiCodexHookReview.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeFfiInterruptReport: FfiConverterRustBuffer {
     typealias SwiftType = FfiInterruptReport?
 
@@ -29819,6 +29965,17 @@ public func lineageClaimParent(stateDir: String, supervisorPid: UInt32, owner: S
         FfiConverterOptionUInt32.lower(envPid),
         FfiConverterOptionString.lower(envStart),
         FfiConverterOptionString.lower(envPidLiveStart),uniffiCallStatus
+    )
+})
+}
+public func codexHookReview(binary: String, home: String, cwd: String, root: String) -> FfiCodexHookReview?  {
+    return try!  FfiConverterOptionTypeFfiCodexHookReview.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_tally_ffi_fn_func_codex_hook_review(
+        FfiConverterString.lower(binary),
+        FfiConverterString.lower(home),
+        FfiConverterString.lower(cwd),
+        FfiConverterString.lower(root),uniffiCallStatus
     )
 })
 }
@@ -33622,6 +33779,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_tally_ffi_checksum_func_lineage_claim_parent() != 50976) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_tally_ffi_checksum_func_codex_hook_review() != 54191) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_tally_ffi_checksum_func_codex_install_in_use() != 37068) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -34592,6 +34752,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_method_claudewindow_idle_sleep() != 48407) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_tally_ffi_checksum_method_fficodexhookreview_finish() != 55535) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_tally_ffi_checksum_method_codeximagewatch_attempt() != 26230) {

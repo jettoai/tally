@@ -45,7 +45,7 @@ extension IntegrationsStore {
     /// beside buttons that act on the filesystem right now. Kept apart from the rule that filters
     /// it so that rule can be run over a fleet made in a temporary directory.
     static func discoveredHomes() -> [(providerID: String, home: URL)] {
-        [(ClaudeAccounts.providerID, ClaudeAccounts.discover()),
+        [(ClaudeAccounts.providerID, ClaudeAccounts.discoverWithoutBlocking()),
          (CodexAccounts.providerID, CodexAccounts.discover())].flatMap { providerID, accounts in
             accounts.compactMap { account in
                 account.launchHome.map { (providerID, URL(fileURLWithPath: $0)) }

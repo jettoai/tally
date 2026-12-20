@@ -208,7 +208,16 @@ func runKnockHookChecks(tmp: URL) throws {
                              ("IntegrationsKnockHook", "installKnockHooks")] {
         check("#5 \(function) refuses before writing while the CLI cannot run",
               source(file).contains(
-                  "func \(function)() {\n        guard guardNotDev(), guardCLIDeliverable() else"))
+                  "func \(function)() {\n        guard guardNotDev(), guardCLIDeliverable()"))
+    }
+    // TALLY-C1: a press before the first off-main scan waits for it instead of probing the Keychain on main.
+    for (file, function) in [("IntegrationsStore", "installStatusLine"), ("IntegrationsStore", "removeStatusLine"),
+                             ("IntegrationsNotificationHook", "installNotificationHook"),
+                             ("IntegrationsNotificationHook", "removeNotificationHook"),
+                             ("IntegrationsAgentHook", "installAgentHooks"), ("IntegrationsAgentHook", "removeAgentHooks"),
+                             ("IntegrationsKnockHook", "installKnockHooks"), ("IntegrationsKnockHook", "removeKnockHooks")] {
+        check("TALLY-C1 \(function) defers until the first scan",
+              source(file).contains("deferUntilFirstScan({ [self] in \(function)() })"))
     }
 
     // F7: THE CHROME-GAP FAILURE EVENT is a third registration of the same row, under a matcher,

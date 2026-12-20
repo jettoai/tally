@@ -148,12 +148,12 @@ final class UsageStore {
     /// Every account on this machine, discovered on the spot while the first refresh has not
     /// filled the list yet. For the launch flags, which fire from `applicationDidFinishLaunching`
     /// with that refresh only just queued: reading the empty list there is how the expiry flag's
-    /// sample alert ended up naming no account at all. Discovery is local and cheap - the same
-    /// pass the config-dir watcher runs on every event.
-    func discoveredAccountsNow() -> [ProviderAccount] {
+    /// sample alert ended up naming no account at all. Probes run off main (Sentry TALLY-C1).
+    func discoveredAccountsNow() async -> [ProviderAccount] {
         guard discoveredAccounts.isEmpty else { return discoveredAccounts }
-        return KnownAccountsStore.shared
-            .reconcile(discovered: KnownAccountsStore.discoverClearingMarkers(providers)).all
+        let providers = self.providers
+        let found = await Task.detached { KnownAccountsStore.discoverClearingMarkers(providers) }.value
+        return KnownAccountsStore.shared.reconcile(discovered: found).all
     }
 
     /// …and the same pass ADOPTED, for a surface that opens before the first refresh has produced
@@ -166,7 +166,7 @@ final class UsageStore {
     /// and must not start reading this machine's real config homes because a pane opened.
     func ensureDiscovered() {
         guard !hasDiscovered, !DemoUsage.isActive else { return }
-        adoptDiscovered(discoveredAccountsNow())
+        Task { let found = await discoveredAccountsNow(); if !hasDiscovered { adoptDiscovered(found) } }
     }
 
     /// Rebuild the background timer from the current interval setting.

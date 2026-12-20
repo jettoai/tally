@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)/run
-swiftc -o "$out" tests/processcpu/main.swift tests/processcpu/forensics.swift \
+swiftc -o "$out" tests/processcpu/main.swift tests/processcpu/forensics.swift tests/processcpu/readerchecks.swift \
   Tally/Core/ProcessCPUWatchLogic.swift Tally/Core/ProcessCPUWatchReaders.swift \
   Tally/Core/ProcessForensicsLogic.swift Tally/Core/ProcessForensicsReaders.swift Tally/Core/ProcessForensicsPrivilege.swift \
   Tally/Core/HostHealthLogic.swift Tally/Core/HostHealthCPU.swift Tally/Core/HostQueue.swift Tally/Core/HostHealthStatus.swift Tally/Core/HostHealthNaming.swift Tally/Core/HostHealthSessions.swift \

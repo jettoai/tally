@@ -11,8 +11,21 @@ import Security
 /// The one secret read lives separately: CLI MCP seeding merges grants. It does not expose token
 /// values to this discovery helper.
 enum KeychainReader {
+    #if DEBUG
+    /// The app target sets this at launch so a Keychain probe on the main thread traps in Debug
+    /// builds (Sentry TALLY-C1: securityd IPC blocked the launch). The CLI never sets it.
+    nonisolated(unsafe) static var forbidMainThread = false
+    #endif
+
+    private static func assertOffMain() {
+        #if DEBUG
+        if forbidMainThread { dispatchPrecondition(condition: .notOnQueue(.main)) }
+        #endif
+    }
+
     /// Existence probe by attributes only (no secret returned). Used for account discovery.
     static func exists(service: String, account: String? = nil) -> Bool {
+        assertOffMain()
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -35,6 +48,7 @@ enum KeychainReader {
     /// `errSecInteractionNotAllowed` with no attributes) - both read as "no news", so a caller
     /// comparing two readings learns nothing rather than learning something wrong.
     static func modifiedAt(service: String, account: String? = nil) -> Date? {
+        assertOffMain()
         var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

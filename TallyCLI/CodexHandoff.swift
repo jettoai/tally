@@ -196,3 +196,8 @@ func serveCodexHandoff(pid: String, busy: String?, targetHome: (String) -> Strin
     }
     return nil
 }
+
+/// Refuse an automatic second writer while a monitored Codex generation owns the conversation.
+func liveCodexConversations(dir: URL = supervisorStateDir) -> Set<String> {
+    Set(liveCodexConversationOwners(dir: dir).map(\.thread))
+}

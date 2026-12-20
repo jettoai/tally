@@ -2,6 +2,115 @@
   "held": [],
   "releases": [
     {
+      "at": "2026-12-20T09:36:38+08:00",
+      "atPrecision": "time",
+      "highlights": {
+        "使用者": [],
+        "平台營運": []
+      },
+      "items": [
+        {
+          "audience": "使用者",
+          "basis": "Switching back to a Codex window whose width had changed could leave it replaying the old conversation for a minute with no input box.",
+          "decision": "列出",
+          "id": "rn-codex-tab-switch-redraw",
+          "impact": "操作改善",
+          "kind": "修正",
+          "rejudge": [
+            {
+              "conclusion": "Kept: the change applies to this provider's windows only, so the reader needs the name to know which ones.",
+              "term": "Codex"
+            }
+          ],
+          "rev": "05dfc41555b1f1",
+          "source": "rn-codex-tab-switch-redraw",
+          "title": "Codex windows recover quickly after a width change, such as switching tabs or opening a side panel, instead of replaying the conversation for a long time."
+        },
+        {
+          "audience": "使用者",
+          "basis": "Several Codex windows opened together each asked to review the same new hooks.",
+          "decision": "列出",
+          "id": "rn-codex-hook-review-once",
+          "impact": "操作改善",
+          "kind": "改善",
+          "rejudge": [
+            {
+              "conclusion": "Kept: the change applies to this provider's windows only, so the reader needs the name to know which ones.",
+              "term": "Codex"
+            }
+          ],
+          "rev": "1dee2e6f889666",
+          "source": "rn-codex-tab-switch-redraw",
+          "title": "When several Codex windows open with the same new hooks to review, one window asks first and the others follow its answer instead of all asking at once."
+        },
+        {
+          "audience": "使用者",
+          "decision": "收進內部",
+          "id": "rn-cpu-reader-bounded",
+          "impact": "純內部",
+          "kind": "改善",
+          "reason": "Run the process CPU reader one at a time with a drained pipe and a timeout so slow ps calls cannot pile up.",
+          "rev": "00ca03f125f15a",
+          "source": "rn-cpu-reader-bounded"
+        },
+        {
+          "audience": "使用者",
+          "basis": "The downloaded disk image itself was unsigned and the app inside it failed strict signature checks.",
+          "decision": "列出",
+          "id": "rn-dmg-signed-container",
+          "impact": "操作改善",
+          "kind": "改善",
+          "rejudge": [],
+          "rev": "12084e76155bd3",
+          "source": "rn-dmg-signed-container",
+          "title": "The Tally download is now signed and notarized as a whole, and the app inside passes strict signature checks."
+        },
+        {
+          "audience": "使用者",
+          "basis": "Sentry TALLY-C1: the app froze for over two seconds at launch while macOS answered account login checks.",
+          "decision": "列出",
+          "id": "rn-keychain-off-main",
+          "impact": "操作改善",
+          "kind": "修正",
+          "rejudge": [],
+          "rev": "0453df06f79781",
+          "source": "rn-keychain-off-main",
+          "title": "Tally no longer freezes at launch or when you open the panel while macOS is slow to answer login checks."
+        },
+        {
+          "audience": "使用者",
+          "decision": "收進內部",
+          "id": "rn-live-upgrade-exit-gap",
+          "impact": "純內部",
+          "kind": "改善",
+          "reason": "During a live supervisor upgrade, wait briefly for an exiting agent to become waitable instead of misjudging its generation.",
+          "rev": "0f11bfb29490e1",
+          "source": "rn-live-upgrade-exit-gap"
+        },
+        {
+          "audience": "使用者",
+          "decision": "收進內部",
+          "id": "rn-ptycheck-busy-host",
+          "impact": "純內部",
+          "kind": "改善",
+          "reason": "Keep the Rust PTY login tests stable on a busy Mac: batch terminals, report forkpty errors, and never signal a reaped PID.",
+          "rev": "11f290ced0e3aa",
+          "source": "rn-ptycheck-busy-host"
+        },
+        {
+          "audience": "使用者",
+          "decision": "收進內部",
+          "id": "rn-release-0-85-155",
+          "impact": "純內部",
+          "kind": "改善",
+          "reason": "Version and build number bump for this release.",
+          "rev": "058150ab604ca8",
+          "source": "rn-release-0-85-155"
+        }
+      ],
+      "version": "0.85.155"
+    },
+    {
       "at": "2026-12-19T20:58:01+08:00",
       "atPrecision": "time",
       "highlights": {

@@ -76,9 +76,14 @@ struct CodexStartupScreen {
     /// An escape sequence or UTF-8 character cut at the end of the last packet.
     private var carry: [UInt8] = []
     private static let wideTail: Character = "\u{0}"
-    /// The three whole-grid reads, kept until `observe` or `resize` swaps in a fresh box (the clock is
+    /// Whole-grid reads, kept until `observe` or `resize` swaps in a fresh box (the clock is
     /// no version: resize and `unreliable` change without it). A copy shares its box, never a later grid's.
-    private final class Reads { var reachedPrompt: Bool?; var title: String??; var menuLines: [String]?? }
+    private final class Reads {
+        var reachedPrompt: Bool?
+        var title: String??
+        var menuLines: [String]??
+        var lines: [String]?
+    }
     private var reads = Reads()
     /// Whole-grid marker scans so far; lets a test count rescans.
     nonisolated(unsafe) static var scans = 0
@@ -125,11 +130,14 @@ struct CodexStartupScreen {
 
     /// The screen, one string per row, trailing blanks removed.
     var lines: [String] {
-        (0..<rows).map { r in
+        if let kept = reads.lines { return kept }
+        let rendered = (0..<rows).map { r in
             var line = String(cells[r].filter { $0 != Self.wideTail })
             while line.last == " " { line.removeLast() }
             return line
         }
+        reads.lines = rendered
+        return rendered
     }
 
     mutating func observe(_ bytes: [UInt8]) {
@@ -315,7 +323,9 @@ struct CodexStartupScreen {
     /// draws above its composer after Skip ("✨ Update available! ...", tests/codex-supervisor
     /// fixtures/update-banner-after-skip-0.162.1-120x40.bin) has none, so it is not the menu.
     private var namedHits: [(stamp: Int, row: Int, marker: String)] {
-        let choiceRows = lines.indices.filter { Self.numberedChoice(lines[$0]) != nil }
+        let rendered = lines
+        let choiceRows = rendered.indices.filter { Self.numberedChoice(rendered[$0]) != nil }
+        guard !choiceRows.isEmpty else { return [] }
         return hits(Self.screenMarkers).filter { hit in choiceRows.contains { $0 >= hit.row && $0 <= hit.row + 8 } }
     }
 

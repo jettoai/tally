@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-dmg-signed-container",
+  "items": [
+    { "id": "rn-dmg-signed-container", "decision": "列出", "impact": "操作改善", "kind": "改善",
+      "basis": "The downloaded disk image itself was unsigned and the app inside it failed strict signature checks.",
+      "title": "The Tally download is now signed and notarized as a whole, and the app inside passes strict signature checks.",
+      "rejudge": [] }
+  ]
+}

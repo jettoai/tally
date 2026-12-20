@@ -162,8 +162,9 @@ func runExportedHomeChecks(launcher: String) {
     // and the cleanup happens before any start mode is settled or any child launched.
     check("the launcher asks the intent, handing it the terminal signal the supervision reads",
           folded.contains("launchIntent(provider, args: passthrough, accountFlag: pinned, stdoutIsTTY: stdoutIsTTY)"))
+    // stdin's isatty is the hook-review probe, a separate signal; only stdout must be read once.
     check("…which this launch answers once, so its readers cannot disagree",
-          launcher.components(separatedBy: "isatty(").count == 2)
+          launcher.components(separatedBy: "isatty(STDOUT_FILENO)").count == 2)
     check("the leak cleanup runs before any start mode is settled",
           unset.map { u in firstStart.map { u < $0 } ?? false } ?? false
               && (decideAt.map { d in unset.map { d < $0 } ?? false } ?? false))

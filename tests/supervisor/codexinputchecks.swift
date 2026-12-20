@@ -68,6 +68,16 @@ func runCodexTerminalReplyChecks() {
 }
 
 func runCodexInputChecks() {
+    for flags in 0..<32 {
+        var scans = 0
+        let eligible = codexFirstPromptEligible(fresh: flags & 1 == 0, bound: flags & 2 != 0,
+            spent: flags & 4 != 0, relaunch: flags & 8 != 0, edited: flags & 16 != 0) {
+            scans += 1
+            return false
+        }
+        check("Codex first prompt skips ineligible PTY scans and honors refusal (\(flags))",
+              !eligible && scans == (flags == 0 ? 1 : 0))
+    }
     let now = Date()
     let launch = now.addingTimeInterval(-100)
     let turn = now.addingTimeInterval(-30)

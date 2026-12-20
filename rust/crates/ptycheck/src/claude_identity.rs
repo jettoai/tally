@@ -93,14 +93,20 @@ pub fn cli(tally: &str, which: &str) -> i32 {
         return 2;
     }
     let started = Instant::now();
-    let handles: Vec<_> = cases.into_iter().map(|c| { let t = tally.to_string(); std::thread::spawn(move || run(&t, c)) }).collect();
+    // Several cases open multiple terminals themselves. Avoid a burst of 30+
+    // forkpty calls on a Mac that is already hosting the user's terminals.
     let mut bad = 0;
-    for h in handles {
-        let o = h.join().expect("case panicked");
-        println!("{} {:?}", if o.failures.is_empty() { "PASS" } else { "FAIL" }, o.case);
-        o.notes.iter().for_each(|n| println!("    note: {n}"));
-        o.failures.iter().for_each(|f| println!("    FAIL: {f}"));
-        bad += o.failures.len();
+    for batch in cases.chunks(6) {
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = batch.iter().map(|&c| scope.spawn(move || run(tally, c))).collect();
+            for h in handles {
+                let o = h.join().expect("case panicked");
+                println!("{} {:?}", if o.failures.is_empty() { "PASS" } else { "FAIL" }, o.case);
+                o.notes.iter().for_each(|n| println!("    note: {n}"));
+                o.failures.iter().for_each(|f| println!("    FAIL: {f}"));
+                bad += o.failures.len();
+            }
+        });
     }
     println!("claude-identity: {} failure(s) in {:.0}s", bad, started.elapsed().as_secs_f64());
     i32::from(bad != 0)

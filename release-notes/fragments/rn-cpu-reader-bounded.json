@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-cpu-reader-bounded",
+  "items": [
+    { "id": "rn-cpu-reader-bounded", "decision": "收進內部", "impact": "純內部", "reason": "Run the process CPU reader one at a time with a drained pipe and a timeout so slow ps calls cannot pile up." }
+  ]
+}

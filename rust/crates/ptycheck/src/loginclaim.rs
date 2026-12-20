@@ -11,7 +11,7 @@
 use crate::capresume::{iso_s, read};
 use crate::{drain, Child};
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Case {
@@ -86,8 +86,18 @@ pub fn run(tally: &str, case: Case) -> Outcome {
     .collect();
     let command = format!("cd {} && exec env -i {} {}/tally claude --account A", cwd.display(), env.join(" "), bin.display());
     let mut kid = [Child::spawn(&["/bin/sh", "-c", &command])];
-    // A refusal ends the process at once; a launch stays up, so the stand-in's start is what the wait is for.
+    // Keep the original observation window. A busy Mac can stall in exec for
+    // longer than that even after the pin is resolved. Only a still-open,
+    // positive case without a complete launch record can wait for that event.
+    let began = Instant::now();
     drain(&mut kid, Duration::from_secs(12), |_, _| {});
+    if case == Case::Holds && kid[0].open && !read(&events).contains('\n') {
+        out.notes.push("still waiting for the provider's start record after 12s".into());
+        while kid[0].open && began.elapsed() < Duration::from_secs(300) {
+            kid[0].pump(100);
+            if read(&events).contains('\n') { break; }
+        }
+    }
     let pane = String::from_utf8_lossy(&kid[0].output).replace('\r', "");
     let started = read(&events).lines().filter(|l| l.starts_with("start ")).count();
     match case {
@@ -100,8 +110,8 @@ pub fn run(tally: &str, case: Case) -> Outcome {
             }
         }
         Case::Holds => {
-            let on_a = read(&events).lines().filter(|l| l.starts_with("start ") && l.contains(&format!("config={}", a.display()))).count();
-            if on_a != 1 {
+            let on_a = read(&events).lines().filter(|l| l.starts_with("start ") && l.contains(&format!("config={} ", a.display()))).count();
+            if started != 1 || on_a != 1 {
                 out.failures.push(format!("the stand-in started {on_a} time(s) on the home that still says X, want 1: events={:?} pane={pane:?}", read(&events)));
             }
         }
@@ -109,16 +119,19 @@ pub fn run(tally: &str, case: Case) -> Outcome {
     if !out.failures.is_empty() {
         out.notes.push(format!("pane: {pane:?}"));
     }
+    let reaped = kid[0].pid;
     drop(kid);
-    kill_stand_ins(&ready, &root);
+    kill_stand_ins(&ready, &root, reaped);
     let _ = std::fs::remove_dir_all(&root);
     out
 }
 
 /// Ends any stand-in this case started (the supervisor's child outlives a killed supervisor).
-fn kill_stand_ins(ready: &Path, root: &Path) {
+fn kill_stand_ins(ready: &Path, root: &Path, reaped: libc::pid_t) {
     for e in std::fs::read_dir(ready).into_iter().flatten().flatten() {
         let pid = e.file_name().to_string_lossy().trim_end_matches(".txt").to_string();
+        // A pinned launch execs in place. Never look up or signal its PID after reaping it.
+        if pid == reaped.to_string() { continue; }
         let command = std::process::Command::new("/bin/ps").args(["-o", "command=", "-p", &pid]).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
         if command.contains(root.to_str().unwrap_or("-")) {
             let _ = std::process::Command::new("/bin/kill").arg(&pid).status();

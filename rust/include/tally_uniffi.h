@@ -524,6 +524,21 @@ RustBuffer uniffi_tally_ffi_fn_method_claudewindow_snapshot_live(uint64_t ptr, R
 RustBuffer uniffi_tally_ffi_fn_method_claudewindow_idle_sleep(uint64_t ptr, RustBuffer input, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFICODEXHOOKREVIEW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_FFICODEXHOOKREVIEW
+uint64_t uniffi_tally_ffi_fn_clone_fficodexhookreview(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFICODEXHOOKREVIEW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FREE_FFICODEXHOOKREVIEW
+void uniffi_tally_ffi_fn_free_fficodexhookreview(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFICODEXHOOKREVIEW_FINISH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_METHOD_FFICODEXHOOKREVIEW_FINISH
+void uniffi_tally_ffi_fn_method_fficodexhookreview_finish(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_CODEXIMAGEWATCH
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_CLONE_CODEXIMAGEWATCH
 uint64_t uniffi_tally_ffi_fn_clone_codeximagewatch(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -1336,6 +1351,11 @@ int8_t uniffi_tally_ffi_fn_func_claude_tasks_publish(RustBuffer state_dir, uint3
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_LINEAGE_CLAIM_PARENT
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_LINEAGE_CLAIM_PARENT
 RustBuffer uniffi_tally_ffi_fn_func_lineage_claim_parent(RustBuffer state_dir, uint32_t supervisor_pid, RustBuffer owner, RustBuffer env_pid, RustBuffer env_start, RustBuffer env_pid_live_start, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_HOOK_REVIEW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_HOOK_REVIEW
+RustBuffer uniffi_tally_ffi_fn_func_codex_hook_review(RustBuffer binary, RustBuffer home, RustBuffer cwd, RustBuffer root, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_FN_FUNC_CODEX_INSTALL_IN_USE
@@ -3339,6 +3359,12 @@ uint16_t uniffi_tally_ffi_checksum_func_lineage_claim_parent(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_HOOK_REVIEW
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_HOOK_REVIEW
+uint16_t uniffi_tally_ffi_checksum_func_codex_hook_review(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_INSTALL_IN_USE
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_FUNC_CODEX_INSTALL_IN_USE
 uint16_t uniffi_tally_ffi_checksum_func_codex_install_in_use(void
@@ -5280,6 +5306,12 @@ uint16_t uniffi_tally_ffi_checksum_method_claudewindow_snapshot_live(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CLAUDEWINDOW_IDLE_SLEEP
 #define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_CLAUDEWINDOW_IDLE_SLEEP
 uint16_t uniffi_tally_ffi_checksum_method_claudewindow_idle_sleep(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFICODEXHOOKREVIEW_FINISH
+#define UNIFFI_FFIDEF_UNIFFI_TALLY_FFI_CHECKSUM_METHOD_FFICODEXHOOKREVIEW_FINISH
+uint16_t uniffi_tally_ffi_checksum_method_fficodexhookreview_finish(void
     
 );
 #endif

@@ -192,13 +192,8 @@ fi
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Contents/Info.plist")
 mkdir -p "$DIST"
 DMG="$DIST/Tally-$VERSION.dmg"
-step "dmg ($DMG)"
-rm -f "$DMG"
-scripts/dmg/make-dmg.sh "$APP" "$DMG"
-
-step "notarize + staple"
-xcrun notarytool submit "$DMG" "${NOTARY_ARGS[@]}" --wait
-xcrun stapler staple "$DMG"
+step "package, sign, notarize and verify $DMG"
+scripts/dmg/package-release.sh "$APP" "$DMG" "$SIGN_IDENTITY" "${NOTARY_ARGS[@]}"
 
 step_end
 echo "==> done: $DMG"

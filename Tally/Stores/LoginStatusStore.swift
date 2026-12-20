@@ -378,8 +378,8 @@ final class LoginStatusStore {
         // `applicationDidFinishLaunching`, where the launch refresh has only just been queued, so
         // the store's list is still empty and the alert would carry no account id at all - leaving
         // its "Renew login" button, the one thing this flag exists to check, nothing to route to.
-        let account = UsageStore.shared.discoveredAccountsNow().first
         Task { @MainActor in
+            let account = await UsageStore.shared.discoveredAccountsNow().first
             _ = await post(accountID: account?.id ?? "", label: account?.label ?? "Claude")
         }
     }

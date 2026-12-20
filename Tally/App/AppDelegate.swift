@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        ClaudeAccounts.requiresFirstScan = true // Keychain probes belong off main (Sentry TALLY-C1)
         closeOlderDevInstances()
         // Before the gate below, so a preview of it can be captured light and dark; it only sets this
         // process's appearance and touches nothing shared.
@@ -202,31 +203,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // so the sync below only reads it from the cache.
         Task {
             _ = await IntegrationsStore.resolveNativePickerSupport()
+            await ClaudeAccounts.rescan() // the Keychain probes stay off the main thread (Sentry TALLY-C1)
             IntegrationsStore.shared.autoUpdateSkill()
         }
-        // And the knock hooks: an install from an older app gains the Chrome-gap hook and loses a
-        // moved binary's path; a machine without them stays without (IntegrationsKnockHook.swift).
-        IntegrationsStore.shared.autoUpdateKnockHooks()
-        // And the same for the PATH shims, which is the more urgent half of the same idea: the
-        // script stands in front of every `claude` and `codex` typed on this machine, so a defect
-        // in one may not wait for somebody to notice a Reinstall button (IntegrationsShim.swift).
-        IntegrationsStore.shared.autoUpdateShims()
-        // Same upkeep for the tab completion installed beside the command: an app that updated
-        // itself carries a new CLI, and the script asks that binary its questions, so a stale copy
-        // of it would offer words the new one refuses (IntegrationsCompletion.swift).
-        Task { await IntegrationsStore.shared.autoUpdateCompletion() }
-        // And keep them there: the sync above runs once, while the file it writes into is the
-        // user's and can be rewritten by anything (IntegrationsSelfHeal.swift).
-        IntegrationsStore.shared.refreshSettingsWatcher()
-        // The upkeep the two above cannot do, because it is not about an install going stale: a hook
-        // this version ADDED to a settings.json the user has already let Tally manage. Opt-in is
-        // right for the first press and invisible for every one after it, so the new row follows the
-        // presses already made and says so once (IntegrationsAutoFollow.swift).
-        IntegrationsStore.shared.followNewIntegrations()
-        // And the one integration this version took away: the Artifact publishing guard's hook is
-        // removed from every settings.json older versions put it in (IntegrationsArtifactHook.swift).
-        // After the follow pass, so this launch still reads the old record as the authorization it was.
-        IntegrationsStore.shared.retireArtifactHook()
+        // Upkeep that reads the accounts waits for the first scan, which probes the Keychain off the
+        // main thread (Sentry TALLY-C1); the order inside is unchanged.
+        Task {
+            await ClaudeAccounts.rescan()
+            // And the knock hooks: an install from an older app gains the Chrome-gap hook and loses a
+            // moved binary's path; a machine without them stays without (IntegrationsKnockHook.swift).
+            IntegrationsStore.shared.autoUpdateKnockHooks()
+            // And the same for the PATH shims, which is the more urgent half of the same idea: the
+            // script stands in front of every `claude` and `codex` typed on this machine, so a defect
+            // in one may not wait for somebody to notice a Reinstall button (IntegrationsShim.swift).
+            IntegrationsStore.shared.autoUpdateShims()
+            // Same upkeep for the tab completion installed beside the command: an app that updated
+            // itself carries a new CLI, and the script asks that binary its questions, so a stale copy
+            // of it would offer words the new one refuses (IntegrationsCompletion.swift).
+            Task { await IntegrationsStore.shared.autoUpdateCompletion() }
+            // And keep them there: the sync above runs once, while the file it writes into is the
+            // user's and can be rewritten by anything (IntegrationsSelfHeal.swift).
+            IntegrationsStore.shared.refreshSettingsWatcher()
+            // The upkeep the two above cannot do, because it is not about an install going stale: a hook
+            // this version ADDED to a settings.json the user has already let Tally manage. Opt-in is
+            // right for the first press and invisible for every one after it, so the new row follows the
+            // presses already made and says so once (IntegrationsAutoFollow.swift).
+            IntegrationsStore.shared.followNewIntegrations()
+            // And the one integration this version took away: the Artifact publishing guard's hook is
+            // removed from every settings.json older versions put it in (IntegrationsArtifactHook.swift).
+            // After the follow pass, so this launch still reads the old record as the authorization it was.
+            IntegrationsStore.shared.retireArtifactHook()
+        }
         // Volatile launch flag (argument domain): post one sample low-tier notification so the
         // permission prompt and the alert's look can be verified without waiting for a real
         // tripwire. No state is persisted, so a normal launch is unaffected.
@@ -263,8 +270,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // panel's signing-in state can be seen on a real account without a real login.
         if BuildVariant.isDev, !DemoUsage.isActive,
            let id = UserDefaults.standard.string(forKey: "TallyRenewLoginTest"), !id.isEmpty {
-            UsageStore.shared.ensureDiscovered()
-            RenewLoginStore.shared.renew(accountID: id)
+            Task { // discovery off main (Sentry TALLY-C1), then the renewal
+                await UsageStore.shared.adoptFreshDiscovery()
+                RenewLoginStore.shared.renew(accountID: id)
+            }
         }
         // …and the last mile of the capture family: `-TallyWindowSnapshot <dir>` photographs
         // whatever the flags above put on screen and quits (WindowSnapshot.swift says why the app

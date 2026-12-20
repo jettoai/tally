@@ -118,7 +118,7 @@ final class IntegrationsStore {
     var autoFollowNotices: [String] = []
 
     /// Seeded before the first refresh, so the pane's first frame already carries what a previous
-    /// launch installed and nobody has read yet.
+    /// launch installed and nobody has read yet. Keychain probes wait for the off-main scan (TALLY-C1).
     private init() {
         autoFollowNotices = Self.storedAutoFollowNotices()
         refresh()
@@ -127,15 +127,15 @@ final class IntegrationsStore {
     // MARK: Status
 
     func refresh() {
+        if ClaudeAccounts.firstScanPending { Task { await ClaudeAccounts.rescan(); refresh() }; return }
         cliToolPresence = Self.detectCLIToolPresence()
         cliToolStatus = Self.detectCLITool(cliToolPresence, remembered: Self.manifestPaths(Self.completionManifest))
         shimStatuses = Dictionary(uniqueKeysWithValues: Shim.allCases.map { ($0, Self.detectShim($0)) })
         let cli = quotaKnockCLIDeliverable()
-        // One scan of the accounts for all four Claude detects, one for the Codex one.
+        Task { if await ClaudeAccounts.rescan() { refresh() } } // main reads the last scan; this rescans off main
         let claudeFiles = Self.claudeSettingsFiles()
         let codexHomes = Self.codexSessionHomes()
-        noClaudeAccount = claudeFiles.isEmpty
-        noCodexAccount = codexHomes.isEmpty
+        noClaudeAccount = claudeFiles.isEmpty; noCodexAccount = codexHomes.isEmpty
         statusLineStatus = Self.requiringCLI(Self.detectStatusLine(files: claudeFiles), cliDeliverable: cli)
         notificationHookStatus = Self.requiringCLI(Self.detectNotificationHook(discovered: claudeFiles), cliDeliverable: cli)
         codexSessionHookStatus = Self.requiringCLI(Self.detectCodexSessionHooks(homes: codexHomes), cliDeliverable: cli)
@@ -205,7 +205,7 @@ final class IntegrationsStore {
     /// their own commands folder: asking about the survivor of a dedup and answering for all of
     /// them is how a home's own `/tally-account` gets taken over (IntegrationsSwitchCommand.swift).
     nonisolated static func claudeHomes() -> [URL] {
-        ClaudeAccounts.discover().compactMap { $0.launchHome.map { URL(fileURLWithPath: $0) } }
+        ClaudeAccounts.discoverWithoutBlocking().compactMap { $0.launchHome.map { URL(fileURLWithPath: $0) } }
     }
 
     /// The folder inside `<home>/skills` the skill lives in.
@@ -229,7 +229,7 @@ final class IntegrationsStore {
     /// Internal (not private): the skill's prompt hook is registered in the same files.
     static func claudeSettingsFiles() -> [URL] {
         var seen = Set<String>()
-        return ClaudeAccounts.discover().compactMap { account -> URL? in
+        return ClaudeAccounts.discoverWithoutBlocking().compactMap { account -> URL? in
             guard let home = account.launchHome else { return nil }
             let url = URL(fileURLWithPath: home).appendingPathComponent("settings.json")
             return seen.insert(url.resolvingSymlinksInPath().path).inserted ? url : nil
@@ -250,7 +250,7 @@ final class IntegrationsStore {
     }
 
     func installStatusLine() {
-        guard guardNotDev(), guardCLIDeliverable() else { return }
+        guard guardNotDev(), guardCLIDeliverable(), !deferUntilFirstScan({ [self] in installStatusLine() }) else { return }
         lastError = nil
         do {
             let files = Self.claudeSettingsFiles()
@@ -265,7 +265,7 @@ final class IntegrationsStore {
     }
 
     func removeStatusLine() {
-        guard guardNotDev() else { return }
+        guard guardNotDev(), !deferUntilFirstScan({ [self] in removeStatusLine() }) else { return }
         lastError = nil
         do {
             for file in Self.claudeSettingsFiles() {

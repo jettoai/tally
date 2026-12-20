@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Discovers Claude Code accounts on this machine. Discovery only PROBES that each config dir's
 /// Keychain login exists (an attribute check - the secret is never read); usage itself is fetched
@@ -51,6 +52,36 @@ enum ClaudeAccounts {
                 launchHome: dir.path
             )
         })
+    }
+
+    /// The last background scan, for readers on the main thread (Sentry TALLY-C1: `discover()` asks
+    /// securityd once per home, and a stalled answer froze the launch). Nil until the first scan.
+    private static let snapshot = OSAllocatedUnfairLock<[ProviderAccount]?>(initialState: nil)
+
+    /// Set by the app at launch: until the first scan has landed, main-thread callers wait for it
+    /// (`IntegrationsStore.refresh`) instead of probing. Off in tests and the CLI, which have no UI to freeze.
+    nonisolated(unsafe) static var requiresFirstScan = false {
+        didSet {
+            #if DEBUG
+            KeychainReader.forbidMainThread = requiresFirstScan // Debug builds also trap a probe on main
+            #endif
+        }
+    }
+    static var firstScanPending: Bool { requiresFirstScan && snapshot.withLock { $0 == nil } }
+
+    /// `discover()`, except the main thread reads the last scan instead of probing the Keychain.
+    /// Before the first scan it still probes, so a caller that skipped `rescan()` is slow rather
+    /// than wrong (and traps in Debug, see `KeychainReader`).
+    static func discoverWithoutBlocking() -> [ProviderAccount] {
+        if Thread.isMainThread, let scanned = snapshot.withLock({ $0 }) { return scanned }
+        return discover()
+    }
+
+    /// Probes off the main thread and publishes the answer; true when it differs from the last one.
+    @discardableResult
+    static func rescan() async -> Bool {
+        let fresh = await Task.detached { discover() }.value
+        return snapshot.withLock { let changed = $0 != fresh; $0 = fresh; return changed }
     }
 
     /// What the account's non-secret CLI config (`.claude.json` → `oauthAccount`) can say about the

@@ -26,7 +26,7 @@ impl Child {
         let mut size = libc::winsize { ws_row: 40, ws_col: 120, ws_xpixel: 0, ws_ypixel: 0 };
         // SAFETY: forkpty gets valid out-pointers; the child only calls async-signal-safe execv/_exit.
         let pid = unsafe { libc::forkpty(&mut fd, std::ptr::null_mut(), std::ptr::null_mut(), &mut size) };
-        assert!(pid >= 0, "forkpty failed");
+        assert!(pid >= 0, "forkpty failed: {}", std::io::Error::last_os_error());
         if pid == 0 {
             unsafe {
                 libc::execv(ptrs[0], ptrs.as_ptr());
@@ -49,7 +49,7 @@ impl Child {
         let mut size = libc::winsize { ws_row: 40, ws_col: 120, ws_xpixel: 0, ws_ypixel: 0 };
         // SAFETY: forkpty gets valid out-pointers; the child only calls async-signal-safe chdir/execve/_exit.
         let pid = unsafe { libc::forkpty(&mut fd, std::ptr::null_mut(), std::ptr::null_mut(), &mut size) };
-        assert!(pid >= 0, "forkpty failed");
+        assert!(pid >= 0, "forkpty failed: {}", std::io::Error::last_os_error());
         if pid == 0 {
             unsafe {
                 libc::chdir(dir.as_ptr());

@@ -130,6 +130,17 @@ func runCodexStartupChecks() throws {
     shown.resize(rows: 30, cols: 100)
     check("C4 a resize after a cached read publishes no rows", supervisorTick(shown).rows == nil)
 
+    var large = CodexStartupScreen(rows: 87, cols: 358)
+    large.observe(Array("\u{1B}[1;1HHistory\u{1B}[85;1HAsk Codex to do anything".utf8))
+    let previous = large
+    check("C5 a wide composer has no menu", large.reachedPrompt && large.title == nil && large.lines.count == 87)
+    large.resize(rows: 87, cols: 291)
+    large.observe(Array(("\u{1B}[2J" + menu).utf8))
+    check("C5 shrinking a wide terminal replaces cached rows without mutating a snapshot",
+          large.title == "Update available" && !large.reachedPrompt && previous.lines[0] == "History")
+    large.observe(Array("\u{1B}[2J\u{1B}[85;1HAsk Codex to do anything".utf8))
+    check("C5 an erased menu cannot survive in the row cache", large.reachedPrompt && large.title == nil)
+
     let identity = SessionWaitIdentity(key: "codex:4242:1758575401000000", supervisorPid: 4242,
         supervisorStartedAt: 1758575401000000, childPid: 4243, transcriptSessionId: nil,
         launchNonce: "fresh", account: "codex:.codex2", directory: nil, project: nil, worktree: nil)

@@ -91,17 +91,7 @@ expect(byPid[105]?.path.hasSuffix("/fseventsd") == true, "T1 the root process's 
 expect(W.etimeSeconds("42") == 42 && W.etimeSeconds("1-00:00:01") == 86_401 && W.etimeSeconds("") == nil
        && W.etimeSeconds("1:2:3:4") == nil, "T1 etime forms")
 
-// the real tool on this machine, through the real reader
-switch ProcessCPUWatchReaders.table() {
-case .failure(let reason):
-    expect(false, "T1 the reader ran /bin/ps (failed: \(reason.rawValue))")
-case .success(let text):
-    let real = W.parse(text, now: t0)
-    let lines = text.split(whereSeparator: \.isNewline).count
-    expect(real.count > 50 && real.count * 100 >= lines * 98, "T1 real ps: \(real.count) of \(lines) rows parsed")
-    expect(real.contains { $0.pid == 1 && $0.path == "/sbin/launchd" }, "T1 real ps: launchd (root) is read with its CPU time")
-    expect(real.contains { $0.pid == 1 && $0.cpuSeconds > 0 }, "T1 real ps: a root process's cputime is non-zero")
-}
+readerChecks()
 
 // MARK: - T2 to T6 the clock
 
@@ -378,7 +368,7 @@ if let eof = readers.range(of: "readDataToEndOfFile()"), let wait = readers.rang
 } else {
     expect(false, "S3 the pipe is read to the end before waiting")
 }
-expect(readers.contains("SIGTERM") && readers.contains("LC_ALL"), "S3 a watchdog ends a stuck ps, in the C locale")
+expect(readers.contains("ps.terminate()") && readers.contains("LC_ALL"), "S3 termination is attempted on timeout, in the C locale")
 expect(!logic.contains("proc_pid_rusage") && !monitor.contains("resourceSample") && !monitor.contains("liveProcesses"),
        "S3 the watch does not read through libproc")
 if let call = monitor.range(of: "ProcessCPUWatchReaders.table()"), let detached = monitor.range(of: "Task.detached") {

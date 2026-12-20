@@ -43,7 +43,7 @@ swiftc -import-objc-header rust/include/tally_uniffi.h -L rust/target/debug -lta
   tests/integrations/claudejsonformatchecks.swift tests/integrations/profilechecks.swift Tally/Core/SharedLogin.swift Tally/Core/LaunchHomes.swift Tally/Core/AccountIdentity.swift \
   tests/integrations/projectstatuslinechecks.swift Tally/Core/ProjectStatusLine.swift \
   Tally/Core/CodexSessionHooks.swift Tally/Stores/IntegrationsCodexSession.swift Tally/Stores/IntegrationsErrorText.swift \
-  Tally/Stores/IntegrationsStore.swift Tally/Core/ClaudeJSONFormat.swift Tally/Stores/IntegrationsShim.swift \
+  Tally/Stores/IntegrationsStore.swift Tally/Stores/IntegrationsFirstScan.swift Tally/Core/ClaudeJSONFormat.swift Tally/Stores/IntegrationsShim.swift \
   Tally/Stores/IntegrationsCLITool.swift Tally/Stores/IntegrationsCLIElevation.swift Tally/Core/AdminShell.swift \
   Tally/Stores/IntegrationsSharedHarness.swift \
   Tally/Core/ShareExisting.swift Tally/Core/SharedHarness.swift Tally/Core/PathIdentity.swift \

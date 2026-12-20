@@ -5,21 +5,31 @@
 /// reused. Leave its exit status for the normal reaper after exec.
 #[cfg(target_os = "macos")]
 pub fn pending_child_exit(pid: u32) -> bool {
+    child_exit_status(pid) == Some(true)
+}
+
+/// `Some(false)` is a child that has not yet become waitable, `None` is not
+/// an observable child. WNOWAIT leaves the status for the supervisor's reaper.
+#[cfg(target_os = "macos")]
+pub fn child_exit_status(pid: u32) -> Option<bool> {
     if pid <= 1 || pid > i32::MAX as u32 {
-        return false;
+        return None;
     }
     loop {
         // SAFETY: info has the native layout. WNOWAIT only observes the exit.
         let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
         let options = libc::WNOHANG | libc::WEXITED | libc::WNOWAIT;
         if unsafe { libc::waitid(libc::P_PID, pid, &mut info, options) } == 0 {
-            return info.si_pid == pid as i32;
+            return Some(info.si_pid == pid as i32);
         }
         if std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
-            return false;
+            return None;
         }
     }
 }
+
+#[cfg(not(target_os = "macos"))]
+pub fn child_exit_status(_: u32) -> Option<bool> { None }
 
 #[cfg(not(target_os = "macos"))]
 pub fn pending_child_exit(_: u32) -> bool {

@@ -240,6 +240,15 @@ func runLaunch(_ provider: Provider, args: [String], worktreeOpenOnly: Bool = fa
         warn("Cannot start Codex safely. Retry after the update finishes and check access to ~/.tally.")
         exit(1)
     }
+    // The read-only hook probe also uses the registered binary. Recheck revocation
+    // after any wait, before claiming the conversation or starting the interactive child.
+    var hookReview: FfiCodexHookReview?
+    if provider.id == "codex", decision.supervision == .monitor, stdoutIsTTY, isatty(STDIN_FILENO) == 1,
+       let selectedHome = account.launchHome {
+        hookReview = codexHookReview(binary: resolveProviderExecutable("codex"), home: selectedHome,
+            cwd: codexLaunchDirectory(args, cwd: FileManager.default.currentDirectoryPath),
+            root: supervisorStateDir.deletingLastPathComponent().path)
+    }
     if !intent.realChild, let refusal = revocationRefusalBeforeExec(provider, account: account,
                                                                  pathRoute: decision.route == .bare || decision.route == .exportedHome) {
         warn(refusal); exit(1)   // both files re-read: the app withdrew it since the decision
@@ -247,7 +256,7 @@ func runLaunch(_ provider: Provider, args: [String], worktreeOpenOnly: Bool = fa
     claimResumedConversation(provider: provider, decision: decision, args: args)
     if decision.supervision != .handoff { beginRestartSpawn(); finishRestartSpawn(spawned: true) }   // no supervisor to start a child later
     executeLaunch(provider, decision: decision, account: account, args: args,
-                  clearedConversation: clearedConversation, sessionPin: sessionPin)
+                  clearedConversation: clearedConversation, sessionPin: sessionPin, hookReview: hookReview)
 }
 
 // MARK: - Entry

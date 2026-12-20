@@ -12,7 +12,7 @@ format = "UDZO"
 filesystem = "HFS+"
 files = [(app, "Tally.app")]
 symlinks = {"Applications": "/Applications"}
-hide_extensions = ["Tally.app"]
+# Hiding the extension writes FinderInfo to the signed copy and breaks strict validation.
 
 default_view = "icon-view"
 window_rect = ((120, 120), (660, 432))

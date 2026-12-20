@@ -7,6 +7,35 @@ final class CodexHarnessStore {
     static let shared = CodexHarnessStore()
     var state = "not-inspected"
     var retainedAdaptations = 0
+    private(set) var collaboration = false
+
+    func setCollaboration(_ enabled: Bool) {
+        guard !busy, !removingApp, !BuildVariant.isUnshipped, previewRoot == nil,
+              !enabled || (ready && shortcut == .managed) else { return }
+        busy = true
+        error = nil
+        Task {
+            defer {
+                busy = false
+                if pendingSetup { pendingSetup = false; perform(.setup) }
+            }
+            do {
+                collaboration = try await Task.detached {
+                    let home = FileManager.default.homeDirectoryForCurrentUser.path
+                    var environment = ProcessInfo.processInfo.environment
+                    environment["HOME"] = home
+                    let result = try HarnessProcess.run(executable: IntegrationsStore.bundledTyURL.path,
+                        arguments: ["collab", enabled ? "on" : "off"], input: Data(),
+                        cwd: home, environment: environment, timeout: 10)
+                    guard result.failure == nil, result.code == 0,
+                          try HarnessIO.object(result.stdout)["enabled"] as? Bool == enabled else {
+                        throw HarnessError("Tally could not verify the integration status.")
+                    }
+                    return enabled
+                }.value
+            } catch { self.error = IntegrationsErrorText.harnessInstall(error) }
+        }
+    }
     var removingApp = false
     private var pendingSetup = false
     var nativeHomes: [[String: String]] = []
@@ -94,6 +123,8 @@ final class CodexHarnessStore {
 
     private func perform(_ action: Action) {
         guard !busy, !removingApp else { return }
+        // The Claude homes come from the first off-main account scan (Sentry TALLY-C1).
+        if ClaudeAccounts.firstScanPending { Task { await ClaudeAccounts.rescan(); perform(action) }; return }
         do {
             let configuration = try configuration()
             let tool = Shortcut(root: previewRoot)
@@ -148,6 +179,7 @@ final class CodexHarnessStore {
                                 IntegrationsStore.firstTyCommand(in: tool.loginDirectories))
                     }.value
                     let value = try HarnessIO.object(data)
+                    collaboration = value["collaboration"] as? Bool ?? false
                     retainedAdaptations = value["retainedAdaptations"] as? Int ?? 0
                     shortcut = currentShortcut
                     otherCommand = shortcut == .absent && selected != nil

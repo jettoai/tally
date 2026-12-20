@@ -1,18 +1,6 @@
 import Darwin
 import Foundation
 
-/// Only a value actually passed to this child, never a profile or a configuration-home guess.
-func codexLaunchEffort(_ args: [String]) -> String? {
-    let value = codexTypedConfigOverrides(optionsOnly(args))
-        .last(where: { $0.key == "model_reasoning_effort" })?.value
-    return value.flatMap { $0.isEmpty ? nil : $0 }
-}
-
-/// Refuse an automatic second writer while a monitored Codex generation owns the conversation.
-func liveCodexConversations(dir: URL = supervisorStateDir) -> Set<String> {
-    Set(liveCodexConversationOwners(dir: dir).map(\.thread))
-}
-
 nonisolated(unsafe) private var codexSupervisorSignal: Int32 = 0
 /// The keeper that started this supervisor (SupervisorTermination.swift `keeperToWatch`); 0 when none did.
 nonisolated(unsafe) private var codexWatchedKeeper: pid_t = 0
@@ -20,7 +8,8 @@ nonisolated(unsafe) private var codexWatchedKeeper: pid_t = 0
 /// Carries out a launch `resolveLaunch` decided (LaunchDecision.swift): the handoff supervisor, the
 /// Codex monitor, or a plain exec in the environment the decision names.
 func executeLaunch(_ provider: Provider, decision: LaunchDecision, account: Snapshot.Account,
-                   args: [String], clearedConversation: String?, sessionPin: String? = nil) -> Never {
+                   args: [String], clearedConversation: String?, sessionPin: String? = nil,
+                   hookReview: FfiCodexHookReview? = nil) -> Never {
     let home = account.launchHome!
     switch decision.supervision {
     case .handoff:
@@ -29,7 +18,7 @@ func executeLaunch(_ provider: Provider, decision: LaunchDecision, account: Snap
                       clearedConversation: clearedConversation, spendReserve: decision.spendReserve,
                       typed: decision.typed)
     case .monitor:
-        runCodexSupervised(provider, account: account, args: args, spendReserve: decision.spendReserve)
+        runCodexSupervised(provider, account: account, args: args, spendReserve: decision.spendReserve, hookReview: hookReview)
     case .none:
         launchProvider(provider, args: args, home: home,
                        env: decision.childEnv == .inherit ? nil : launchEnv(provider, home: home))
@@ -41,7 +30,8 @@ func executeLaunch(_ provider: Provider, decision: LaunchDecision, account: Snap
 /// exception is a `tally session clear` that reopens the window, which execs `tally <provider>`.
 /// `spendReserve` is the launch's own `--spend-reserve`, carried into a reopen as Codex.
 func runCodexSupervised(_ provider: Provider, account: Snapshot.Account, args: [String],
-                        spendReserve: Bool = false, live: CodexUpgradeCheckpoint? = nil) -> Never {
+                        spendReserve: Bool = false, live: CodexUpgradeCheckpoint? = nil,
+                        hookReview: FfiCodexHookReview? = nil) -> Never {
     guard let home = account.launchHome else { exit(1) }
     let pid = String(getpid())
     let launchedAt = live?.launchedAt ?? Date()
@@ -152,6 +142,8 @@ func runCodexSupervised(_ provider: Provider, account: Snapshot.Account, args: [
     let launchModel = launchPrimaryModel(args, providerID: "codex")
     let launchEffort = codexLaunchEffort(args)
     var observer: CodexSessionObserver? = live?.observer
+    terminal?.trackingStartup = observer == nil
+    var pendingReview = hookReview
     observer?.feed(stateJudge)
     var codexWaits = live?.waits ?? CodexWaitTracker(identity: SessionWaitIdentity(key: "codex:\(pid):\(generation)",
         supervisorPid: Int(getpid()), supervisorStartedAt: Int(generation), childPid: Int(child), transcriptSessionId: nil,
@@ -212,6 +204,7 @@ func runCodexSupervised(_ provider: Provider, account: Snapshot.Account, args: [
                let binding = try? JSONDecoder().decode(CodexSessionBinding.self, from: data),
                binding.nonce == metadata.nonce {
                 observer = CodexSessionObserver(binding: binding, launchedAt: launchedAt)
+                terminal?.trackingStartup = observer == nil
                 observer?.launchArgs = SessionLaunchRecord.read(pid: pid, isLive: { _ in true })?.args ?? []
                 observer?.feed(stateJudge)
                 if let directory = binding.directory {
@@ -222,6 +215,11 @@ func runCodexSupervised(_ provider: Provider, account: Snapshot.Account, args: [
                     identity.worktree = project.worktree
                     writeSupervisorCwd(directory, pid: pid)
                 }
+            }
+            if let review = pendingReview, observer != nil || terminal == nil ||
+                (Date().timeIntervalSince(launchedAt) >= 2 && terminal?.startupScreen.reachedPrompt == true) {
+                review.finish()
+                pendingReview = nil
             }
             keyboard.observe(stamp: terminal?.lastHumanInputAt ?? launchedAt)
             let activity = (try? Data(contentsOf: supervisorStateDir.appendingPathComponent(pid + ".codex-activity")))

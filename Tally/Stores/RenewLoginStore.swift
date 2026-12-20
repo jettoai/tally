@@ -394,7 +394,7 @@ final class RenewLoginStore {
     /// no credential is opened, and the Keychain query returns no secret and raises no consent
     /// prompt (the same probe discovery uses, AddAccountProbe). What a difference between two of
     /// them means is the gate's (LoginProbeGate.CredentialStamp).
-    static func credentialStamp(providerID: String,
+    nonisolated static func credentialStamp(providerID: String,
                                         home: String) -> LoginProbeGate.CredentialStamp {
         let dir = URL(fileURLWithPath: home)
         let file = dir.appendingPathComponent(addAccountAuthFile(providerID: providerID))

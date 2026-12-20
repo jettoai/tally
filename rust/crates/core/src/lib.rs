@@ -8,6 +8,7 @@ pub mod last_turn_call;
 pub mod scan;
 pub mod tokenstats;
 pub mod accounts;
+pub mod codex_review;
 pub mod git;
 pub mod inbox;
 pub mod reap;

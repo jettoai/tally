@@ -320,16 +320,8 @@ step "smoke: the embedded entry forwards to the Swift CLI"
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Contents/Info.plist")
 DMG="$DIST/Tally-$VERSION.dmg"
 
-step "dmg ($DMG)"
-rm -f "$DMG"
-scripts/dmg/make-dmg.sh "$APP" "$DMG"
-
-step "notarize + staple"
-# Credentials were read during preflight; no 1Password access happens after the build starts.
-xcrun notarytool submit "$DMG" \
-  "${NOTARY_ARGS[@]}" \
-  --wait
-xcrun stapler staple "$DMG"
+step "package, sign, notarize and verify $DMG"
+scripts/dmg/package-release.sh "$APP" "$DMG" "$SIGN_IDENTITY" "${NOTARY_ARGS[@]}"
 
 step_end
 echo "==> done: $DMG"

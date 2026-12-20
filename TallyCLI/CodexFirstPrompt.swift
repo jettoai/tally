@@ -106,6 +106,13 @@ func serveCodexFirstPrompt(key: String, dir: URL = sessionInputDir, log: URL = s
     return granted.state() != .nothing
 }
 
+/// These disqualifiers hold for both paste and Return. Avoid scanning the entire PTY on every
+/// output chunk once the window is ineligible. Only Rust can grant a write.
+func codexFirstPromptEligible(fresh: Bool, bound: Bool, spent: Bool, relaunch: Bool, edited: Bool,
+                              verify: () -> Bool) -> Bool {
+    fresh && !bound && !spent && !relaunch && !edited && verify()
+}
+
 /// One tick of a Codex window's first-prompt station: say in the registration whether the composer is open to one
 /// first prompt (what `tally session list` and a `--target` send read), then serve the request in the slot.
 /// `spent` is set once any byte of a first prompt was written, for the rest of this launch.
@@ -114,9 +121,12 @@ func tickCodexFirstPrompt(spent: inout Bool, metadata: inout SessionMonitoring, 
                           launchFresh: Bool, relaunchPlanned: Bool, gate: SessionWritePermitBox, stopped: () -> Bool) {
     let spentBefore = spent
     func open(_ returning: Bool) -> Bool {
-        sendFirstPromptOpen(facts: codexFirstPromptFacts(
-            terminal: terminal, child: child, childStart: childStart, judge: judge, observer: observer,
-            launchFresh: launchFresh, relaunchPlanned: relaunchPlanned, spent: spentBefore, pid: pid), returning: returning)
+        codexFirstPromptEligible(fresh: launchFresh, bound: observer != nil, spent: spentBefore,
+                                 relaunch: relaunchPlanned, edited: terminal.lastHumanInputAt != nil) {
+            sendFirstPromptOpen(facts: codexFirstPromptFacts(
+                terminal: terminal, child: child, childStart: childStart, judge: judge, observer: observer,
+                launchFresh: launchFresh, relaunchPlanned: relaunchPlanned, spent: spentBefore, pid: pid), returning: returning)
+        }
     }
     func publish(_ ready: Bool) {
         guard (metadata.firstPromptReady ?? false) != ready else { return }

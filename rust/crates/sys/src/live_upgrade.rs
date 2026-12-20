@@ -229,15 +229,36 @@ pub fn receive(fd: i32) -> Option<Vec<u8>> {
 }
 
 pub fn adopt(child: u32, start: i64, keep: &[i32]) -> bool {
-    // The old image checked the live generation immediately before exec.
-    // If the child exited since, only its original parent can still wait on it.
-    start > 0 && (same_child(child, start) || tally_terminal_host::proc_tty::pending_child_exit(child))
+    // The old image checked this generation immediately before exec and sent it
+    // in the private handoff. During exit, proc_pidinfo can disappear before
+    // waitid reports a waitable status. Wait briefly for that transition without
+    // consuming it. A waitable child is trusted only on that handoff path: once
+    // its BSD record vanishes the kernel no longer exposes its original start.
+    start > 0 && adoption_child(child, start)
         && keep.iter().all(|&fd| {
             fd >= 3
                 && flags(fd)
                     .and_then(|old| set_flags(fd, old | libc::FD_CLOEXEC))
                     .is_ok()
         })
+}
+
+fn adoption_child(child: u32, start: i64) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(1);
+    loop {
+        if let Some(row) = SysProbe.process(child) {
+            if row.ppid == std::process::id() && row.start_us > 0 {
+                return row.start_us == start;
+            }
+            // A readable, fully identified different process is never ours.
+            if row.ppid > 1 && row.start_us > 0 { return false; }
+        }
+        match tally_terminal_host::proc_tty::child_exit_status(child) {
+            Some(true) => return true,
+            Some(false) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(1)),
+            _ => return false,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -254,6 +275,7 @@ mod tests {
         let start = SysProbe.process(pid).unwrap().start_us;
         assert!(same_child(pid, start));
         assert!(!adopt(pid, start + 1, &[]));
+        assert!(!adopt(std::process::id(), start, &[]));
         drop(child.stdin.take());
         let deadline = Instant::now() + Duration::from_secs(5);
         while same_child(pid, start) && Instant::now() < deadline {

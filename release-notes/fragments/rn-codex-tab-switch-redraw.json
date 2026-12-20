@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-codex-tab-switch-redraw",
+  "items": [
+    { "id": "rn-codex-tab-switch-redraw", "decision": "列出", "impact": "操作改善", "kind": "修正",
+      "basis": "Switching back to a Codex window whose width had changed could leave it replaying the old conversation for a minute with no input box.",
+      "title": "Codex windows recover quickly after a width change, such as switching tabs or opening a side panel, instead of replaying the conversation for a long time.",
+      "rejudge": [{ "term": "Codex", "conclusion": "Kept: the change applies to this provider's windows only, so the reader needs the name to know which ones." }] },
+    { "id": "rn-codex-hook-review-once", "decision": "列出", "impact": "操作改善", "kind": "改善",
+      "basis": "Several Codex windows opened together each asked to review the same new hooks.",
+      "title": "When several Codex windows open with the same new hooks to review, one window asks first and the others follow its answer instead of all asking at once.",
+      "rejudge": [{ "term": "Codex", "conclusion": "Kept: the change applies to this provider's windows only, so the reader needs the name to know which ones." }] }
+  ]
+}

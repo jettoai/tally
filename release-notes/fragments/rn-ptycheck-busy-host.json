@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-ptycheck-busy-host",
+  "items": [
+    { "id": "rn-ptycheck-busy-host", "decision": "收進內部", "impact": "純內部", "reason": "Keep the Rust PTY login tests stable on a busy Mac: batch terminals, report forkpty errors, and never signal a reaped PID." }
+  ]
+}

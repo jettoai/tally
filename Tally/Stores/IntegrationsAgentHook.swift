@@ -288,6 +288,7 @@ extension IntegrationsStore {
 
     func installAgentHooks() {
         guard guardNotDev(), guardCLIDeliverable() else { return }
+        if deferUntilFirstScan({ [self] in installAgentHooks() }) { return }
         lastError = nil
         do {
             let files = Self.claudeSettingsFiles()
@@ -307,6 +308,7 @@ extension IntegrationsStore {
 
     func removeAgentHooks() {
         guard guardNotDev() else { return }
+        if deferUntilFirstScan({ [self] in removeAgentHooks() }) { return }
         lastError = nil
         let pass = Self.removeAgentHooks(from: Self.agentHookSettingsFiles())
         recordManifest(Self.agentHookManifest, paths: pass.remembered)

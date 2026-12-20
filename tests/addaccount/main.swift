@@ -214,9 +214,10 @@ expect(knownStoreSource.contains("nonisolated static func clearPendingMarkers(")
             + "            KnownAccountsStore.discoverClearingMarkers(providers)")
         && usageStoreSource.contains("Task.detached(priority: .utility) {\n"
             + "                KnownAccountsStore.discoverClearingMarkers([provider])")
-        && usageStoreSource.contains(".reconcile(discovered: KnownAccountsStore.discoverClearingMarkers(providers))")
+        && usageStoreSource.contains("let found = await Task.detached { KnownAccountsStore.discoverClearingMarkers(providers) }.value")
+        && usageStoreSource.contains("KnownAccountsStore.shared.reconcile(discovered: found).all")
         && !knownStoreSource.contains("cleared:"),
-       "all three discovery paths sweep before they reconcile, two of them inside the detached pass")
+       "all three discovery paths sweep before they reconcile, all of them inside the detached pass")
 
 // THE ROW BEFORE THE NOTICE (B-1033): the add flow adopts the new account through the watcher's own
 // fast path before it posts "Account added", rather than waiting on a refresh round that polls every
@@ -457,6 +458,19 @@ expect(claudeAccountsSource.contains("return RemovedHomes.withoutRemoved(dirs.co
                 .map { filtered.lowerBound < $0.lowerBound } } == true
         && codexAccountsSource.contains("accounts += RemovedHomes.withoutRemoved([fallback])"),
        "both providers apply the ledger inside discovery, and before the Codex XDG fallback is considered")
+
+// TALLY-C1 re-check: the probe runs off main, so a second press must not start another one, and an answer
+// that returns after the phase moved (Try again, cancel) must be dropped BEFORE it writes the phase.
+let recheckBody = addStoreSource.range(of: "func recheck()").map { String(addStoreSource[$0.lowerBound...].prefix(1400)) } ?? ""
+let staleGuard = recheckBody.range(of: "guard serial == phaseSerial else { return }")
+let firstPhaseWrite = recheckBody.range(of: "phase = .pending(")
+expect(recheckBody.contains("guard !rechecking, phase.allowsRecheck")
+        && addStoreSource.contains("didSet { phaseSerial += 1;")
+        && recheckBody.contains("let serial = phaseSerial")
+        && staleGuard != nil && firstPhaseWrite != nil
+        && staleGuard!.lowerBound < firstPhaseWrite!.lowerBound
+        && staleGuard!.lowerBound > (recheckBody.range(of: "Task.detached")?.upperBound ?? recheckBody.endIndex),
+       "recheck ignores a second press while probing and drops a stale answer before any phase write")
 
 try? fm.removeItem(at: tmp)
 print(failures == 0 ? "ALL PASS" : "\(failures) FAILURES")

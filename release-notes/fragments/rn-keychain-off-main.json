@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-keychain-off-main",
+  "items": [
+    { "id": "rn-keychain-off-main", "decision": "列出", "impact": "操作改善", "kind": "修正",
+      "basis": "Sentry TALLY-C1: the app froze for over two seconds at launch while macOS answered account login checks.",
+      "title": "Tally no longer freezes at launch or when you open the panel while macOS is slow to answer login checks.",
+      "rejudge": [] }
+  ]
+}

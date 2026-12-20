@@ -113,7 +113,7 @@ func codexSelfUpdateEvidence(pid: String, home: String, now: Date, launchedAt: D
         codexSelfUpdateQuiet(
             idleReady: card == .idleReady, firstIdle: judge.freshIdle, oscAtBoundary: judge.oscAtBoundary,
             gateOpen: proven && gate == nil, bound: thread != nil,
-            freshComposer: screen.map { $0.reachedPrompt && !$0.unreliable } ?? false,
+            freshComposer: observer == nil && (screen.map { !$0.unreliable && $0.reachedPrompt } ?? false),
             sawHumanInput: terminal?.lastHumanInputAt != nil,
             idleFor: idleSince.map { now.timeIntervalSince($0) } ?? 0,
             keyboardQuietFor: now.timeIntervalSince(terminal?.lastHumanInputAt ?? launchedAt),

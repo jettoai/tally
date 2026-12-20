@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 2,
+  "releaseNoteId": "rn-live-upgrade-exit-gap",
+  "items": [
+    { "id": "rn-live-upgrade-exit-gap", "decision": "收進內部", "impact": "純內部", "reason": "During a live supervisor upgrade, wait briefly for an exiting agent to become waitable instead of misjudging its generation." }
+  ]
+}

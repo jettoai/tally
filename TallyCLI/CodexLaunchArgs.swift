@@ -262,3 +262,10 @@ func codexCatalogHomes() -> [String] {
     }
     return homes
 }
+
+/// Only a value actually passed to this child, never a profile or a configuration-home guess.
+func codexLaunchEffort(_ args: [String]) -> String? {
+    let value = codexTypedConfigOverrides(optionsOnly(args))
+        .last(where: { $0.key == "model_reasoning_effort" })?.value
+    return value.flatMap { $0.isEmpty ? nil : $0 }
+}
